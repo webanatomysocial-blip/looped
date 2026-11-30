@@ -29,7 +29,9 @@ export const baileysSocketFactory: SocketFactory = async (sessionDir) => {
     browser: ['Loop Assistant', 'Desktop', '1.0'],
     markOnlineOnConnect: false,
     syncFullHistory: false,
+    ...resendSupport(),
   });
+  keepSentCopies(socket);
   return { socket, saveCreds: secureSessionSaver(sessionDir, saveCreds) };
 };
 
@@ -51,7 +53,9 @@ export const databaseSocketFactory = (db: import('knex').Knex): SocketFactory =>
     browser: ['Loop Assistant', 'Desktop', '1.0'],
     markOnlineOnConnect: false,
     syncFullHistory: false,
+    ...resendSupport(),
   });
+  keepSentCopies(socket);
   return { socket, saveCreds };
 };
 
@@ -59,4 +63,33 @@ export const databaseSocketFactory = (db: import('knex').Knex): SocketFactory =>
 // Ask WhatsApp for the current version on each connect; fall back to the library's own if that check fails.
 async function currentWaVersion(baileys: any): Promise<number[] | undefined> {
   try { const r = await baileys.fetchLatestWaWebVersion({ timeout: 10_000 }); return r?.version; } catch { return undefined; }
+}
+
+// ── Resending when a phone can't decrypt a message ("Waiting for this message. This may take a while.") ──
+// The phone asks the bot to send it again; the library needs the original message to do that. Without a copy it
+// cannot, and the message stays stuck on the phone. So the last messages sent are kept here.
+// shortcut: in memory only, so a resend asked for after a restart still fails; store them in the database if that matters
+const SENT_KEEP = 2000;
+const sentCopies = new Map<string, any>();
+export function rememberSent(id: string | undefined | null, message: any) {
+  if (!id || !message) return;
+  sentCopies.delete(id); sentCopies.set(id, message);
+  while (sentCopies.size > SENT_KEEP) sentCopies.delete(sentCopies.keys().next().value as string);
+}
+export const sentCopy = (id: string | undefined | null) => (id ? sentCopies.get(id) : undefined);
+// How often each message was already retried (the library stops after a few); same shape as the cache it expects
+const retries = new Map<string, any>();
+const retryCounter = { get: (k: string) => retries.get(k), set: (k: string, v: any) => { retries.set(k, v); if (retries.size > SENT_KEEP) retries.delete(retries.keys().next().value as string); }, del: (k: string) => retries.delete(k), flushAll: () => retries.clear() };
+function resendSupport() {
+  return { getMessage: async (key: { id?: string | null }) => sentCopy(key?.id), msgRetryCounterCache: retryCounter };
+}
+// Every message the bot sends is remembered, whoever sends it
+function keepSentCopies(socket: any) {
+  const send = socket.sendMessage?.bind(socket);
+  if (!send) return;
+  socket.sendMessage = async (...args: any[]) => {
+    const sent = await send(...args);
+    rememberSent(sent?.key?.id, sent?.message);
+    return sent;
+  };
 }

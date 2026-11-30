@@ -1086,7 +1086,7 @@ export interface Mailer {
 // Day-month-year in every email and history line (yyyy-mm-dd → dd-mm-yyyy)
 export const dmy = (d: any) => String(d ?? '').slice(0, 10).split('-').reverse().join('-');
 const site = () => (process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || 'https://looped.in').replace(/\/$/, '');
-// Every candidate email is copied to the hiring leads (RECRUITMENT_CC on the server replaces the list, comma-separated)
+// The shortlisted and rejected emails are copied to the hiring leads (RECRUITMENT_CC on the server replaces the list, comma-separated)
 export const RECRUITMENT_CC = (process.env.RECRUITMENT_CC ?? 'supraja@mosol9.com,srujan@mosol9.com').split(',').map((x) => x.trim()).filter(Boolean);
 // Returns what happened, so the application history can say whether the candidate was really emailed
 // The office for walk-in interviews: prefilled in the schedule form (editable there)
@@ -1108,12 +1108,13 @@ function withFooter(body: string, contact?: string | null) {
     + (contact === '' ? '' : `<div style="background:#fff4e5;border-left:4px solid #f59e0b;padding:10px 14px;border-radius:6px"><b>Important:</b> ${esc(important)}</div>`) + `</div>`;
   return { text, html };
 }
-async function sendMail(to: { email: string; name: string }, subject: string, body: string, contact?: string | null | false, attachments?: { filename: string; path: string }[]): Promise<string> {
+async function sendMail(to: { email: string; name: string }, subject: string, body: string, contact?: string | null | false, attachments?: { filename: string; path: string }[], copyLeads = false): Promise<string> {
   // Never during tests or when mail is not set up; a mail failure never blocks the decision
   if (process.env.RECRUITMENT_EMAILS === 'off') return 'not sent (emails are switched off)';
   // false: an email to staff (interviewers), without the candidate footer
   const { text, html } = contact === false ? { text: body, html: undefined } : withFooter(body, contact); body = text;
-  const cc = contact === false ? [] : RECRUITMENT_CC;   // staff (interviewer) emails are not copied to the hiring leads
+  // Only the outcome emails (shortlisted, rejected) are copied to the hiring leads
+  const cc = copyLeads && contact !== false ? RECRUITMENT_CC : [];
   // Local testing: the email is printed in the server log, never sent
   if (process.env.RECRUITMENT_EMAILS === 'log') { console.log(`\n[recruitment] EMAIL (test mode, not sent)\nTo: ${to.name} <${to.email}>\nCc: ${cc.join(', ')}\nSubject: ${subject}${attachments?.length ? `\nAttachments: ${attachments.map((x) => x.filename).join(', ')}` : ''}\n\n${body}\n`); return `not sent (test mode: printed in the server log)`; }
   if (!process.env.GMAIL_USER) return 'not sent (email is not set up on the server)';
@@ -1135,9 +1136,9 @@ export const defaultMailer: Mailer = {
   cancelled: (a, job, reason) => sendMail({ email: a.email, name: a.name }, `Final interview for ${job} has been cancelled`,
     `Hi ${a.name},\n\nYour final interview for ${job} has been cancelled${reason ? ` (${reason})` : ''}. We will share a new time with you soon.\n\nReference: ${a.ref}`),
   rejected: (a, job) => sendMail({ email: a.email, name: a.name }, `Your application for ${job}`,
-    `Hi ${a.name},\n\nThank you for your interest in ${job} and for the time you gave to our hiring process (reference ${a.ref}).\n\nAfter careful consideration, we will not be moving forward with your application at this time. This was not an easy decision.\n\nYou can apply for other open roles any time. For this same role, you can apply again after three months.\n\nWe wish you the very best.`, ''),
+    `Hi ${a.name},\n\nThank you for your interest in ${job} and for the time you gave to our hiring process (reference ${a.ref}).\n\nAfter careful consideration, we will not be moving forward with your application at this time. This was not an easy decision.\n\nYou can apply for other open roles any time. For this same role, you can apply again after three months.\n\nWe wish you the very best.`, '', undefined, true),
   selected: (a, job) => sendMail({ email: a.email, name: a.name }, `Congratulations! You've been shortlisted for ${job}`,
-    `Hi ${a.name},\n\nWe're delighted to let you know that you have been shortlisted for ${job}. Our team will contact you shortly about the next steps.\n\nReference: ${a.ref}`),
+    `Hi ${a.name},\n\nWe're delighted to let you know that you have been shortlisted for ${job}. Our team will contact you shortly about the next steps.\n\nReference: ${a.ref}`, undefined, undefined, true),
 };
 
 // ── Retention: recordings older than the configured number of days are deleted (files only; the record stays) ──
