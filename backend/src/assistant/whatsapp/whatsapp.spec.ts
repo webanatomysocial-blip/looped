@@ -840,3 +840,19 @@ test('query limit: 5 questions per window, then one cool-down note, then silence
   assert.equal(l.hit('8', t0 + 61_000), null, 'other people are not affected');
   assert.equal(l.hit('7', t0 + 10 * 60_000 + 5000), null, 'allowed again after the window');
 });
+
+test('a private message goes to the person\'s hidden id (LID) when WhatsApp has moved their account, else to the phone id', async () => {
+  const adapter = makeAdapter(false);
+  await adapter.start();
+  sock.emit('connection.update', { connection: 'open' });
+  (sock as any).groupFetchAllParticipating = async () => ({ 'g1@g.us': { id: 'g1@g.us', subject: 'Team' } });
+  (sock as any).groupMetadata = async () => ({ participants: [{ id: '68135495418037@lid', lid: '68135495418037@lid', phoneNumber: '916281114546@s.whatsapp.net' }] });
+  sock.sent = [];
+  assert.equal(await adapter.sendGroup('916281114546@s.whatsapp.net', 'Reminder', []), true);
+  assert.equal(sock.sent[0].jid, '68135495418037@lid', 'found in a group member list: sent to the hidden id');
+  assert.equal(await adapter.sendGroup('919000000777@s.whatsapp.net', 'Reminder', []), true);
+  assert.equal(sock.sent[1].jid, '919000000777@s.whatsapp.net', 'unknown: the phone id, as before');
+  assert.equal(await adapter.sendGroup('g1@g.us', 'Group notice', []), true);
+  assert.equal(sock.sent[2].jid, 'g1@g.us', 'group messages are untouched');
+  await adapter.stop();
+});

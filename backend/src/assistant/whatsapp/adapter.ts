@@ -279,6 +279,24 @@ export class WhatsAppAdapter {
   // message arrives without the sender's phone number, so people linked by phone number are still recognised.
   private memberPhones = new Map<string, { at: number; map: Map<string, string> }>();
   private memberLids = new Map<string, Map<string, string>>();   // group -> phone digits -> hidden id
+  // Phone digits -> hidden id (LID), learnt from people's own private messages. WhatsApp moves accounts to hidden ids;
+  // a private message sent to the old phone id of a moved account can't be opened ("Waiting for this message").
+  private dmLids = new Map<string, string>();
+  private groupsScannedAt = 0;
+  // The hidden id to send a private message to, when known: from the person's own messages, else from a group's
+  // member list (all groups are read at most every 10 minutes)
+  private async lidForPhone(phone: string): Promise<string | undefined> {
+    const known = this.dmLids.get(phone) ?? [...this.memberLids.values()].map((m) => m.get(phone)).find(Boolean);
+    if (known || !this.socket?.groupFetchAllParticipating || this.now() - this.groupsScannedAt < 600_000) return known;
+    this.groupsScannedAt = this.now();
+    try {
+      for (const g of Object.keys(await this.socket.groupFetchAllParticipating())) {
+        this.memberPhones.delete(g);
+        await this.phoneForMember(g, '');
+      }
+    } catch { /* not found: send to the phone id as before */ }
+    return [...this.memberLids.values()].map((m) => m.get(phone)).find(Boolean);
+  }
 
   // Tags that WhatsApp actually notifies: a person linked by phone number is tagged by their hidden id in this group
   // (from the member list), both in the text and in the mention list. Not in the group: their name, no tag.
@@ -322,6 +340,8 @@ export class WhatsAppAdapter {
 
   private async process(msg: IncomingMessage) {
     if (!this.groupAllowed(msg)) { if (msg.isGroup) this.note(msg, 'not_mentioned'); return; }
+    // A private message from a hidden id with its phone number: remember the pair for messages we send them
+    if (!msg.isGroup && msg.senderPhoneId && msg.senderId.startsWith('lid:')) this.dmLids.set(msg.senderPhoneId.slice(1), msg.senderId.slice(4));
     if (msg.isGroup && !msg.senderPhoneId && msg.senderId.startsWith('lid:')) {
       const pn = await this.phoneForMember(msg.conversationId, msg.senderId.slice(4));
       if (pn) msg = { ...msg, senderPhoneId: pn };
@@ -370,6 +390,11 @@ export class WhatsAppAdapter {
   async sendGroup(jid: string, text: string, mentions: string[], image?: Buffer, tags: Tag[] = []): Promise<boolean> {
     if (!this.isConnected() || !this.socket) return false;
     ({ text, mentions } = await this.resolveTags(jid, text, mentions, tags));
+    // A private message goes to the person's hidden id when WhatsApp has moved their account to one
+    if (jid.endsWith('@s.whatsapp.net')) {
+      const lid = await this.lidForPhone(jid.split('@')[0].split(':')[0]);
+      if (lid) jid = `${lid}@lid`;
+    }
     await this.socket.sendMessage(jid, image ? { image, caption: text, mentions } : { text, mentions });
     return true;
   }
