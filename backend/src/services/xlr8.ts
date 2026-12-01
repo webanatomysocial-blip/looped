@@ -941,6 +941,29 @@ export async function markStageDone(db: Db, actor: Actor, id: number | string): 
 }
 
 // Manager review (or an employee who is the designated reviewer of this stage): approve → next stage; decline → send back
+// The person working a stage (or their manager / an admin) sends the ticket back to an earlier stage, e.g. the work
+// they received is not ready. Same mechanics as a reviewer's send-back; a note on what to change is required.
+export async function sendBackFromWorkStage(db: Db, actor: Actor, id: number | string, body: any): Promise<Result> {
+  const ticket = await db('tasks').where({ id, xlr8_status: 'in_progress' }).first();
+  if (!ticket) throw new ServiceError(404, 'Ticket not found or not being worked on');
+  const holder = Number(ticket.xlr8_assignee_id) === Number(actor.id);
+  if (!holder && !['admin', 'manager'].includes(actor.role)) throw new ServiceError(403, 'Only the person on this stage can send it back');
+  if (!holder && actor.role === 'manager') await requireManage(db, actor, ticket.id);
+  const comment = String(body?.comment ?? '').trim();
+  if (!comment) throw new ServiceError(400, 'Please say what needs to change');
+  const currentStageIdx = ticket.xlr8_stage_idx ?? 0;
+  if (currentStageIdx < 1) throw new ServiceError(400, 'This is the first stage: there is no earlier stage to send it back to');
+  const { stages } = await loadType(db, ticket);
+  return claimed(db, ticket.id, 'in_progress', 'This ticket was just changed by someone else', async () => {
+    await db('task_sessions').where({ task_id: ticket.id }).whereNull('ended_at').update({ ended_at: new Date() });
+    const back = await sendBack(db, ticket, stages, body?.target_stage_idx);
+    if (!back) throw new ServiceError(400, 'Invalid stage to send back to');
+    await appendLog(ticket.id, actor, 'sent_back', 'in_progress', 'in_progress', comment, { from: currentStageIdx, to: back.targetIdx });
+    if (back.assigneeId) await createNotification(back.assigneeId, `Ticket "${ticket.title}" was sent back to you by ${actor.name}: ${comment}`, 'task', ticket.project_id);
+    return { ok: true };
+  });
+}
+
 export async function reviewTicket(db: Db, actor: Actor, id: number | string, body: any): Promise<Result> {
   const { action, comment } = body ?? {};
   if (!['approve', 'decline'].includes(action)) throw new ServiceError(400, 'action must be approve or decline');

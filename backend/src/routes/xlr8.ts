@@ -42,6 +42,7 @@ router.post('/tickets/:id/employee-decline', run((req) => x.declineCurrentStage(
 
 // ── Work, review, final approval ──
 router.post('/tickets/:id/done', run((req) => x.markStageDone(getDB(), actor(req), id(req))));
+router.post('/tickets/:id/send-back', run((req) => x.sendBackFromWorkStage(getDB(), actor(req), id(req), req.body)));
 router.post('/tickets/:id/review', run((req) => x.reviewTicket(getDB(), actor(req), id(req), req.body)));
 router.post('/tickets/:id/admin-approve', run((req) => x.adminApproveTicket(getDB(), actor(req), id(req), req.body)));
 router.post('/tickets/:id/admin-decline', run((req) => x.adminDeclineTicket(getDB(), actor(req), id(req), req.body)));

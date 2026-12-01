@@ -10,6 +10,7 @@ import { recruitmentApi as api } from '../services/api';
 import { slugify } from './Careers';
 import { notify, ask, DialogHost } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
+import { AlertTriangle, CalendarClock, Gavel, PlayCircle, FileText, CalendarPlus } from 'lucide-react';
 import { useSocket } from '../contexts/SocketContext';
 import '../css/pages/Recruitment.css';
 
@@ -140,6 +141,16 @@ const STAGES: [string, string, string][] = [
 ];
 // One plain "next step" per candidate, and whether it is someone's to do now
 type Next = { text: string; tone: 'bad' | 'warn' | 'good' | 'muted' };
+// "Needs action" split by the job to do, most urgent first; each with one button
+const TODO: { key: string; label: string; button: string; icon: typeof Gavel; tone: string; test: (r: any, admin: boolean) => boolean }[] = [
+  { key: 'problem', label: 'Problems', button: 'Handle', icon: AlertTriangle, tone: 'red', test: (r) => !!r.issue_open },
+  { key: 'reschedule', label: 'Reschedule', button: 'Respond', icon: CalendarClock, tone: 'amber', test: (r) => !!r.reschedule_pending },
+  { key: 'decide', label: 'Decide', button: 'Decide', icon: Gavel, tone: 'green', test: (r, admin) => admin && (['admin_review', 'interview_admin_review', 'final_completed'].includes(r.status)
+    || (r.status === 'final_scheduled' && !!r.feedback?.done.length && !r.feedback?.waiting.length)) },
+  { key: 'video', label: 'Review videos', button: 'Review video', icon: PlayCircle, tone: 'violet', test: (r) => r.status === 'interview_review' },
+  { key: 'new', label: 'New applications', button: 'Review', icon: FileText, tone: 'blue', test: (r) => ['applied', 'under_review'].includes(r.status) },
+  { key: 'schedule', label: 'Schedule interview', button: 'Schedule', icon: CalendarPlus, tone: 'amber', test: (r) => r.status === 'prelim_approved' },
+];
 function nextStep(r: any, admin: boolean): Next {
   if (r.issue_open) return { text: 'Interviewer reported a problem: handle it', tone: 'bad' };
   if (r.reschedule_pending) return { text: 'Candidate asked to reschedule', tone: 'warn' };
@@ -281,6 +292,7 @@ function JobForm({ job, departments, onClose, onSaved }: { job: any; departments
 // ── Candidates ──
 function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; departments: any[]; queue: string; setQueue: (q: string) => void }) {
   const [f, setF] = useState<any>({}); const [search, setSearch] = useState(''); const [more, setMore] = useState(false);
+  const [todo, setTodo] = useState<string | null>(null);   // the Needs action sub-tab
   const [rows, setRows] = useState<any[] | null>(null);
   // ?app=ID (e.g. from My Interviews) opens that candidate straight away
   const [open, setOpen] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('app')) || null);
@@ -343,6 +355,34 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
         <button className="btn-secondary" onClick={() => setPicked(new Set())}>Cancel</button>
       </div>
     )}
+    {queue === 'action' && rows !== null ? (() => {
+      // Each candidate under the first job that applies (a problem beats everything else)
+      const groups = TODO.map((g) => ({ ...g, rows: [] as any[] }));
+      for (const r of rows) { const g = groups.find((x) => x.test(r, isAdmin)); if (g) g.rows.push(r); }
+      const shown = groups.filter((g) => g.rows.length);
+      if (!shown.length) return <div className="rec-todo-empty">Nothing needs you right now.</div>;
+      const cur = shown.find((g) => g.key === todo) ?? shown[0];
+      return (
+        <div className="rec-todo-card">
+          <div className="rec-todo-tabs" role="tablist">
+            {shown.map((g) => <button key={g.key} role="tab" aria-selected={g.key === cur.key} className={`rec-todo-tab ${g.key === cur.key ? 'rec-todo-tab--on' : ''}`} onClick={() => setTodo(g.key)}>{g.label}<b>{g.rows.length}</b></button>)}
+          </div>
+          {cur.rows.map((r) => {
+            const Icon = cur.icon; const n = nextStep(r, isAdmin);
+            return (
+              <div key={r.id} className="rec-todo-row" onClick={() => setOpen(r.id)}>
+                <span className={`rec-todo-ico rec-todo-ico--${cur.tone}`}><Icon size={15} /></span>
+                <div className="rec-todo-main">
+                  <div className="rec-todo-name">{r.name}</div>
+                  <div className="rec-todo-sub"><span>{r.job_title}</span><span>{r.ref}</span><span>{Number(r.experience_years)} yrs</span><span>Applied {fmtDay(r.created_at)}</span>{n.tone === 'muted' && <span>{n.text}</span>}</div>
+                </div>
+                <button className="rec-todo-btn" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{cur.button}</button>
+              </div>
+            );
+          })}
+        </div>
+      );
+    })() : (
     <div className="rec-card rec-table-wrap">
       <table className="rec-table rec-table--list">
         <thead><tr>{isAdmin && <th style={{ width: 32 }}><input type="checkbox" aria-label="Select all" checked={allOn} onChange={() => setPicked(allOn ? new Set() : new Set((rows ?? []).map((r) => r.id)))} /></th>}<th>Candidate</th><th>Opening</th><th>Stage</th><th>Next step</th><th>Applied</th></tr></thead>
@@ -365,6 +405,7 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
         }) : <tr><td colSpan={6} className="rec-empty-row">{queue === 'action' ? 'Nothing needs you right now.' : 'No candidates here.'}</td></tr>}</tbody>
       </table>
     </div>
+    )}
     {open && <ApplicationDrawer id={open} onClose={() => setOpen(null)} onChanged={load} />}
   </>);
 }
