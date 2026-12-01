@@ -76,6 +76,8 @@ router.get('/', async (req: AuthRequest, res: Response) => {
             ))`, [userId]);
         });
       }
+      // A ticket review named for another manager is theirs, not this manager's
+      query = query.whereRaw(`NOT (ap.workflow_type = 'xlr8' AND t.xlr8_status = 'pending_manager' AND t.xlr8_assignee_id IS NOT NULL AND t.xlr8_assignee_id <> ?)`, [userId]);
     } else if (role === 'client') {
       const clientUser = await db('users').where({ id: userId }).select('client_company_id').first();
       if (clientUser?.client_company_id) {

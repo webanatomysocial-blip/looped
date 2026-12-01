@@ -299,7 +299,8 @@ export default function Home() {
     ? 'Status: Approaching capacity limit'
     : 'Status: On track';
 
-  const allTasksRaw = [...(data?.tasks ?? [])].sort((a, b) => b.id - a.id);
+  // Tickets waiting on your review live in "Needs your attention", not in your own work
+  const allTasksRaw = [...(data?.tasks ?? [])].filter((t) => t.acceptance_status !== 'review').sort((a, b) => b.id - a.id);
   const today = new Date().toISOString().slice(0, 10);
   const liveSeconds = (t: CapacityTask) => t.tracked_seconds_today + (t.timer_running ? elapsed : 0);
   const effectiveEst = (t: CapacityTask) => (t.stage_est_hours ?? t.estimated_hours ?? 0) * 3600;

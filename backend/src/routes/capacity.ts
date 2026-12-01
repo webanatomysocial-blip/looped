@@ -158,7 +158,8 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
 
     if (req.user!.role === 'manager' && (pendingReviewForRole as any[]).length) {
       const mine = await managerTaskIds(db, userId, (pendingReviewForRole as any[]).map((t: any) => Number(t.id)));
-      pendingReviewForRole = (pendingReviewForRole as any[]).filter((t: any) => mine.has(Number(t.id)));
+      // A named reviewer owns the review; other managers of the pod only see unassigned ones
+      pendingReviewForRole = (pendingReviewForRole as any[]).filter((t: any) => mine.has(Number(t.id)) && (!t.xlr8_assignee_id || Number(t.xlr8_assignee_id) === userId));
     }
 
     // XLR8 future-stage assignments waiting for this user's acceptance
