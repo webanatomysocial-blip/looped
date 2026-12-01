@@ -38,24 +38,14 @@ export default function UrgentTaskAlert({ tasks, onDismiss }: Props) {
   if (tasks.length === 0) return null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginBottom: 16 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       {tasks.map(task => {
         const s = PRIORITY_STYLE[task.priority];
         return (
-          <div key={task.id} style={{
-            background: s.bg,
-            border: `2px solid ${s.border}`,
-            borderRadius: 14,
-            padding: '16px 20px',
-            display: 'flex',
-            alignItems: 'flex-start',
-            gap: 14,
-            boxShadow: `0 2px 12px ${s.border}`,
-            animation: 'urgentPulse 2s ease-in-out',
-          }}>
+          <div key={task.id} className="attn" style={{ borderLeftColor: s.icon, display: 'flex', alignItems: 'flex-start', gap: 12 }}>
             {/* Icon */}
             <div style={{ flexShrink: 0, paddingTop: 2 }}>
-              <AlertTriangle size={22} color={s.icon} style={{ animation: 'urgentShake 0.5s ease-in-out' }} />
+              <AlertTriangle size={16} color={s.icon} />
             </div>
 
             {/* Content */}

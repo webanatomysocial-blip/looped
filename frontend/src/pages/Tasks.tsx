@@ -1894,7 +1894,7 @@ export default function Tasks() {
                   {taskLog.length > 0 ? taskLog.map((entry: any, i: number) => {
                     const actionLabels: Record<string, string> = {
                       created: 'Created', assigned: 'Assigned to employee', employee_accepted: 'Accepted', employee_declined: 'Declined',
-                      work_done: 'Marked done', manager_approved: 'Manager approved', manager_declined: 'Returned to employee',
+                      work_done: 'Marked done', manager_approved: 'Manager approved', manager_declined: 'Returned to employee', sent_back: 'Sent back to an earlier stage',
                       next_stage: 'Moved to next stage', sent_to_admin: 'Sent to admin', admin_approved: 'Admin approved',
                       admin_skip_client: 'Skipped client, completed', admin_skipped: 'Admin skipped', client_approved: 'Client approved', completed: 'Completed',
                       stage_pre_declined: 'Pre-declined stage', needs_reassignment: 'Needs reassignment',

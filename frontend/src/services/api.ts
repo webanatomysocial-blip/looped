@@ -331,6 +331,7 @@ export const xlr8Api = {
   stagePreAccept: (id: number, stage_idx?: number) => api.post(`/xlr8/tickets/${id}/stage-pre-accept`, stage_idx == null ? {} : { stage_idx }),
   stagePreDecline: (id: number, comment?: string, stage_idx?: number) => api.post(`/xlr8/tickets/${id}/stage-pre-decline`, { comment, ...(stage_idx == null ? {} : { stage_idx }) }),
   markDone: (id: number) => api.post(`/xlr8/tickets/${id}/done`),
+  sendBack: (id: number, comment: string, target_stage_idx?: number | null) => api.post(`/xlr8/tickets/${id}/send-back`, { comment, target_stage_idx }),
   reviewTicket: (id: number, action: 'approve' | 'decline', comment?: string, skip_admin?: boolean, target_stage_idx?: number | null) =>
     api.post(`/xlr8/tickets/${id}/review`, { action, comment, skip_admin, target_stage_idx }),
   returnStages: (id: number) => api.get<{ idx: number; name: string; assignee: string | null }[]>(`/xlr8/tickets/${id}/return-stages`),

@@ -3,6 +3,7 @@ import { forCurrentStage } from '../components/UI/ChecklistEditor';
 import { format } from 'date-fns';
 import { Play, Pause, Check, CheckSquare, AlertTriangle, Clock, ArrowUpRight, XCircle, CheckCircle, X, CheckCircle2, RefreshCw, MinusCircle, Circle, StopCircle, Paperclip, Link2, Lock } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { UserX, ShieldCheck, Eye, Inbox, CornerUpLeft, Flame, ArrowUp, AlarmClock, Hourglass } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
 import Avatar, { MiniAvatar } from '../components/UI/Avatar';
 import TaskViewDrawer from '../components/UI/TaskViewDrawer';
@@ -56,6 +57,28 @@ function getDeadlineInfo(due_date: string | null, due_time: string | null): { la
   return { label: `Due ${dateStr}${timeStr}`, urgent: false, overdue: false };
 }
 
+// "Needs your attention": the kinds of thing that can be waiting, their label and colour
+type AttnKind = 'declined' | 'approve' | 'regularise' | 'review' | 'accept' | 'returned' | 'urgent' | 'high' | 'overdue' | 'ready' | 'rejected';
+const ATTN: Record<AttnKind, { label: string; tone: 'red' | 'amber' | 'blue' | 'violet' | 'green' }> = {
+  declined: { label: 'Declined stage', tone: 'red' }, approve: { label: 'Approve', tone: 'amber' }, review: { label: 'To review', tone: 'violet' },
+  accept: { label: 'To accept', tone: 'blue' }, returned: { label: 'Sent back', tone: 'red' }, urgent: { label: 'Urgent', tone: 'red' },
+  high: { label: 'High priority', tone: 'amber' }, overdue: { label: 'Overdue', tone: 'red' }, ready: { label: 'Ready to start', tone: 'green' },
+  rejected: { label: 'Rejected', tone: 'red' }, regularise: { label: 'More time', tone: 'amber' },
+};
+// The categories the attention card is split into, in the order they are shown
+const ATTN_GROUPS: { key: string; label: string; kinds: AttnKind[] }[] = [
+  { key: 'approvals', label: 'Approvals', kinds: ['approve', 'declined', 'regularise'] },
+  { key: 'reviews', label: 'Reviews', kinds: ['review'] },
+  { key: 'accept', label: 'To accept', kinds: ['accept', 'returned'] },
+  { key: 'todo', label: 'Do now', kinds: ['urgent', 'high', 'overdue', 'ready'] },
+  { key: 'updates', label: 'Updates', kinds: ['rejected'] },
+];
+const ATTN_SHOW = 6;
+const ATTN_ICON: Record<AttnKind, typeof Eye> = {
+  declined: UserX, approve: ShieldCheck, regularise: Hourglass, review: Eye, accept: Inbox, returned: CornerUpLeft,
+  urgent: Flame, high: ArrowUp, overdue: AlarmClock, ready: Play, rejected: XCircle,
+};
+
 export default function Home() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -65,6 +88,9 @@ export default function Home() {
   const [elapsed, setElapsed] = useState(0);
   const [taskFilter, setTaskFilter] = useState<'all' | 'pending' | 'accepted' | 'overdue'>('all');
   const [toast, setToast] = useState<string | null>(null);
+  const [attnGroup, setAttnGroup] = useState<string | null>(null);   // the 'Needs your attention' category tab
+  const [regs, setRegs] = useState<any[]>([]);   // time-extension requests waiting for a manager / admin
+  const [attnAll, setAttnAll] = useState(false);
   const [declineModal, setDeclineModal] = useState<{ task: CapacityTask } | null>(null);
   const [declineComment, setDeclineComment] = useState('');
   const [projects, setProjects] = useState<Project[]>([]);
@@ -95,6 +121,9 @@ export default function Home() {
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const touchStartX = useRef<number | null>(null);
 
+  // Managers see their pod's requests, admins all
+  const loadRegs = () => regularisationApi.list().then((r) => setRegs((r.data as any[]).filter((x) => x.status === 'pending' && (user?.role === 'admin' || !x.pod || x.pod === user?.pod)))).catch(() => {});
+
   const openTaskView = (taskId: number) => {
     setViewTask(taskId);
   };
@@ -124,6 +153,7 @@ export default function Home() {
     projectsApi.list().then((r) => setProjects(r.data)).catch(() => {});
     if (user?.role === 'admin' || user?.role === 'manager') {
       capacityApi.declinedStages().then((r) => setDeclinedStages(r.data)).catch(() => {});
+      loadRegs();
     }
     approvalsApi.list().then((r) => {
       const approved = (r.data as any[])
@@ -346,362 +376,199 @@ export default function Home() {
           </p>
         </div> */}
 
-        {/* Capacity header card */}
-        <div className="cap-header card">
-          <div className="cap-header__left">
-            <div className="cap-header__label">
-              <span className="cap-header__label-dot" />
-              Daily Capacity Tracker
-            </div>
-            <div className="cap-header__hrs">
-              {fmtHrs(totalTrackedSec)}
-              <span className="cap-header__hrs-total">/ 7 hrs tracked today</span>
-            </div>
-            <div className="cap-header__meta">
-              <span className="cap-header__meta-item">
-                <span className="cap-header__meta-dot" style={{ background: 'var(--blue)' }} />
-                {(data?.tasks ?? []).filter((t) => t.status !== 'pending_approval' && t.acceptance_status === 'pending').length} pending tickets
-              </span>
-              <span className="cap-header__meta-item">
-                <span className="cap-header__meta-dot" style={{ background: 'var(--orange)' }} />
-                {(data?.tasks ?? []).filter((t) => t.timer_running).length > 0 ? '1 ticket running' : 'No active ticket'}
-              </span>
-            </div>
-          </div>
-
-          <div className="cap-header__right">
-            <div className="cap-header__status-row">
-              <span className={`cap-header__status-label cap-header__status-label--${barClass}`}>{statusText}</span>
-              <span className="cap-header__pct">{trackedPct.toFixed(0)}% Used</span>
-            </div>
-            <div className="cap-bar-track">
-              <div
-                className={`cap-bar-fill cap-bar-fill--${barClass}`}
-                style={{ width: `${Math.min(trackedPct, 100)}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Urgent / High priority task alerts */}
-        {user?.role !== 'admin' && user?.role !== 'client' && (() => {
-          const urgentTasks = (data?.tasks ?? []).filter((t: any) =>
-            ['high', 'urgent'].includes(t.priority) &&
-            t.acceptance_status === 'accepted' &&
-            !['completed', 'in_review'].includes(t.status) &&
-            !dismissedUrgentIds.has(t.id)
-          ) as any[];
+        {/* At a glance: four small numbers; the two that need action filter "My work" */}
+        {(() => {
+          const todays = allTasksRaw.filter(t => t.due_date === today || t.tracked_seconds_today > 0);
+          const doneToday = todays.filter(t => t.status === 'completed').length;
+          const show = (f: 'pending' | 'overdue') => { setTaskFilter(f); setPriorityPage(1); document.getElementById('dash-work')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
           return (
-            <UrgentTaskAlert
-              tasks={urgentTasks}
-              onDismiss={(id) => {
-                const next = new Set(dismissedUrgentIds).add(id);
-                setDismissedUrgentIds(next);
-                localStorage.setItem('dismissed_urgent_ids', JSON.stringify([...next]));
-              }}
-            />
+            <div className="dash-kpis">
+              <div className="dash-kpi">
+                <span className="dash-kpi__label">Tracked today</span>
+                <span className="dash-kpi__value">{fmtHrs(totalTrackedSec)}<small> / {Math.round((data?.capacity_seconds ?? 25200) / 3600)}h</small></span>
+                <div className="cap-bar-track dash-kpi__bar"><div className={`cap-bar-fill cap-bar-fill--${barClass}`} style={{ width: `${Math.min(trackedPct, 100)}%` }} /></div>
+                <span className={`dash-kpi__hint dash-kpi__hint--${barClass}`}>{statusText}</span>
+              </div>
+              <button type="button" className="dash-kpi dash-kpi--btn" onClick={() => show('pending')}>
+                <span className="dash-kpi__label">Waiting for you</span>
+                <span className="dash-kpi__value" style={pendingTasks.length ? { color: 'var(--blue)' } : undefined}>{pendingTasks.length}</span>
+                <span className="dash-kpi__hint">tickets to accept</span>
+              </button>
+              <button type="button" className="dash-kpi dash-kpi--btn" onClick={() => show('overdue')}>
+                <span className="dash-kpi__label">Overdue</span>
+                <span className="dash-kpi__value" style={overdueTasks.length ? { color: 'var(--red, #e53e3e)' } : undefined}>{overdueTasks.length}</span>
+                <span className="dash-kpi__hint">past their deadline</span>
+              </button>
+              <div className="dash-kpi">
+                <span className="dash-kpi__label">Done today</span>
+                <span className="dash-kpi__value" style={{ color: todays.length && doneToday === todays.length ? '#16a34a' : undefined }}>{doneToday}<small> / {todays.length}</small></span>
+                <span className="dash-kpi__hint">{todays.length ? 'tickets due or worked on today' : 'nothing due today'}</span>
+              </div>
+            </div>
           );
         })()}
 
-        {/* Declined stage alert — admin/manager only */}
-        {(user?.role === 'admin' || user?.role === 'manager') && declinedStages.length > 0 && (
-          <div style={{ background: 'rgba(220,38,38,0.06)', border: '1.5px solid rgba(220,38,38,0.3)', borderRadius: 12, padding: '14px 18px', marginBottom: 16 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-              <AlertTriangle size={16} />
-              <span style={{ fontWeight: 700, fontSize: 14, color: '#dc2626' }}>
-                {declinedStages.length} stage{declinedStages.length > 1 ? 's' : ''} declined — reassignment needed
-              </span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {declinedStages.map((d: any, i: number) => (
-                <div key={i} style={{ background: 'rgba(255,255,255,0.6)', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <MiniAvatar name={d.declined_by || '?'} color={d.avatar_color} avatarUrl={d.avatar_url} size={26} fontSize={11} />
-                    <div>
-                      <span style={{ fontWeight: 600, fontSize: 13, color: '#0f172a' }}>{d.declined_by}</span>
-                      <span style={{ fontSize: 12, color: '#64748b' }}> declined stage {(d.stage_idx ?? 0) + 1} of </span>
-                      <span style={{ fontWeight: 600, fontSize: 13, color: '#0f172a', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => setViewTask(d.task_id)}>{d.title}</span>
-                    </div>
-                    <button type="button" onClick={() => navigate('/tasks', { state: { reassignTaskId: d.task_id } })}
-                      style={{ marginLeft: 'auto', flexShrink: 0, fontSize: 12, fontWeight: 700, padding: '5px 12px', borderRadius: 99, border: '1.5px solid rgba(220,38,38,0.35)', background: '#fff', color: '#dc2626', cursor: 'pointer' }}>
-                      Reassign stage {(d.stage_idx ?? 0) + 1}
-                    </button>
-                  </div>
-                  {d.reason && (
-                    <div style={{ fontSize: 12, color: '#7f1d1d', background: 'rgba(220,38,38,0.07)', borderRadius: 6, padding: '5px 8px', fontStyle: 'italic', marginLeft: 34 }}>
-                      "{d.reason}"
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
+        {/* Now tracking: only while a timer runs */}
+        {activeTask && (
+          <div className="dash-now">
+            <span className="cap-active-banner__dot" />
+            <span className="dash-now__label">Tracking</span>
+            <span className="dash-now__title" onClick={() => openTaskView(activeTask.id)}>{activeTask.title}</span>
+            {activeTask.project_name && <span className="dash-now__proj">{activeTask.project_name}</span>}
+            <span className="dash-now__time">{fmtSeconds(Math.round(taskLiveSeconds(activeTask)))}</span>
+            <button className="dash-now__btn" onClick={() => handleTimer(activeTask.id, 'pause')}><Pause size={12} /> Pause</button>
+            {activeTask.acceptance_status !== 'review' && activeTask.status === 'in_progress' && <button className="dash-now__btn dash-now__btn--done" onClick={() => handleTimer(activeTask.id, 'done', activeTask)}><Check size={12} /> Done</button>}
           </div>
         )}
 
-        {/* Pending approval alert — manager/admin only */}
-        {(user?.role === 'admin' || user?.role === 'manager') && (() => {
-          const pendingApproval = (data?.tasks ?? []).filter((t: any) => t.status === 'pending_approval');
-          if (pendingApproval.length === 0) return null;
+        {/* Everything that needs an action: one list, one line each, filter by type (hidden when empty) */}
+        {(() => {
+          type Item = { key: string; kind: AttnKind; title: string; taskId?: number; meta?: string[]; note?: string; actions?: React.ReactNode };
+          const items: Item[] = [];
+          // One line per ticket: a second reason (e.g. urgent and overdue) is added to the first line instead of a new one
+          const add = (it: Item) => {
+            const same = it.taskId ? items.find(x => x.taskId === it.taskId) : undefined;
+            if (same) { same.meta = [...(same.meta ?? []), ATTN[it.kind].label]; return; }
+            items.push(it);
+          };
+          const tasks = data?.tasks ?? [];
+          const due = (t: any) => (t.due_date ? `Due ${fmtDate(t.due_date)}` : '');
+          const isStaff = user?.role === 'admin' || user?.role === 'manager';
+          const notAdmin = user?.role !== 'admin' && user?.role !== 'client';
+          const AcceptBtns = ({ t }: { t: any }) => (<>
+            <button className="attn-btn attn-btn--primary" onClick={() => handleAccept(t, 'accept')}>Accept</button>
+            <button className="attn-btn attn-btn--quiet" onClick={() => handleAccept(t, 'decline')}>Decline</button>
+          </>);
+          // 1. Stages someone declined (admins and managers): reassign
+          if (isStaff) for (const [i, d] of declinedStages.entries()) add({ key: `dec${i}`, kind: 'declined', title: d.title, taskId: d.task_id,
+            meta: [`${d.declined_by} declined stage ${(d.stage_idx ?? 0) + 1}`], note: d.reason || undefined,
+            actions: <button className="attn-btn" onClick={() => navigate('/tasks', { state: { reassignTaskId: d.task_id } })}>Reassign stage {(d.stage_idx ?? 0) + 1}</button> });
+          // 1b. Requests for more time on a task (admins and managers)
+          if (isStaff) for (const r of regs) add({ key: `reg${r.id}`, kind: 'regularise', title: r.task_title, taskId: r.task_id,
+            meta: [r.user_name, r.project_name, r.estimated_hours ? `Estimate ${r.estimated_hours}h` : ''], note: r.reason || undefined,
+            actions: (<>
+              <button className="attn-btn attn-btn--primary" onClick={async () => {
+                const h = window.prompt('New estimate in hours for this task:', String(r.estimated_hours ?? '')); if (h === null) return;
+                try { await regularisationApi.review(r.id, 'approve', Number(h) || undefined); } catch (e: any) { alert(e.response?.data?.error || 'Could not approve'); } loadRegs(); load();
+              }}>Approve</button>
+              <button className="attn-btn attn-btn--quiet" onClick={async () => { try { await regularisationApi.review(r.id, 'reject'); } catch (e: any) { alert(e.response?.data?.error || 'Could not reject'); } loadRegs(); }}>Reject</button>
+            </>) });
+          // 2. Tickets waiting for this manager's / admin's approval
+          if (isStaff) for (const t of tasks.filter((x: any) => x.status === 'pending_approval') as any[]) {
+            let reasons: { pod: string; text: string }[] = [];
+            try { reasons = t.crosspod_reasons ? JSON.parse(t.crosspod_reasons) : []; } catch { reasons = []; }
+            const shown = user?.role === 'admin' ? reasons : reasons.filter(r => r.pod === user?.pod);
+            add({ key: `apr${t.id}`, kind: 'approve', title: t.title, taskId: t.id,
+              meta: [t.project_name, due(t), t.crosspod_pods ? `Request${t.created_by_name ? ` from ${t.created_by_name}` : ''}` : ''], note: shown.map(r => r.text).join(' · ') || undefined,
+              actions: (<>
+                <button className="attn-btn attn-btn--primary" onClick={async () => { try { await tasksApi.managerApprove(t.id, 'approve'); } catch (e: any) { alert(e.response?.data?.error || 'Could not approve'); } load(); }}>Approve</button>
+                <button className="attn-btn attn-btn--quiet" onClick={async () => { const c = window.prompt('Reason for rejecting (sent to the creator):'); if (c === null) return; try { await tasksApi.managerApprove(t.id, 'reject', c); } catch (e: any) { alert(e.response?.data?.error || 'Could not reject'); } load(); }}>Reject</button>
+              </>) });
+          }
+          // 3. Review stages waiting for this person
+          for (const t of tasks.filter((x: any) => x.acceptance_status === 'review') as any[]) add({ key: `rev${t.id}`, kind: 'review', title: t.title, taskId: t.id,
+            meta: [t.project_name, user?.role === 'admin' ? 'Admin review' : user?.role === 'manager' ? 'Manager review' : 'You are the reviewer'],
+            actions: <button className="attn-btn attn-btn--primary" onClick={() => openTaskView(t.id)}>Review</button> });
+          // 4. Tickets to accept: the current stage, later stages, and plain tasks; and tickets sent back to this person
+          if (notAdmin) {
+            const xlr8Pending = tasks.filter((t: any) => t.status !== 'pending_approval' && t.ticket_type_id && !t.timer_running && (
+              (t.xlr8_status === 'pending_assignee' && t.acceptance_status === 'pending' && !Array.isArray(t.waiting_on) && !t.future_stage) ||
+              (t.rejection_log && t.acceptance_status !== 'review' && t.status !== 'completed'))) as any[];
+            const invites = tasks.filter((t: any) => t.status !== 'pending_approval' && t.acceptance_status === 'pending' &&
+              (!t.ticket_type_id || t.future_stage || !['pending_assignee', 'pending_manager', 'pending_admin'].includes(t.xlr8_status))) as any[];
+            const seen = new Set<number>();
+            for (const t of [...xlr8Pending, ...invites]) {
+              if (seen.has(t.id)) continue; seen.add(t.id);
+              const returned = t.rejection_log;
+              add({ key: `acc${t.id}`, kind: returned ? 'returned' : 'accept', title: t.title, taskId: t.id,
+                meta: [t.project_name, due(t), t.stage_est_hours ? `${fmtEstimated(t.stage_est_hours)} for your stage` : '', t.future_stage || (t.xlr8_status && !['pending_assignee'].includes(t.xlr8_status) && !returned) ? 'Later stage' : '',
+                  returned ? `Returned by ${returned.actor}${returned.to_stage ? ` to ${returned.to_stage}` : ''}` : ''],
+                note: returned?.comment || undefined,
+                actions: t.acceptance_status === 'pending' && !returned ? <AcceptBtns t={t} /> : <button className="attn-btn" onClick={() => openTaskView(t.id)}>Open</button> });
+            }
+          }
+          // 5. Urgent / high priority work already accepted (dismissable)
+          if (notAdmin) for (const t of tasks.filter((t: any) => ['high', 'urgent'].includes(t.priority) && t.acceptance_status === 'accepted' && !['completed', 'in_review'].includes(t.status) && !dismissedUrgentIds.has(t.id)) as any[])
+            add({ key: `urg${t.id}`, kind: t.priority === 'urgent' ? 'urgent' : 'high', title: t.title, taskId: t.id, meta: [t.project_name, due(t)],
+              actions: (<>
+                <button className="attn-btn" onClick={() => openTaskView(t.id)}>Open</button>
+                <button className="attn-x" title="Dismiss" onClick={() => { const next = new Set(dismissedUrgentIds).add(t.id); setDismissedUrgentIds(next); localStorage.setItem('dismissed_urgent_ids', JSON.stringify([...next])); }}><X size={13} /></button>
+              </>) });
+          // 6. Overdue work and an over-full day
+          if (notAdmin) {
+            const accepted = tasks.filter(t => t.acceptance_status === 'accepted');
+            for (const t of accepted.filter(t => t.due_date && t.due_date < today && t.status !== 'completed'))
+              add({ key: `ovd${t.id}`, kind: 'overdue', title: t.title, taskId: t.id, meta: [t.project_name, `Was due ${fmtDate(t.due_date)}`], actions: <button className="attn-btn" onClick={() => openTaskView(t.id)}>Open</button> });
+            const todayHours = accepted.filter(t => t.due_date === today).reduce((s, t) => s + (Number(t.estimated_hours) || 0), 0);
+            if (todayHours > 7) add({ key: 'cap', kind: 'overdue', title: `Today is over capacity (${todayHours.toFixed(1)}h of 7h planned)`, meta: ['Move or hand over some work'] });
+          }
+          // 7. Work that just became this person's turn, not started yet
+          if (notAdmin) for (const t of tasks.filter((t: any) => t.ticket_type_id && t.xlr8_status === 'in_progress' && t.acceptance_status === 'accepted' && !t.timer_running && !t.rejection_log && t.tracked_seconds_today === 0) as any[])
+            add({ key: `rdy${t.id}`, kind: 'ready', title: t.title, taskId: t.id,
+              meta: [t.project_name, t.stage_approved_by ? `${t.stage_approved_by} approved the previous stage` : 'Previous stage done', t.stage_est_hours ? `${fmtEstimated(t.stage_est_hours)} for your stage` : ''],
+              actions: <button className="attn-btn attn-btn--primary" onClick={() => handleTimer(t.id, 'start')}><Play size={11} /> Start</button> });
+          // 8. Approvals that were rejected (dismissable)
+          for (const t of visibleRejected) add({ key: `rej${t.id}`, kind: 'rejected', title: t.title, taskId: t.id, meta: [t.project_name],
+            actions: (<>
+              <button className="attn-btn" onClick={() => openTaskView(t.id)}>Open</button>
+              <button className="attn-x" title="Dismiss" onClick={() => { const next = new Set([...dismissedRejectedIds, t.id]); setDismissedRejectedIds(next); localStorage.setItem('dismissed_rejected_ids', JSON.stringify([...next])); }}><X size={13} /></button>
+            </>) });
+
+          if (!items.length) return null;
+          const groups = ATTN_GROUPS.map(g => ({ ...g, items: items.filter(i => g.kinds.includes(i.kind)) })).filter(g => g.items.length);
+          const current = groups.find(g => g.key === attnGroup) ?? groups[0];
+          const list = current.items;
+          const visible = attnAll ? list : list.slice(0, ATTN_SHOW);
           return (
-            <div style={{ background: 'rgba(234,179,8,0.08)', border: '1.5px solid rgba(234,179,8,0.4)', borderRadius: 12, padding: '14px 18px', marginBottom: 16 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                <AlertTriangle size={16} color="#92400e" />
-                <span style={{ fontWeight: 700, fontSize: 14, color: '#92400e' }}>
-                  {pendingApproval.length} ticket{pendingApproval.length > 1 ? 's' : ''} awaiting your approval
-                </span>
+            <div className="dash-attn">
+              <div className="dash-attn__top">
+                <span className="dash-attn__head">Needs your attention <b>{items.length}</b></span>
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {pendingApproval.map((task: any) => (
-                  <div key={task.id} style={{ background: 'rgba(255,255,255,0.6)', borderRadius: 8, padding: '10px 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <div>
-                      <span style={{ fontWeight: 600, fontSize: 13, color: '#0f172a', cursor: 'pointer', textDecoration: 'underline' }} onClick={() => setViewTask(task.id)}>{task.title}</span>
-                      <span style={{ fontSize: 12, color: '#64748b' }}> · {task.project_name}{task.due_date ? ` · Due ${fmtDate(task.due_date)}` : ''}</span>
-                      {task.crosspod_pods && <span style={{ marginLeft: 6, fontSize: 10, fontWeight: 700, padding: '1px 7px', borderRadius: 99, background: 'rgba(245,158,11,0.15)', color: '#b45309' }}>Request{task.created_by_name ? ` · from ${task.created_by_name}` : ''}</span>}
-                      {(() => {
-                        // Why this needs approval — managers see the lines for their pod, admins see all
-                        let reasons: { pod: string; text: string }[] = [];
-                        try { reasons = task.crosspod_reasons ? JSON.parse(task.crosspod_reasons) : []; } catch { reasons = []; }
-                        const shown = user?.role === 'admin' ? reasons : reasons.filter(r => r.pod === user?.pod);
-                        if (!shown.length) return null;
-                        return (
-                          <ul style={{ margin: '4px 0 0', paddingLeft: 16, fontSize: 12, color: '#92400e' }}>
-                            {shown.map((r, i) => <li key={i}>{r.text}</li>)}
-                          </ul>
-                        );
-                      })()}
-                    </div>
-                    <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                      <button className="cap-accept-btn cap-accept-btn--yes" style={{ padding: '6px 14px', borderRadius: 8, fontSize: 12 }} onClick={async () => { try { await tasksApi.managerApprove(task.id, 'approve'); } catch (e: any) { alert(e.response?.data?.error || 'Could not approve'); } load(); }}>✓ Approve</button>
-                      <button className="cap-accept-btn cap-accept-btn--no" style={{ padding: '6px 12px', borderRadius: 8, fontSize: 12 }} onClick={async () => {
-                        let comment: string | undefined;
-                        { const c = window.prompt('Reason for rejecting (sent to the creator):'); if (c === null) return; comment = c; }
-                        try { await tasksApi.managerApprove(task.id, 'reject', comment); } catch (e: any) { alert(e.response?.data?.error || 'Could not reject'); }
-                        load();
-                      }}>✕ Reject</button>
-                    </div>
-                  </div>
+              <div className="attn-tabs" role="tablist">
+                {groups.map(g => (
+                  <button key={g.key} role="tab" aria-selected={g.key === current.key} className={`attn-tab ${g.key === current.key ? 'attn-tab--on' : ''}`} onClick={() => { setAttnGroup(g.key); setAttnAll(false); }}>
+                    {g.label}<b>{g.items.length}</b>
+                  </button>
                 ))}
               </div>
-            </div>
-          );
-        })()}
-
-        {/* XLR8 stage assignment alert — shown until accepted */}
-        {user?.role !== 'admin' && user?.role !== 'client' && (() => {
-          const xlr8Pending = (data?.tasks ?? []).filter(t =>
-            t.status !== 'pending_approval' && t.ticket_type_id && !t.timer_running && (
-              (t.xlr8_status === 'pending_assignee' && t.acceptance_status === 'pending' && !Array.isArray((t as any).waiting_on) && !(t as any).future_stage) ||
-              (t.rejection_log && t.acceptance_status !== 'review' && t.status !== 'completed')
-            )
-          );
-          if (xlr8Pending.length === 0) return null;
-          return xlr8Pending.map((task: any) => (
-            <div key={task.id} style={{ background: 'rgba(37,99,235,0.06)', border: '1.5px solid rgba(37,99,235,0.3)', borderRadius: 12, padding: '14px 18px', marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={16} color="#2563eb" />
-                <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>Action required</span>
-                <span style={{ fontSize: 11, fontWeight: 700, color: '#2563eb', background: 'rgba(37,99,235,0.1)', borderRadius: 99, padding: '2px 8px' }}>Stage Assignment</span>
-              </div>
-              <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink)' }}>
-                {task.title} <span style={{ fontWeight: 400, color: 'var(--ink-muted)', fontSize: 12 }}>· {task.project_name}{task.due_date ? ` · Due ${fmtDate(task.due_date)}` : ''}</span>
-                {task.rejection_log && (
-                  <span style={{ marginLeft: 8, fontSize: 11, background: 'rgba(239,68,68,0.1)', color: '#ef4444', borderRadius: 4, padding: '1px 7px', fontWeight: 600 }}>
-                    Returned by {task.rejection_log.actor}{task.rejection_log.to_stage ? ` to ${task.rejection_log.to_stage}` : ''}
-                  </span>
-                )}
-              </div>
-              {task.rejection_log?.comment && (
-                <div style={{ fontSize: 12, color: '#ef4444', fontStyle: 'italic' }}>"{task.rejection_log.comment}"</div>
-              )}
-              {task.stage_est_hours && (
-                <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                  <Clock size={11} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 4 }} />
-                  Estimated: {fmtEstimated(task.stage_est_hours)} for your stage
-                </div>
-              )}
-              {task.acceptance_status === 'pending' && !task.rejection_log && (
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="cap-accept-btn cap-accept-btn--yes" onClick={() => handleAccept(task, 'accept')} style={{ padding: '8px 20px', borderRadius: 8, fontSize: 13 }}>
-                    <CheckCircle size={13} /> Accept
-                  </button>
-                  <button className="cap-accept-btn cap-accept-btn--no" onClick={() => handleAccept(task, 'decline')} style={{ padding: '8px 16px', borderRadius: 8, fontSize: 13 }}>
-                    <XCircle size={13} /> Decline
-                  </button>
-                </div>
-              )}
-            </div>
-          ));
-        })()}
-
-        {/* XLR8 stage-active alert — task advanced to this user's stage, zero time tracked yet */}
-        {user?.role !== 'admin' && user?.role !== 'client' && (() => {
-          const ready = (data?.tasks ?? []).filter((t: any) =>
-            t.ticket_type_id &&
-            t.xlr8_status === 'in_progress' &&
-            t.acceptance_status === 'accepted' &&
-            !t.timer_running &&
-            !t.rejection_log &&
-            t.tracked_seconds_today === 0
-          );
-          if (ready.length === 0) return null;
-          return ready.map((task: any) => (
-            <div key={task.id} style={{ background: 'rgba(22,163,74,0.06)', border: '1.5px solid rgba(22,163,74,0.3)', borderRadius: 12, padding: '14px 18px', marginBottom: 16, display: 'flex', alignItems: 'center', gap: 12 }}>
-              <CheckCircle size={18} color="#16a34a" style={{ flexShrink: 0 }} />
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>
-                  {task.stage_approved_by ? `${task.stage_approved_by} approved the previous stage` : 'Previous stage approved'}
-                  {' '}<span style={{ fontWeight: 400, fontSize: 12, color: 'var(--ink-muted)' }}>— your work on <strong>{task.title}</strong> is now active</span>
-                </div>
-                {task.stage_est_hours && (
-                  <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
-                    <Clock size={11} style={{ display: 'inline', verticalAlign: 'middle', marginRight: 3 }} />
-                    Estimated: {fmtEstimated(task.stage_est_hours)} for your stage
-                  </div>
-                )}
-              </div>
-            </div>
-          ));
-        })()}
-
-        {/* Pending task invitation alert */}
-        {user?.role !== 'admin' && user?.role !== 'client' && (() => {
-          const pending = (data?.tasks ?? []).filter(t =>
-            t.status !== 'pending_approval' &&
-            t.acceptance_status === 'pending' &&
-            // Tickets: only later stages here; the current stage has its own "Action required" banner
-            (!t.ticket_type_id || (t as any).future_stage || !['pending_assignee', 'pending_manager', 'pending_admin'].includes(t.xlr8_status as any))
-          );
-          if (pending.length === 0) return null;
-          return (
-            <div style={{
-              background: 'rgba(245,158,11,0.08)',
-              border: '1.5px solid rgba(245,158,11,0.4)',
-              borderRadius: 12,
-              padding: '14px 18px',
-              marginBottom: 16,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <AlertTriangle size={16} color="var(--orange, #f59e0b)" />
-                <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>
-                  {pending.length} ticket{pending.length > 1 ? 's' : ''} waiting for your acceptance
-                </span>
-                <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>— accept to start working and see them on your calendar</span>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {pending.map(task => (
-                  <div key={task.id} style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    background: 'var(--surface)', borderRadius: 8, padding: '10px 14px',
-                    border: '1px solid var(--sand-border)',
-                  }}>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                        <span style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink)' }}>{task.title}</span>
-                        {task.rejection_log && (
-                          <span style={{ fontSize: 11, background: 'rgba(239,68,68,0.1)', color: '#ef4444', borderRadius: 4, padding: '1px 7px', fontWeight: 600, flexShrink: 0 }}>
-                            Returned by {task.rejection_log.actor}{task.rejection_log.to_stage ? ` to ${task.rejection_log.to_stage}` : ''}
-                          </span>
-                        )}
-                        {task.xlr8_status && task.xlr8_status !== 'pending_assignee' && (
-                          <span style={{ fontSize: 11, background: 'rgba(59,130,246,0.1)', color: 'var(--blue)', borderRadius: 4, padding: '1px 6px', fontWeight: 600 }}>Future stage</span>
-                        )}
-                      </div>
-                      <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
-                        {task.project_name}{task.due_date ? ` · Due ${fmtDate(task.due_date)}` : ''}
-                      </div>
-                      {task.rejection_log?.comment && (
-                        <div style={{ fontSize: 11, color: '#ef4444', marginTop: 4, fontStyle: 'italic' }}>
-                          "{task.rejection_log.comment}"
+              <div className="attn-list">
+                {visible.map(i => {
+                  const Icon = ATTN_ICON[i.kind];
+                  const details = [...(i.meta ?? []), i.note ? `“${i.note}”` : ''].filter(Boolean);
+                  return (
+                    <div key={i.key} className="attn-item">
+                      <span className={`attn-ico attn-ico--${ATTN[i.kind].tone}`}><Icon size={15} strokeWidth={2} /></span>
+                      <div className="attn-item__main">
+                        <div className={`attn-item__title ${i.taskId ? 'attn-item__title--link' : ''}`} onClick={() => i.taskId && openTaskView(i.taskId)}>{i.title}</div>
+                        <div className="attn-item__sub">
+                          <span className={`attn-item__type attn-item__type--${ATTN[i.kind].tone}`}>{ATTN[i.kind].label}</span>
+                          {details.map((m, k) => <span key={k} className="attn-item__meta">{m}</span>)}
                         </div>
-                      )}
+                      </div>
+                      {i.actions && <div className="attn-item__actions">{i.actions}</div>}
                     </div>
-                    <div style={{ display: 'flex', gap: 8, flexShrink: 0 }}>
-                      <button
-                        className="cap-accept-btn cap-accept-btn--yes"
-                        onClick={() => handleAccept(task, 'accept')}
-                      >
-                        <CheckCircle size={12} /> Accept
-                      </button>
-                      <button
-                        className="cap-accept-btn cap-accept-btn--no"
-                        onClick={() => handleAccept(task, 'decline')}
-                      >
-                        <XCircle size={12} /> Decline
-                      </button>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
+              {list.length > ATTN_SHOW && (
+                <button className="attn-more" onClick={() => setAttnAll(!attnAll)}>{attnAll ? 'Show less' : `Show all ${list.length}`}</button>
+              )}
             </div>
           );
         })()}
 
-        {/* Review alert — for reviewer employees, managers, and admins with pending XLR8 review stages */}
-        {(data?.tasks ?? []).filter((t: any) => t.acceptance_status === 'review').map((task: any) => (
-          <ReviewAlert
-            key={task.id}
-            task={task}
-            role={user?.role ?? 'employee'}
-            reviewData={reviewDeliverables[task.id]}
-            onLoad={(id: number, d: any) => setReviewDeliverables(prev => ({ ...prev, [id]: d }))}
-          />
-        ))}
-
-        {/* Overdue / over-capacity warning — employees only */}
-        {user?.role !== 'admin' && user?.role !== 'client' && (() => {
-          const today = new Date().toISOString().slice(0, 10);
-          const accepted = (data?.tasks ?? []).filter(t => t.acceptance_status === 'accepted');
-          const overdue = accepted.filter(t => t.due_date && t.due_date < today && t.status !== 'completed');
-          const DAY_CAP = 7;
-          // group today's tasks by due_date to check capacity — use estimated_hours as proxy
-          const todayHours = accepted.filter(t => t.due_date === today).reduce((s, t) => s + (Number(t.estimated_hours) || 0), 0);
-          const overCap = todayHours > DAY_CAP;
-          if (overdue.length === 0 && !overCap) return null;
-          return (
-            <div style={{ background: 'rgba(220,38,38,0.06)', border: '1.5px solid rgba(220,38,38,0.3)', borderRadius: 12, padding: '12px 16px', marginBottom: 16, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-              <AlertTriangle size={15} color="#dc2626" style={{ flexShrink: 0, marginTop: 2 }} />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                {overCap && <span style={{ fontSize: 13, fontWeight: 700, color: '#dc2626' }}>Today is over capacity ({todayHours.toFixed(1)}h / {DAY_CAP}h)</span>}
-                {overdue.map(t => (
-                  <span key={t.id} style={{ fontSize: 12, fontWeight: 600, color: '#dc2626' }}>"{t.title}" is overdue — due {fmtDate(t.due_date)}</span>
-                ))}
-              </div>
-            </div>
-          );
-        })()}
-
-        <div className="home-grid">
+        <div className="home-grid dash-grid">
           {/* Today's Priorities — swiper with flip-clock */}
-          <div className="home-section card" style={{ overflow: 'hidden', position: 'relative', display: 'flex', flexDirection: 'column' }}
-            onTouchStart={e => { touchStartX.current = e.touches[0].clientX; }}
-            onTouchEnd={e => {
-              if (touchStartX.current === null) return;
-              const dx = e.changedTouches[0].clientX - touchStartX.current;
-              touchStartX.current = null;
-              if (dx < -50) setClockSlide(1);
-              if (dx > 50) setClockSlide(0);
-            }}
-          >
-          {/* Slide track */}
-          <div style={{
-            display: 'flex', width: '200%', flex: 1,
-            transform: `translateX(${clockSlide === 1 ? '-50%' : '0%'})`,
-            transition: 'transform 0.4s cubic-bezier(0.4,0,0.2,1)',
-          }}>
-          {/* Slide 0: task list */}
-          <div style={{ width: '50%', minWidth: '50%', display: 'flex', flexDirection: 'column' }}>
+          <div id="dash-work" className="home-section card dash-work">
             <div className="home-section__header">
               <div>
-                <div className="home-section__title">Today's Priorities</div>
-                <div className="home-section__sub">Accept tickets and track time</div>
+                <div className="home-section__title">My work</div>
+                <div className="home-section__sub">Accept, track and finish your tickets</div>
               </div>
               <div className="home-section__filter">
                 {([
                   { key: 'all',      label: 'All',      count: allTasks.length },
-                  { key: 'pending',  label: 'Pending',  count: pendingTasks.length },
+                  { key: 'pending',  label: 'Waiting',  count: pendingTasks.length },
                   { key: 'accepted', label: 'Accepted', count: acceptedTasks.length },
                   { key: 'overdue',  label: 'Overdue',  count: overdueTasks.length },
                 ] as const).map(({ key, label, count }) => (
@@ -720,14 +587,6 @@ export default function Home() {
                 ))}
               </div>
             </div>
-
-            {activeTask && (
-              <div className="cap-active-banner">
-                <span className="cap-active-banner__dot" />
-                <span>Working on: <strong>{activeTask.title}</strong></span>
-                <span className="cap-active-banner__time">{fmtSeconds(Math.round(taskLiveSeconds(activeTask)))}</span>
-              </div>
-            )}
 
             <div className="cap-task-list">
               {visibleTasks.length === 0 && (
@@ -890,101 +749,17 @@ export default function Home() {
                 >›</button>
               </div>
             )}
-          </div>{/* end slide 0 */}
-
-          {/* Slide 1: flip clock */}
-          {(() => {
-            const running = data?.tasks.find(t => t.timer_running);
-            const liveSec = running ? Math.round(taskLiveSeconds(running)) : 0;
-            const hh = Math.floor(liveSec / 3600);
-            const mm = Math.floor((liveSec % 3600) / 60);
-            const ss = liveSec % 60;
-            const pad = (n: number) => String(n).padStart(2, '0');
-            const Tile = ({ value, label }: { value: string; label: string }) => (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10 }}>
-                <div style={{
-                  width: 80, height: 90, background: 'linear-gradient(180deg,#2a2a2a 49%,#1a1a1a 49%)',
-                  borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                  boxShadow: '0 8px 24px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.05)',
-                  position: 'relative', overflow: 'hidden',
-                }}>
-                  <div style={{
-                    position: 'absolute', top: '50%', left: 0, right: 0, height: 1,
-                    background: 'rgba(0,0,0,0.6)', zIndex: 2,
-                  }} />
-                  <span style={{
-                    fontSize: 52, fontWeight: 800, color: '#e8e8e8', fontVariantNumeric: 'tabular-nums',
-                    letterSpacing: -2, lineHeight: 1, zIndex: 1,
-                    textShadow: '0 2px 8px rgba(0,0,0,0.8)',
-                    fontFamily: "'Arial Black', 'Arial', sans-serif",
-                  }}>{value}</span>
-                </div>
-                <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: 2, color: '#c8922a', textTransform: 'uppercase' }}>{label}</span>
-              </div>
-            );
-            return (
-              <div style={{ width: '50%', minWidth: '50%', background: '#1a1a1a', borderRadius: 12, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 28, padding: '32px 20px', position: 'relative', alignSelf: 'stretch' }}>
-                <button onClick={() => setClockSlide(0)} style={{ position: 'absolute', top: 14, left: 14, background: 'rgba(255,255,255,0.08)', border: 'none', borderRadius: 8, color: '#fff', fontSize: 18, cursor: 'pointer', width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>‹</button>
-                <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-                  <Tile value={pad(hh)} label="Hours" />
-                  <span style={{ fontSize: 40, fontWeight: 800, color: '#555', marginBottom: 22, lineHeight: 1 }}>:</span>
-                  <Tile value={pad(mm)} label="Minutes" />
-                  <span style={{ fontSize: 40, fontWeight: 800, color: '#555', marginBottom: 22, lineHeight: 1 }}>:</span>
-                  <Tile value={pad(ss)} label="Seconds" />
-                </div>
-                {running ? (
-                  <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: 15, fontWeight: 700, color: '#e8e8e8', marginBottom: 4 }}>{running.title}</div>
-                    <div style={{ fontSize: 12, color: '#888' }}>{running.project_name}</div>
-                    <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-                      <button
-                        onClick={() => handleTimer(running.id, 'pause')}
-                        style={{ background: '#ea580c', border: 'none', borderRadius: 24, padding: '8px 22px', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-                      >
-                        <Pause size={14} /> Pause
-                      </button>
-                      {running.acceptance_status !== 'review' && (
-                        <button
-                          onClick={() => handleTimer(running.id, 'done', running)}
-                          style={{ background: '#16a34a', border: 'none', borderRadius: 24, padding: '8px 22px', color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
-                        >
-                          <Check size={14} /> Done
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{ fontSize: 13, color: '#666', textAlign: 'center' }}>No timer running</div>
-                )}
-                {/* slide dots */}
-                <div style={{ display: 'flex', gap: 6, position: 'absolute', bottom: 14 }}>
-                  <div style={{ width: 6, height: 6, borderRadius: 3, background: clockSlide === 0 ? '#c8922a' : '#444', transition: 'background 0.2s' }} onClick={() => setClockSlide(0)} />
-                  <div style={{ width: 6, height: 6, borderRadius: 3, background: clockSlide === 1 ? '#c8922a' : '#444', transition: 'background 0.2s' }} onClick={() => setClockSlide(1)} />
-                </div>
-              </div>
-            );
-          })()}
-          </div>{/* end slide track */}
-
-          {/* slide dots on task list side */}
-          {clockSlide === 0 && (
-            <div style={{ display: 'flex', gap: 6, justifyContent: 'center', padding: '8px 0 10px' }}>
-              <div style={{ width: 6, height: 6, borderRadius: 3, background: '#1a1a1a', cursor: 'pointer' }} />
-              <div style={{ width: 6, height: 6, borderRadius: 3, background: '#ccc', cursor: 'pointer' }} onClick={() => setClockSlide(1)} />
-            </div>
-          )}
-          </div>{/* end home-section card */}
+          </div>{/* end My work */}
 
           {/* Right column */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
 
             {/* Recurring Tasks Timer */}
             {(data?.recurringTasks ?? []).length > 0 && (
-              <div className="card" style={{ padding: '22px 24px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+              <div className="card dash-side">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
                   <div>
-                    <div className="home-section__title">Recurring Tickets</div>
-                    <div className="home-section__sub">Today's scheduled recurring work</div>
+                    <div className="home-section__title">Recurring today</div>
                   </div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
@@ -1024,103 +799,23 @@ export default function Home() {
               </div>
             )}
 
-            {/* Tasks for Today arc */}
-            <div className="card" style={{ padding: '22px 24px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                <div>
-                  <div className="home-section__title">Tickets for Today</div>
-                  <div className="home-section__sub">Keep your projects on track</div>
-                </div>
-                <Link to="/tasks" style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 3, textDecoration: 'none' }}>
-                  View all <ArrowUpRight size={11} />
-                </Link>
-              </div>
-              {(() => {
-                // Only tasks due today OR worked on today (tracked time > 0 today)
-                const realToday = allTasksRaw.filter(t => t.due_date === today || t.tracked_seconds_today > 0);
-                const total = realToday.length;
-                const completed = realToday.filter(t => t.status === 'completed').length;
-                const pct = total ? Math.round((completed / total) * 100) : 0;
-                const r = 36; const circ = 2 * Math.PI * r;
-                const full = pct === 100;
-                const dash = full ? circ : (pct / 100) * circ * 0.75;
-                const gap = circ - dash;
-                const offset = circ * 0.125;
-                return (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-                    <div style={{ position: 'relative', width: 90, height: 90, flexShrink: 0 }}>
-                      <svg width="90" height="90" style={{ transform: full ? 'none' : 'rotate(-135deg)' }}>
-                        {!full && <circle cx="45" cy="45" r={r} fill="none" stroke="#E8E0D0" strokeWidth="7" strokeLinecap="round"
-                          strokeDasharray={`${circ * 0.75} ${circ * 0.25}`} strokeDashoffset={-offset} />}
-                        <circle cx="45" cy="45" r={r} fill="none" stroke="var(--orange)" strokeWidth="7" strokeLinecap="round"
-                          strokeDasharray={full ? `${circ} 0` : `${dash} ${gap + circ * 0.25}`} strokeDashoffset={full ? 0 : -offset} />
-                      </svg>
-                      <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
-                        <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--ink)', lineHeight: 1 }}>{pct}%</span>
-                        <span style={{ fontSize: 9, color: 'var(--ink-muted)', marginTop: 2 }}>done</span>
-                      </div>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 22, fontWeight: 800, color: 'var(--ink)', lineHeight: 1, marginBottom: 4 }}>{completed}/{total}</div>
-                      <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>tickets completed</div>
-                      {isOverCapacity && (
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: 'var(--red)', fontWeight: 700, marginTop: 8 }}>
-                          <AlertTriangle size={11} /> Over daily capacity
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
-            </div>
-
-            {/* Rejected tasks */}
-            {visibleRejected.length > 0 && (
-              <div className="card" style={{ padding: '18px 24px', border: '1.5px solid #fca5a5', background: 'linear-gradient(135deg,#fff5f5 0%,#fff 100%)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                  <XCircle size={16} color="#ef4444" />
-                  <span style={{ fontSize: 14, fontWeight: 700, color: '#dc2626' }}>Rejected Approvals</span>
-                  <span style={{ fontSize: 11, background: '#fee2e2', color: '#b91c1c', fontWeight: 700, padding: '2px 8px', borderRadius: 20 }}>
-                    {visibleRejected.length}
-                  </span>
-                  <button onClick={dismissRejected} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', padding: 2, display: 'flex', alignItems: 'center', color: '#b91c1c', opacity: 0.6 }} title="Dismiss">
-                    <X size={14} />
-                  </button>
-                </div>
-                {visibleRejected.map(t => (
-                  <Link key={t.id} to="/tasks" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', borderBottom: '1px solid #fee2e2' }}>
-                    <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#ef4444', flexShrink: 0 }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#1a1a1a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</div>
-                      <div style={{ fontSize: 11, color: '#ef4444', marginTop: 1 }}>{t.project_name}</div>
-                    </div>
-                    <ArrowUpRight size={13} color="#ef4444" style={{ flexShrink: 0 }} />
-                  </Link>
-                ))}
-              </div>
-            )}
-
             {/* Approved tasks */}
             {visibleApproved.length > 0 && (
-              <div className="card" style={{ padding: '18px 24px', border: '1.5px solid #86efac', background: 'linear-gradient(135deg,#f0fdf4 0%,#fff 100%)' }}>
+              <div className="card dash-side">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-                  <CheckCircle size={16} color="#16a34a" />
-                  <span style={{ fontSize: 14, fontWeight: 700, color: '#15803d' }}>Approved Tickets</span>
-                  <span style={{ fontSize: 11, background: '#dcfce7', color: '#15803d', fontWeight: 700, padding: '2px 8px', borderRadius: 20 }}>
-                    {visibleApproved.length}
-                  </span>
-                  <button onClick={dismissApproved} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', padding: 2, display: 'flex', alignItems: 'center', color: '#15803d', opacity: 0.6 }} title="Dismiss">
+                  <span className="home-section__title">Recently approved</span>
+                  <button onClick={dismissApproved} style={{ marginLeft: 'auto', background: 'none', border: 'none', cursor: 'pointer', padding: 2, display: 'flex', alignItems: 'center', color: 'var(--ink-muted)' }} title="Dismiss">
                     <X size={14} />
                   </button>
                 </div>
-                {visibleApproved.map(a => (
-                  <Link key={a.id} to="/approvals" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 0', borderBottom: '1px solid #dcfce7' }}>
+                {visibleApproved.slice(0, 3).map(a => (
+                  <Link key={a.id} to="/approvals" style={{ textDecoration: 'none', display: 'flex', alignItems: 'center', gap: 10, padding: '7px 0', borderBottom: '1px solid var(--bg-sand)' }}>
                     <div style={{ width: 6, height: 6, borderRadius: '50%', background: '#16a34a', flexShrink: 0 }} />
                     <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: '#1a1a1a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.task_title}</div>
-                      <div style={{ fontSize: 11, color: '#16a34a', marginTop: 1 }}>{a.project_name}</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{a.task_title}</div>
+                      <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 1 }}>{a.project_name}</div>
                     </div>
-                    <ArrowUpRight size={13} color="#16a34a" style={{ flexShrink: 0 }} />
+                    <ArrowUpRight size={13} color="var(--ink-muted)" style={{ flexShrink: 0 }} />
                   </Link>
                 ))}
                 
@@ -1128,9 +823,9 @@ export default function Home() {
             )}
 
             {/* Your Active Projects */}
-            <div className="card" style={{ padding: '22px 24px', flex: 1 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                <div className="home-section__title">Your Active Projects</div>
+            <div className="card dash-side">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+                <div className="home-section__title">Active projects</div>
                 <Link to="/projects" style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 3, textDecoration: 'none' }}>
                   View all <ArrowUpRight size={11} />
                 </Link>

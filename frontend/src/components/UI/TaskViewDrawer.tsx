@@ -33,12 +33,39 @@ interface Props {
 const ACTION_LABELS: Record<string, string> = {
   created: 'Created', assigned: 'Assigned to employee', employee_accepted: 'Accepted',
   employee_declined: 'Declined', work_done: 'Marked done',
-  manager_approved: 'Manager approved', manager_declined: 'Returned to employee',
+  manager_approved: 'Manager approved', manager_declined: 'Returned to employee', sent_back: 'Sent back to an earlier stage',
   next_stage: 'Moved to next stage', sent_to_admin: 'Sent to admin',
   admin_approved: 'Admin approved', admin_declined: 'Admin returned to employee', admin_skip_client: 'Completed (client skipped)',
   admin_skipped: 'Admin skipped', client_approved: 'Client approved', completed: 'Completed',
 };
 
+
+// A work stage's holder can send the ticket back to an earlier stage (e.g. what they received isn't ready)
+function WorkSendBack({ task, onDone }: { task: any; onDone: () => void }) {
+  const [back, setBack] = useState<{ idx: number; name: string; assignee: string | null }[] | null>(null);
+  const [target, setTarget] = useState<number | null>(null); const [comment, setComment] = useState(''); const [busy, setBusy] = useState(false);
+  if (!((task.xlr8_stage_idx ?? 0) > 0)) return null;
+  const open = async () => { try { const r = await xlr8Api.returnStages(task.id); setBack(r.data); setTarget(r.data.length ? r.data[r.data.length - 1].idx : null); } catch { setBack([]); } };
+  const send = async () => {
+    if (!comment.trim()) { alert('Please say what needs to change'); return; }
+    setBusy(true);
+    try { await xlr8Api.sendBack(task.id, comment, target); setBack(null); setComment(''); onDone(); }
+    catch (e: any) { alert(e?.response?.data?.error || 'Something went wrong — please try again'); } finally { setBusy(false); }
+  };
+  const btn = { padding: '7px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' } as const;
+  return (<>
+    <button disabled={busy} style={{ ...btn, border: '1.5px solid rgba(220,38,38,0.4)', background: 'rgba(220,38,38,0.06)', color: '#b91c1c' }} onClick={() => (back ? setBack(null) : open())}>Send back</button>
+    {back && (
+      <div style={{ flexBasis: '100%', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {back.length > 0 ? <select className="form-input" value={target ?? ''} onChange={(e) => setTarget(e.target.value === '' ? null : Number(e.target.value))}>
+          {back.map((b) => <option key={b.idx} value={b.idx}>Back to stage {b.idx + 1}: {b.name}{b.assignee ? ` (${b.assignee})` : ''}</option>)}
+        </select> : <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>It goes back to the previous stage.</span>}
+        <textarea className="form-input" rows={2} placeholder="What needs to change? (required)" value={comment} onChange={(e) => setComment(e.target.value)} />
+        <div><button disabled={busy} style={{ ...btn, border: 'none', background: '#b91c1c', color: '#fff' }} onClick={send}>Send back with this note</button></div>
+      </div>
+    )}
+  </>);
+}
 
 // Whose turn it is at a review stage: the stage's own reviewer (manager or designated employee), another manager or
 // an admin at a manager review; an admin at an admin review. The server checks the same rules on every action.
@@ -275,7 +302,9 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
               {/* Working stage: its assignee finishes it here to send it to the next stage (same rule as the server) */}
               {user && task.ticket_type_id && task.xlr8_status === 'in_progress' && task.xlr8_assignee_id === user.id && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', background: 'rgba(34,197,94,0.07)', border: '1.5px solid rgba(34,197,94,0.35)', borderRadius: 10, padding: '12px 14px' }}>
-                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>Your stage: finish it to send it to the next stage</span>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>Your stage: finish it to send it on, or send it back if what you received isn't ready</span>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <WorkSendBack task={task} onDone={() => { setReloadKey(k => k + 1); onChanged?.(); }} />
                   <button disabled={accepting} style={{ padding: '7px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none', background: '#16a34a', color: '#fff' }}
                     onClick={async () => {
                       if (!confirm('Mark your stage as done and send it to the next stage?')) return;
@@ -284,6 +313,7 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
                       catch (e: any) { alert(e?.response?.data?.error || 'Something went wrong — please try again'); }
                       finally { setAccepting(false); }
                     }}>Mark as done</button>
+                  </div>
                 </div>
               )}
               {/* Meta */}

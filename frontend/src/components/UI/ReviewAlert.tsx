@@ -32,7 +32,7 @@ export function ReviewAlert({ task, role, reviewData, onLoad }: Props) {
   const files = delivs.filter((d: any) => d.type === 'file');
 
   return (
-    <div style={{ background: s.bg, border: `1.5px solid ${s.border}`, borderRadius: 12, padding: '14px 18px', marginBottom: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div className="attn" style={{ borderLeftColor: s.color, display: 'flex', flexDirection: 'column', gap: 8 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Search size={16} color={s.color} />
         <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>Review required</span>
