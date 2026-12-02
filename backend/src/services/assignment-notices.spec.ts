@@ -6,7 +6,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { initDB, getDB } from '../db';
 import { createTask, updateTask } from './tasks';
-import { queueAssignmentNotice, processOutbox, jidForIdentity, notificationGroupJid, buildAssignmentText, NOTICE_MAX_ATTEMPTS, enqueueTicketNotices, statusLabel, dueLabel, markNoticesStart, enqueueOvertimeAlerts } from './assignmentNotices';
+import { queueAssignmentNotice, processOutbox, jidForIdentity, notificationGroupJid, buildAssignmentText, NOTICE_MAX_ATTEMPTS, enqueueTicketNotices, statusLabel, dueLabel, markNoticesStart, enqueueOvertimeAlerts, buildApprovalRequest } from './assignmentNotices';
 
 const db = () => getDB();
 const U: Record<string, number> = {};
@@ -378,4 +378,12 @@ test('the assignment card names who created it', () => {
   const b = buildAssignmentText({ kind: 'assigned', title: 'T', project: 'P', priority: null, due: null, people: [], ticket: true, createdBy: 'Asha' });
   assert.match(b.text, /\*Created by:\* Asha/);
   assert.ok(JSON.stringify(b.card).includes('Asha'));
+});
+
+test('approval request for custom stages alone is not called cross-pod work', () => {
+  const base = { title: 'T', project: 'P', name: 'Udaya Kumar', step: 0, ticket: true };
+  const custom = buildApprovalRequest({ ...base, reasons: ['Abhilash built custom stages (2 stages) instead of using a ticket type'] });
+  assert.match(custom.text, /custom stages/); assert.doesNotMatch(custom.text, /cross-pod/);
+  const cross = buildApprovalRequest({ ...base, reasons: ['A (Pod 1) assigned your Pod 2 member B to stage 1'] });
+  assert.match(cross.text, /cross-pod work/);
 });

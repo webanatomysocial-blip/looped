@@ -793,8 +793,10 @@ export function crossPodStep(sinceMs: number, nowMs: number): number | null {
 }
 export function buildApprovalRequest(args: { title: string; project: string; name: string; reasons: string[]; step: number; ticket?: boolean; link?: string | null; due?: string | null }) {
   const what = args.ticket ? 'ticket' : 'task';
-  const head = args.step === 0 ? heading(ICON.lock, 'Approval needed: cross-pod work') : heading(ICON.reminder, 'Reminder: approval still needed');
-  const ask = `Hi ${firstName(args.name)}, this ${what} involves your pod and is waiting for your approval. It can't start until you approve it in Loop (Approvals).`
+  // Custom stages built inside one pod also need sign-off, but that is not cross-pod work
+  const customOnly = args.reasons.length > 0 && args.reasons.every((r) => /built custom stages/.test(r));
+  const head = args.step === 0 ? heading(ICON.lock, customOnly ? 'Approval needed: custom stages' : 'Approval needed: cross-pod work') : heading(ICON.reminder, 'Reminder: approval still needed');
+  const ask = `Hi ${firstName(args.name)}, this ${what} ${customOnly ? 'uses custom stages instead of a ticket type' : 'involves your pod'} and is waiting for your approval. It can't start until you approve it in Loop (Approvals).`
     + (args.link ? `\n\n🔗 ${args.link}` : '');
   const pic = detailCard(head, clean(args.title, 60), [
     { label: 'Project', value: args.project ? clean(args.project) : null },

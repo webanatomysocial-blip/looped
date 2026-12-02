@@ -569,7 +569,7 @@ export default function Home() {
               <div className="home-section__filter">
                 {([
                   { key: 'all',      label: 'All',      count: allTasks.length },
-                  { key: 'pending',  label: 'Waiting',  count: pendingTasks.length },
+                  { key: 'pending',  label: 'Pending',  count: pendingTasks.length },
                   { key: 'accepted', label: 'Accepted', count: acceptedTasks.length },
                   { key: 'overdue',  label: 'Overdue',  count: overdueTasks.length },
                 ] as const).map(({ key, label, count }) => (

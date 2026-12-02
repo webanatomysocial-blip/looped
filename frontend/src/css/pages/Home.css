@@ -573,3 +573,5 @@
 .attn-btn--quiet:hover { background: #fef2f2; border-color: transparent; color: #b91c1c; }
 .attn-x { width: 30px; height: 30px; justify-content: center; align-items: center; color: #a1a1aa; border-radius: 8px; }
 .attn-more { border-top: 1px solid rgba(0,0,0,0.045); color: #71717a; font-weight: 550; }
+/* Short details (client, due, est.) stay whole; only the last one, usually a long comment, gets cut */
+.attn-item__sub .attn-item__meta:not(:last-child) { flex-shrink: 0; }
