@@ -377,7 +377,8 @@ export async function submitApplication(db: Knex, jobPublicId: string, body: any
   });
   await log(db, { application_id: Number(id), action: 'applied', to: 'prelim_pending', actor: null });
   // The interview link also goes by email (when email is on), in case they close the page
-  await mail.interviewInvite({ name, email, ref }, job.title, interviewToken, expires);
+  const invited = await mail.interviewInvite({ name, email, ref }, job.title, interviewToken, expires);
+  if (invited) await log(db, { application_id: Number(id), action: 'email', actor: null, comment: `Interview invite email ${invited}` });
   await notifyStaff(db, `New application from ${name} for "${job.title}" — video interview pending`);
   return { ref, token, interview_token: interviewToken };
   });
@@ -603,7 +604,8 @@ export async function confirmWhatsApp(db: Knex, a: any, input: unknown, now = ne
     status: 'pending', attempts: 0, next_attempt_at: now, created_at: now,
   }).catch((e: any) => { if (!/unique|duplicate/i.test(String(e?.message))) throw e; });
   // The same thanks and link by email, to the address on the application (never blocks: a mail failure is only logged)
-  await mail.welcome(a, job?.title ?? 'the role', link);
+  const sent = await mail.welcome(a, job?.title ?? 'the role', link);
+  if (sent) await log(db, { application_id: a.id, action: 'email', actor: null, comment: `Welcome email ${sent}` });
   return { tracking_url: link, number: num.digits };
 }
 

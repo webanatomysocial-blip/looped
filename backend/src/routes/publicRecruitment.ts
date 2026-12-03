@@ -117,6 +117,8 @@ router.get('/interview/:token', run(async (req) => {
   return R.interviewState(db, a);
 }));
 router.post('/interview/:token/start', run(async (req) => {
+  // Laptops and desktops only (the page says so too); checked here so the rule can't be skipped
+  if (req.get('sec-ch-ua-mobile') === '?1' || /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|Kindle/i.test(String(req.get('user-agent') ?? ''))) throw new ServiceError(403, 'Please take the video interview on a laptop or desktop computer, not a phone or tablet.');
   const db = getDB(); const a = await R.byInterviewToken(db, String(req.params.token));
   await R.startInterview(db, a, { accepted: req.body?.consent === true, version: String(req.body?.consent_version ?? '') });
   await R.claimSession(db, a, sid(req));

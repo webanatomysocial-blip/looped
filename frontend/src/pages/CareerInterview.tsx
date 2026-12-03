@@ -382,6 +382,10 @@ export default function CareerInterview() {
   if (paused || st.state === 'paused') return <CareersShell><div className="rec-card careers-detail"><h1>Interview paused</h1><p className="careers-text" role="alert">{st.paused_message ?? 'Your interview has been paused because repeated interview-rule violations were detected. Your application is under review. The recruitment team will contact you regarding the next step.'}</p>{pending > 0 && <p className="rec-muted">Please keep this page open a moment while your recording finishes uploading.</p>}</div></CareersShell>;
   if (st.state === 'closed') return <CareersProblem text="This interview is no longer available. If you think this is a mistake, email us with your reference number." />;
 
+  // The interview needs a laptop or desktop: phones and tablets (iPads report themselves as Macs, so touch is checked too)
+  const onPhone = (navigator as any).userAgentData?.mobile === true || /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|Kindle/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (onPhone) return <CareersShell><div className="rec-card careers-detail"><h1>Please use a laptop or desktop</h1><p className="careers-text" role="alert">The video interview can't be taken on a phone or tablet. Please open this same link on a laptop or desktop computer with a webcam and microphone (Chrome works best).</p><p className="rec-muted">Your link stays valid until it expires, so you can switch devices now.</p></div></CareersShell>;
+
   if (phase === 'intro') return (
     <CareersShell>
       <div className="rec-card careers-detail">
