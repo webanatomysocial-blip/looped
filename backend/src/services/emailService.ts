@@ -29,8 +29,8 @@ export async function sendEmail(opts: {
   recruitment?: boolean;
 }): Promise<void> {
   const toList = opts.to.map((r) => `"${r.name}" <${r.email}>`).join(', ');
-  const fromName = opts.fromName || process.env.MAIL_FROM_NAME || 'Loooped';
   const viaCareers = opts.recruitment && careers;
+  const fromName = opts.fromName || (opts.recruitment ? process.env.RECRUITMENT_FROM_NAME || 'Webanatomy Careers' : process.env.MAIL_FROM_NAME || 'Loooped');
   await (viaCareers ? careers : transporter).sendMail({
     from: `"${fromName}" <${viaCareers ? careersUser : process.env.GMAIL_USER}>`,
     to: toList,
