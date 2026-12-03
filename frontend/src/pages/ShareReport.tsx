@@ -391,7 +391,7 @@ export default function ShareReport() {
           const organicItems = [
             { title: 'Instagram Organic', m: manual.meta_organic?.instagram, labels: ['Views', 'Reach', 'Content Interactions', 'Link Clicks'] },
             { title: 'Facebook Organic', m: manual.meta_organic?.facebook, labels: ['Views', 'Reach', 'Content Interactions', 'Link Clicks'] },
-            { title: 'LinkedIn Organic', m: manual.linkedin_organic, labels: ['Impressions', 'Clicks', 'Relations', 'Total Followers', 'New Followers'], isLinkedIn: true },
+            { title: 'LinkedIn Organic', m: manual.linkedin_organic, labels: ['Impressions', 'Clicks', 'Reactions', 'Total Followers', 'New Followers'], isLinkedIn: true },
           ].filter(({ m }) => hasData(m));
           return organicItems.length > 0 && (
           <Section title="Social Media Report (Organic)">
