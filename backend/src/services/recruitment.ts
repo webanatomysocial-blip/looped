@@ -1117,13 +1117,13 @@ async function sendMail(to: { email: string; name: string }, subject: string, bo
   const cc = copyLeads && contact !== false ? RECRUITMENT_CC : [];
   // Local testing: the email is printed in the server log, never sent
   if (process.env.RECRUITMENT_EMAILS === 'log') { console.log(`\n[recruitment] EMAIL (test mode, not sent)\nTo: ${to.name} <${to.email}>\nCc: ${cc.join(', ')}\nSubject: ${subject}${attachments?.length ? `\nAttachments: ${attachments.map((x) => x.filename).join(', ')}` : ''}\n\n${body}\n`); return `not sent (test mode: printed in the server log)`; }
-  if (!process.env.GMAIL_USER) return 'not sent (email is not set up on the server)';
+  if (!(await import('./emailService')).recruitmentMailReady()) return 'not sent (email is not set up on the server)';
   // Local testing with real emails: everything goes to the sending Gmail account itself, never to candidates, staff or the CC list
   if (process.env.RECRUITMENT_EMAILS === 'self') {
     try { const { sendEmail } = await import('./emailService'); await sendEmail({ to: [{ email: process.env.GMAIL_USER!, name: 'Loop test inbox' }], subject: `[TEST for ${to.email}] ${subject}`, body: `(Test mode: would go to ${to.name} <${to.email}>, cc ${cc.join(', ') || 'none'})\n\n${body}`, html: `<p style="color:#777">(Test mode: would go to ${to.name} &lt;${to.email}&gt;, cc ${cc.join(', ') || 'none'})</p>${html ?? body.replace(/</g, '&lt;').replace(/\n/g, '<br>')}`, attachments }); return `test copy sent to ${process.env.GMAIL_USER} (not to ${to.email})`; }
     catch (e: any) { return `FAILED test send (${String(e?.message ?? e).slice(0, 200)})`; }
   }
-  try { const { sendEmail } = await import('./emailService'); await sendEmail({ to: [to], cc, subject, body, html, attachments }); console.log(`[recruitment] email "${subject}" sent`); return `sent to ${to.email}${cc.length ? ` (cc ${cc.join(', ')})` : ''}`; }
+  try { const { sendEmail } = await import('./emailService'); await sendEmail({ to: [to], cc, subject, body, html, attachments, recruitment: true }); console.log(`[recruitment] email "${subject}" sent`); return `sent to ${to.email}${cc.length ? ` (cc ${cc.join(', ')})` : ''}`; }
   catch (e: any) { console.error(`[recruitment] email "${subject}" could not be sent: ${e?.message ?? e}`); return `FAILED to send to ${to.email} (${String(e?.message ?? e).slice(0, 200)})`; }
 }
 export const defaultMailer: Mailer = {

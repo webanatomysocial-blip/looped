@@ -8,6 +8,16 @@ const transporter = nodemailer.createTransport({
   },
 });
 
+// Recruitment emails go from their own mailbox (e.g. careers@webanatomy.in on Hostinger) when it is set up; otherwise from Gmail
+const careersUser = process.env.RECRUITMENT_SMTP_USER;
+const careers = careersUser ? nodemailer.createTransport({
+  host: process.env.RECRUITMENT_SMTP_HOST || 'smtp.hostinger.com',
+  port: Number(process.env.RECRUITMENT_SMTP_PORT || 465),
+  secure: Number(process.env.RECRUITMENT_SMTP_PORT || 465) === 465,
+  auth: { user: careersUser, pass: process.env.RECRUITMENT_SMTP_PASSWORD },
+}) : null;
+export const recruitmentMailReady = () => !!(careers || process.env.GMAIL_USER);
+
 export async function sendEmail(opts: {
   to: { email: string; name: string }[];
   cc?: string[];
@@ -16,11 +26,13 @@ export async function sendEmail(opts: {
   html?: string;
   fromName?: string;
   attachments?: { filename: string; path: string }[];
+  recruitment?: boolean;
 }): Promise<void> {
   const toList = opts.to.map((r) => `"${r.name}" <${r.email}>`).join(', ');
   const fromName = opts.fromName || process.env.MAIL_FROM_NAME || 'Loooped';
-  await transporter.sendMail({
-    from: `"${fromName}" <${process.env.GMAIL_USER}>`,
+  const viaCareers = opts.recruitment && careers;
+  await (viaCareers ? careers : transporter).sendMail({
+    from: `"${fromName}" <${viaCareers ? careersUser : process.env.GMAIL_USER}>`,
     to: toList,
     cc: opts.cc?.length ? opts.cc.join(', ') : undefined,
     subject: opts.subject,

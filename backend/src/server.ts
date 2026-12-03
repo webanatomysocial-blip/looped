@@ -276,6 +276,9 @@ initDB()
     // Recruitment recordings past the retention period are deleted, once a day
     const purge = () => require('./services/recruitment').purgeOldRecordings(getDB()).catch(() => console.error('[recruitment] retention clean-up failed'));
     purge(); setInterval(purge, 24 * 3600_000).unref();
+    // A rejection email that failed to send (e.g. a Gmail login problem) is retried every hour, up to 5 times
+    const retryMail = () => require('./scripts/resendRejections').retryFailedRejections(getDB()).catch(() => console.error('[recruitment] email retry failed'));
+    setInterval(retryMail, 3600_000).unref();
     // Recordings that were being built when the server stopped are built again (their uploaded chunks are kept)
     require('./services/recruitment').resumeProcessing(getDB()).catch(() => console.error('[recruitment] recording processing could not resume'));
     scheduleWaitingReviewers(getDB()).catch((err) => console.error('[scheduler] Waiting reviews error:', err));

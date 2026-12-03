@@ -21,9 +21,25 @@ export async function rejectionsToSend(db: Knex) {
     const steps = (await db('rec_history').where({ application_id: a.id }).select('to_status')).map((h: any) => h.to_status);
     const interviewed = !!(await db('rec_interviews').where({ application_id: a.id }).first('id')) || steps.includes('prelim_pending');
     const final = steps.some((s: string) => s && s.startsWith('final'));
-    out.push({ a, sent, last: mails[0]?.comment ?? 'no email attempt recorded', interviewed, final });
+    const failures = mails.filter((m: any) => /^Rejection email FAILED/.test(m.comment)).length;
+    out.push({ a, sent, last: mails[0]?.comment ?? 'no email attempt recorded', interviewed, final, failures });
   }
   return out;
+}
+
+const sendOne = async (db: Knex, a: any) => {
+  const res = await defaultMailer.rejected!(a, a.job_title ?? 'the role');
+  await log(db, { application_id: a.id, action: 'email', actor: { id: 0, name: 'System', role: 'admin' } as any, comment: `Rejection email ${res}` });
+  return res;
+};
+
+// Runs hourly on the server: a rejection email that FAILED (e.g. Gmail refused the login) is tried again, up to 5 times.
+// Ones never attempted, or not sent because email is switched off, are left alone.
+export async function retryFailedRejections(db: Knex) {
+  for (const r of await rejectionsToSend(db)) {
+    if (r.sent || !/^Rejection email FAILED/.test(r.last) || r.failures >= 5) continue;
+    console.log(`[recruitment] retrying rejection email #${r.a.id}: ${await sendOne(db, r.a)}`);
+  }
 }
 
 async function main() {
@@ -36,8 +52,7 @@ async function main() {
   for (const r of rows) console.log(`${r.sent ? 'ok       ' : 'will send'}  #${r.a.id} ${r.a.ref}  ${r.a.job_title ?? '?'}  ${r.final ? '[final interview]' : r.interviewed ? '[video interview]' : ''}  last: ${r.last}`);
   if (!apply) { console.log(`\nDry run: nothing sent. Run again with --apply to email the ${todo.length} marked "will send".`); process.exit(0); }
   for (const r of todo) {
-    const res = await defaultMailer.rejected!(r.a, r.a.job_title ?? 'the role');
-    await log(db, { application_id: r.a.id, action: 'email', actor: { id: 0, name: 'System', role: 'admin' } as any, comment: `Rejection email ${res}` });
+    const res = await sendOne(db, r.a);
     console.log(`#${r.a.id} ${r.a.ref}: ${res}`);
   }
   process.exit(0);
