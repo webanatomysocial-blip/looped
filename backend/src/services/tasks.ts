@@ -234,11 +234,22 @@ export async function getTask(db: Knex, actor: Actor, taskId: number | string) {
 // requester credit, the cross-pod hold, the replaced draft, and the assistant audit row) runs in one transaction.
 // Notifications and scheduling are queued until commit, so a failure anywhere rolls the whole create back and a
 // rolled-back create sends nothing. Pass a transaction as db to join an outer transaction (the assistant does).
+// A new or moved deadline can't already be over (today counts in India time, and a time today must be still ahead)
+export function assertDeadlineAhead(due_date: any, due_time: any, now = new Date()) {
+  if (!due_date) return;
+  const day = String(due_date).slice(0, 10);
+  const today = now.toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const nowHm = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
+  if (day < today || (day === today && due_time && String(due_time).slice(0, 5) < nowHm))
+    throw new ServiceError(400, 'The deadline is already in the past. Please pick a future date and time.');
+}
+
 export async function createTask(db: Knex, actor: Actor, body: any): Promise<{ id: number; warnings: string[]; crosspod_pending?: string[] }> {
   if (!STAFF.includes(actor.role)) throw new ServiceError(403, 'Insufficient permissions');
   const { title, description, project_id, working_person_id, task_manager_id, due_date, due_time, checklist, estimated_hours, priority, approval_flow, draft } = body ?? {};
   if (!title || !project_id) throw new ServiceError(400, 'Title and project required');
   const isDraft = !!draft;
+  if (!isDraft) assertDeadlineAhead(due_date, due_time);
 
   // Accept either string[] (legacy) or {text,checked}[] (new)
   type RawItem = string | { text: string; checked?: boolean };
@@ -360,8 +371,23 @@ async function updateTaskInTx(db: Knex, actor: Actor, taskId: number | string, b
   if (actor.role === 'employee') throw new ServiceError(403, 'Employees cannot edit tickets — use accept, timer, checklist or comments');
   if (!STAFF.includes(actor.role)) throw new ServiceError(403, 'Insufficient permissions');
   await assertCanManageTask(db, actor, taskId);
-  const { title, description, assignee_ids, due_date, due_time, estimated_hours, status, working_person_id, task_manager_id, priority } = body ?? {};
+  const { title, description, assignee_ids, due_date, due_time, estimated_hours, status, working_person_id, task_manager_id, priority, project_id } = body ?? {};
   const updates: any = {};
+  // Only a deadline that actually changes is checked, so an old overdue ticket can still be edited
+  if (due_date !== undefined || due_time !== undefined) {
+    const cur = await db('tasks').where({ id: taskId }).first('due_date', 'due_time');
+    const nd = due_date !== undefined ? (due_date ? String(due_date).slice(0, 10) : null) : (cur?.due_date ? String(cur.due_date).slice(0, 10) : null);
+    const nt = due_time !== undefined ? due_time : cur?.due_time;
+    const changed = nd !== (cur?.due_date ? String(cur.due_date).slice(0, 10) : null) || String(nt ?? '').slice(0, 5) !== String(cur?.due_time ?? '').slice(0, 5);
+    if (changed) assertDeadlineAhead(nd, nt);
+  }
+  if (priority !== undefined && !['low', 'medium', 'high', 'urgent'].includes(priority)) throw new ServiceError(400, 'Invalid priority');
+  if (project_id !== undefined && project_id !== null) {
+    if (actor.role !== 'admin') throw new ServiceError(403, 'Only an admin can move a ticket to another project');
+    if (!(await db('projects').where({ id: Number(project_id) }).first('id'))) throw new ServiceError(400, 'Project not found');
+    updates.project_id = Number(project_id);
+    await db('approvals').where({ task_id: taskId }).update({ project_id: Number(project_id) });
+  }
   if (title) updates.title = title;
   if (description !== undefined) updates.description = description;
   if (due_date !== undefined) updates.due_date = due_date ? String(due_date).slice(0, 10) : null;

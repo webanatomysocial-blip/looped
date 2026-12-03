@@ -505,6 +505,7 @@ export async function createTicket(db: Db, actor: Actor, body: any): Promise<Rec
   let { ticket_type_id } = body ?? {};
   // stage_assignments: [{ stage_idx, user_ids: number[], est_hours?: number }]
   if (!title?.trim() || !project_id) throw new ServiceError(400, 'title and project_id required');
+  if (!draft) (await import('./tasks')).assertDeadlineAhead(due_date, body?.due_time);
   if (!draft && !ticket_type_id && !custom_stages) throw new ServiceError(400, 'ticket_type_id required');
   if (tooManyPerStage(stage_assignments)) throw new ServiceError(400, ONE_PER_STAGE);
   const isDraft = !!draft;

@@ -116,7 +116,7 @@ export default function Tasks() {
   const [taskLog, setTaskLog]                   = useState<any[]>([]);
   const [expandedTaskId, setExpandedTaskId]     = useState<number | null>(null);
   const [expandedLog, setExpandedLog]           = useState<Record<number, any[]>>({});
-  const [editForm, setEditForm]                 = useState({ title: '', description: '', due_date: '', due_time: '', est_hours: '', est_minutes: '0', working_person_id: '', task_manager_id: '' });
+  const [editForm, setEditForm]                 = useState({ title: '', description: '', due_date: '', due_time: '', est_hours: '', est_minutes: '0', working_person_id: '', task_manager_id: '', priority: 'medium', project_id: '' });
   const [editChecklist, setEditChecklist]       = useState<{ id: number; text: string; completed: boolean; was: boolean; stage_name?: string | null }[]>([]);
   const [editStageAssignments, setEditStageAssignments] = useState<Record<number, { user_ids: number[]; est_hours: string; est_minutes: string }>>({});
   const [editStageSearchOpen, setEditStageSearchOpen] = useState<Record<number, boolean>>({});
@@ -536,6 +536,8 @@ export default function Tasks() {
       est_minutes:       estH > 0 ? String(Math.round((estH % 1) * 60)) : '0',
       working_person_id: employeeAssignee ? String(employeeAssignee.user_id) : '',
       task_manager_id:   managerAssignee  ? String(managerAssignee.user_id)  : '',
+      priority:          (task as any).priority ?? 'medium',
+      project_id:        (task as any).project_id ? String((task as any).project_id) : '',
     });
     // Load existing checklist items and stage assignments
     setEditStageAssignments({});
@@ -598,6 +600,9 @@ export default function Tasks() {
         estimated_hours:     estHrs,
         working_person_id: editForm.working_person_id || null,
         task_manager_id:   editForm.task_manager_id   || null,
+        priority:          editForm.priority,
+        // Only admins may move a ticket to another project
+        ...(user?.role === 'admin' && editForm.project_id && Number(editForm.project_id) !== Number((editTask as any).project_id) ? { project_id: Number(editForm.project_id) } : {}),
       });
       // Save any checklist item completions toggled during edit
       await Promise.all(
@@ -1981,6 +1986,24 @@ export default function Tasks() {
                     </div>
                   </div>
                 )}
+
+                {/* Priority, and (admins) project */}
+                <div className="drawer-section" style={{ display: 'grid', gridTemplateColumns: user?.role === 'admin' ? '1fr 1fr' : '1fr', gap: 12 }}>
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <span className="drawer-section-title">Priority</span>
+                    <select className="form-input" value={editForm.priority} onChange={e => setEditForm(f => ({ ...f, priority: e.target.value }))}>
+                      {['low', 'medium', 'high', 'urgent'].map(p => <option key={p} value={p}>{p[0].toUpperCase() + p.slice(1)}</option>)}
+                    </select>
+                  </label>
+                  {user?.role === 'admin' && (
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <span className="drawer-section-title">Project</span>
+                      <select className="form-input" value={editForm.project_id} onChange={e => setEditForm(f => ({ ...f, project_id: e.target.value }))}>
+                        {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      </select>
+                    </label>
+                  )}
+                </div>
 
                 {/* Description */}
                 <div className="drawer-section">

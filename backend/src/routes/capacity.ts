@@ -398,6 +398,11 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
       }
     }
 
+    // Time on earlier days, so a timer paused yesterday resumes from its total instead of from zero
+    const earlierSecs: Record<number, number> = {};
+    for (const s of taskIds.length ? await db('task_sessions').whereIn('task_id', taskIds).where('user_id', userId).where('session_date', '<', today).whereNotNull('ended_at').select('task_id', 'started_at', 'ended_at') : [])
+      earlierSecs[s.task_id] = (earlierSecs[s.task_id] ?? 0) + Math.max(0, (new Date(s.ended_at).getTime() - new Date(s.started_at).getTime()) / 1000);
+
     const tasks = allTasks.map((task: any) => {
       const ts = taskSessions.filter((s: any) => s.task_id === task.id);
       let taskSeconds = 0;
@@ -410,7 +415,7 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
         if (!s.ended_at) timerRunning = true;
       }
 
-      return { ...task, tracked_seconds_today: taskSeconds, timer_running: timerRunning, has_rejected_approval: rejectedSet.has(Number(task.id)), rejection_log: task.acceptance_status === 'upcoming' ? null : (rejectionLogs[task.id] ?? null), stage_approved_by: stageApprovedBy[task.id] ?? null };
+      return { ...task, tracked_seconds_today: taskSeconds, tracked_seconds_before: Math.round(earlierSecs[task.id] ?? 0), timer_running: timerRunning, has_rejected_approval: rejectedSet.has(Number(task.id)), rejection_log: task.acceptance_status === 'upcoming' ? null : (rejectionLogs[task.id] ?? null), stage_approved_by: stageApprovedBy[task.id] ?? null };
     });
 
     // Merge completed tasks (dedup by id)
@@ -447,9 +452,11 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
     const recurringRaw = await db('tasks as t')
       .whereNotNull('t.recurring_task_id')
       .where(function () { this.where('t.assigned_to', userId).orWhere('t.created_by', userId); })
-      .where(function () { this.where('t.recurrence_date', today).orWhere('t.due_date', today); })
+      // Today's copy, and earlier ones never finished (overdue), so they can still be marked done
+      .where(function () { this.where('t.recurrence_date', '<=', today).orWhere('t.due_date', '<=', today); })
       .whereNot('t.status', 'completed')
-      .select('t.id', 't.title', 't.estimated_hours', 't.recurring_task_id', 't.created_by');
+      .orderBy('t.id', 'desc')
+      .select('t.id', 't.title', 't.estimated_hours', 't.recurring_task_id', 't.created_by', 't.due_date', 't.recurrence_date');
 
       
     const recIds = recurringRaw.map((r: any) => r.id);
@@ -464,7 +471,8 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
         secs += (s.ended_at ? new Date(s.ended_at).getTime() : now) - new Date(s.started_at).getTime();
         if (!s.ended_at) running = true;
       }
-      return { id: r.id, title: r.title, estimated_hours: Number(r.estimated_hours) || 0, tracked_seconds_today: Math.round(secs / 1000), timer_running: running };
+      const day = String(r.recurrence_date ?? r.due_date ?? '').slice(0, 10);
+      return { id: r.id, title: r.title, estimated_hours: Number(r.estimated_hours) || 0, tracked_seconds_today: Math.round(secs / 1000), timer_running: running, recurring_task_id: r.recurring_task_id, created_by: r.created_by, overdue_date: day && day < today ? day : null };
     });
 
     res.json({

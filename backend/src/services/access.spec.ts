@@ -212,7 +212,7 @@ test('employee raises a task request; manager approves it; employee sees it', as
 test('S6: employees cannot edit a task through the API; managers edit their pod only; admins edit any', async () => {
   await expectStatus('emp1', 'PUT', `/tasks/${T1}`, 403, { description: 'Employee note' });
   await expectStatus('emp2', 'PUT', `/tasks/${T1}`, 403, { description: 'nope' });
-  await expectStatus('mgr1', 'PUT', `/tasks/${T1}`, 200, { due_date: '2026-12-01' });
+  await expectStatus('mgr1', 'PUT', `/tasks/${T1}`, 200, { due_date: '2099-12-01' });
   await expectStatus('mgr2', 'PUT', `/tasks/${T1}`, 403, { title: 'Hijack' });
   await expectStatus('admin', 'PUT', `/tasks/${T1}`, 200, { priority: 'high' });
   await expectStatus('cliA', 'PUT', `/tasks/${T1}`, 403, { title: 'x' });
@@ -251,4 +251,14 @@ test("managers restore only their own or their pod's deleted tickets", async () 
   const row = await getDB()('deleted_tasks').where({ task_id: id }).first();
   await expectStatus('mgr2', 'POST', `/tasks/deleted/${row.id}/restore`, 404);
   await expectStatus('mgr1', 'POST', `/tasks/deleted/${row.id}/restore`, 200);
+});
+
+test('deadlines: a new or changed deadline in the past is refused; today later on is fine', async () => {
+  const { assertDeadlineAhead } = await import('./tasks');
+  const now = new Date('2026-12-03T12:00:00+05:30');
+  assert.throws(() => assertDeadlineAhead('2026-12-02', null, now), /already in the past/);
+  assert.throws(() => assertDeadlineAhead('2026-12-03', '11:00', now), /already in the past/);
+  assert.doesNotThrow(() => assertDeadlineAhead('2026-12-03', '18:00', now));
+  assert.doesNotThrow(() => assertDeadlineAhead('2026-12-03', null, now));
+  assert.doesNotThrow(() => assertDeadlineAhead(null, null, now));
 });

@@ -600,7 +600,8 @@ export default function Home() {
               )}
               {paginatedPriority.map((task) => {
                 const isRunning = task.timer_running;
-                const liveSec = Math.round(task.timer_running ? taskLiveSeconds(task) : task.tracked_seconds_today);
+                // Shown as the total across days: today's time plus earlier days'
+                const liveSec = Math.round(task.timer_running ? taskLiveSeconds(task) : task.tracked_seconds_today) + ((task as any).tracked_seconds_before ?? 0);
 
                 return (
                   <div key={task.id} className="cap-task-row" style={
@@ -775,7 +776,7 @@ export default function Home() {
                       <div key={rt.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', background: 'var(--bg-sand)', borderRadius: 10 }}>
                         <RefreshCw size={13} color="#818cf8" style={{ flexShrink: 0 }} />
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rt.title}</div>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rt.title}{(rt as any).overdue_date && <span style={{ color: 'var(--red, #e53e3e)', fontWeight: 600, fontSize: 11 }}> · Overdue (was due {fmtDate((rt as any).overdue_date)})</span>}</div>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
                             <div style={{ flex: 1, height: 3, background: '#e0ddd8', borderRadius: 99 }}>
                               <div style={{ width: `${pct}%`, height: '100%', background: pct >= 100 ? '#22c55e' : '#818cf8', borderRadius: 99, transition: 'width 1s linear' }} />

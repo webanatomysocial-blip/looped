@@ -108,11 +108,11 @@ test('priority: an unknown value is refused', async () => {
 
 test('details: only title, description and due date change; empty or invalid input is refused', async () => {
   const id = await ticket('mgr1', 'Old title');
-  await detailsOp(db(), rid('mgr1'), id, { title: 'New title', description: 'Details', due_date: '2026-12-01', status: 'completed' });
+  await detailsOp(db(), rid('mgr1'), id, { title: 'New title', description: 'Details', due_date: '2099-12-01', status: 'completed' });
   const t = await row(id);
   assert.equal(t.title, 'New title');
   assert.equal(t.description, 'Details');
-  assert.equal(String(t.due_date).slice(0, 10), '2026-12-01');
+  assert.equal(String(t.due_date).slice(0, 10), '2099-12-01');
   assert.notEqual(t.status, 'completed', 'status is not reachable through details');
   await expectStatus(detailsOp(db(), rid('mgr1'), id, { status: 'completed' }), [400]);
   await expectStatus(detailsOp(db(), rid('mgr1'), id, { due_date: '01/12/2026' }), [400]);

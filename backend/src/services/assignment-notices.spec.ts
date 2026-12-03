@@ -34,7 +34,7 @@ after(async () => { await db().destroy(); });
 
 test('a successful assignment queues one group notice with the task, project, assignee, priority and deadline', async () => {
   const before = (await outboxRows()).length;
-  const r = await createTask(db(), actor('mgr', 'manager'), { title: 'Homepage redesign', project_id: U.P, working_person_id: U.nit, task_manager_id: U.mgr, priority: 'high', due_date: '2026-11-20' });
+  const r = await createTask(db(), actor('mgr', 'manager'), { title: 'Homepage redesign', project_id: U.P, working_person_id: U.nit, task_manager_id: U.mgr, priority: 'high', due_date: '2099-11-20' });
   assert.ok(r.id);
   const rows = await outboxRows();
   assert.equal(rows.length, before + 1, 'exactly one notice');
@@ -209,7 +209,7 @@ test('a ticket that starts at once (its worker already accepted, e.g. they creat
 
 test('picture details match the saved task exactly: title, project, person, priority, deadline, status', async () => {
   const d = db();
-  const r: any = await createTask(d, actor('mgr', 'manager'), { title: 'Card accuracy check', project_id: U.P, working_person_id: U.pardu, task_manager_id: U.mgr, priority: 'high', due_date: '2026-11-21', due_time: '17:30' });
+  const r: any = await createTask(d, actor('mgr', 'manager'), { title: 'Card accuracy check', project_id: U.P, working_person_id: U.pardu, task_manager_id: U.mgr, priority: 'high', due_date: '2099-11-21', due_time: '17:30' });
   const id = Number(r?.id ?? r);
   const row = await d('whatsapp_outbox').where({ task_id: id, kind: 'assigned' }).orderBy('id', 'desc').first();
   const p = JSON.parse(row.payload);
@@ -294,7 +294,7 @@ test('over the estimated time: one alert when the stage timer passes its estimat
 
 test('each linked assignee also gets a private copy of the assignment, addressed to them', async () => {
   const d = db();
-  const r: any = await createTask(d, actor('mgr', 'manager'), { title: 'Private copy', project_id: U.P, working_person_id: U.nit, task_manager_id: U.mgr, priority: 'high', due_date: '2026-11-21', due_time: '17:30' });
+  const r: any = await createTask(d, actor('mgr', 'manager'), { title: 'Private copy', project_id: U.P, working_person_id: U.nit, task_manager_id: U.mgr, priority: 'high', due_date: '2099-11-21', due_time: '17:30' });
   const rows = await d('whatsapp_outbox').where({ task_id: Number(r?.id ?? r) }).where('event_key', 'like', 'dm:%');
   assert.equal(rows.length, 1);
   const p = JSON.parse(rows[0].payload);
