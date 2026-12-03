@@ -301,17 +301,20 @@ export default function Home() {
 
   // Tickets waiting on your review live in "Needs your attention", not in your own work
   const allTasksRaw = [...(data?.tasks ?? [])].filter((t) => t.acceptance_status !== 'review').sort((a, b) => b.id - a.id);
-  const today = new Date().toISOString().slice(0, 10);
+  // Local date (not UTC), so early mornings in India don't count as yesterday
+  const today = new Date().toLocaleDateString('en-CA');
   const liveSeconds = (t: CapacityTask) => t.tracked_seconds_today + (t.timer_running ? elapsed : 0);
   const effectiveEst = (t: CapacityTask) => (t.stage_est_hours ?? t.estimated_hours ?? 0) * 3600;
-  const overdueTasks  = allTasksRaw.filter(t => t.status !== 'completed' && (
-    (t.due_date && t.due_date < today) ||
-    (effectiveEst(t) > 0 && ['accepted', 'review'].includes(t.acceptance_status) && liveSeconds(t) > effectiveEst(t))
-  ));
   const allTasks = allTasksRaw.filter(t => t.status !== 'completed' && t.status !== 'pending_approval');
-  // Pending / Accepted are views of the same list as "All", so a task never vanishes when you switch tabs
-  const pendingTasks  = allTasks.filter(t => t.acceptance_status === 'pending' || t.acceptance_status == null);
-  const acceptedTasks = allTasks.filter(t => t.acceptance_status === 'accepted' || (t.acceptance_status as string) === 'upcoming');
+  // Overdue = past the deadline (date, and time when one is set). Going over the estimate is not a missed deadline.
+  const nowMs = Date.now();
+  const isPastDue = (t: any) => !!t.due_date && (t.due_date < today || (t.due_date === today && !!t.due_time && new Date(`${t.due_date}T${t.due_time}`).getTime() < nowMs));
+  // Only work that is with you now: a later stage you've pre-accepted isn't late on your side
+  const overdueTasks  = allTasks.filter(t => isPastDue(t) && (t.acceptance_status as string) !== 'upcoming' && !(t as any).future_stage);
+  // Pending = waiting for you to accept, or sent back to you; the same tickets as "To accept" above. Everything else is Accepted.
+  const isPending = (t: any) => (t.acceptance_status === 'pending' && !Array.isArray(t.waiting_on)) || t.acceptance_status == null || (!!t.rejection_log && t.acceptance_status !== 'review');
+  const pendingTasks  = allTasks.filter(isPending);
+  const acceptedTasks = allTasks.filter(t => !isPending(t));
 
   const visibleApproved = approvedTasks.filter(a => !dismissedApprovedIds.has(a.id));
   const visibleRejected = allTasksRaw.filter(t => t.has_rejected_approval && !dismissedRejectedIds.has(t.id));
@@ -498,7 +501,7 @@ export default function Home() {
           // 6. Overdue work and an over-full day
           if (notAdmin) {
             const accepted = tasks.filter(t => t.acceptance_status === 'accepted');
-            for (const t of accepted.filter(t => t.due_date && t.due_date < today && t.status !== 'completed'))
+            for (const t of overdueTasks.filter(t => t.acceptance_status === 'accepted'))
               add({ key: `ovd${t.id}`, kind: 'overdue', title: t.title, taskId: t.id, meta: [t.project_name, `Was due ${fmtDate(t.due_date)}`], actions: <button className="attn-btn" onClick={() => openTaskView(t.id)}>Open</button> });
             const todayHours = accepted.filter(t => t.due_date === today).reduce((s, t) => s + (Number(t.estimated_hours) || 0), 0);
             if (todayHours > 7) add({ key: 'cap', kind: 'overdue', title: `Today is over capacity (${todayHours.toFixed(1)}h of 7h planned)`, meta: ['Move or hand over some work'] });
@@ -786,13 +789,12 @@ export default function Home() {
                           <button className="cap-timer-btn" title="Stop repeating" aria-label="Stop repeating" onClick={async () => { if (await calendarApi.stopRecurring((rt as any).recurring_task_id)) load(); }}><StopCircle size={12} /></button>
                         )}
                         {rt.timer_running ? (
-                          <>
-                            <button className="cap-timer-btn cap-timer-btn--pause" onClick={() => tasksApi.timer(rt.id, 'pause').then(load)} title="Pause"><Pause size={12} /></button>
-                            <button className="cap-timer-btn cap-timer-btn--done" onClick={() => tasksApi.timer(rt.id, 'done').then(load).catch((err: any) => alert(err?.response?.data?.error || "Couldn't mark this as done"))} title="Done"><Check size={12} /></button>
-                          </>
+                          <button className="cap-timer-btn cap-timer-btn--pause" onClick={() => tasksApi.timer(rt.id, 'pause').then(load)} title="Pause"><Pause size={12} /></button>
                         ) : (
-                          <button className="cap-timer-btn cap-timer-btn--start" onClick={() => tasksApi.timer(rt.id, 'start').then(load)} title="Start"><Play size={12} /></button>
+                          <button className="cap-timer-btn cap-timer-btn--start" onClick={() => tasksApi.timer(rt.id, 'start').then(load).catch((err: any) => alert(err?.response?.data?.error || "Couldn't start this"))} title="Start"><Play size={12} /></button>
                         )}
+                        {/* Done is always offered: a recurring task can be finished without running the timer */}
+                        <button className="cap-timer-btn cap-timer-btn--done" onClick={() => tasksApi.timer(rt.id, 'done').then(load).catch((err: any) => alert(err?.response?.data?.error || "Couldn't mark this as done"))} title="Done" aria-label="Mark as done"><Check size={12} /></button>
                       </div>
                     );
                   })}

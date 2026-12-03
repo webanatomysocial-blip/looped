@@ -316,6 +316,20 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
                   </div>
                 </div>
               )}
+              {/* Recurring copy: its assignee (or creator) finishes it here too, timer or not */}
+              {user && task.recurring_task_id && !task.ticket_type_id && task.status !== 'completed'
+                && (task.assigned_to === user.id || task.created_by === user.id || (task.assignees ?? []).some((a: any) => a.user_id === user.id)) && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', background: 'rgba(34,197,94,0.07)', border: '1.5px solid rgba(34,197,94,0.35)', borderRadius: 10, padding: '12px 14px' }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>Today's recurring task: mark it done when you've finished</span>
+                  <button disabled={accepting} style={{ padding: '7px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none', background: '#16a34a', color: '#fff' }}
+                    onClick={async () => {
+                      setAccepting(true);
+                      try { await tasksApi.timer(task.id, 'done'); setReloadKey(k => k + 1); onChanged?.(); }
+                      catch (e: any) { alert(e?.response?.data?.error || "Couldn't mark this as done"); }
+                      finally { setAccepting(false); }
+                    }}>Mark as done</button>
+                </div>
+              )}
               {/* Meta */}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 {[

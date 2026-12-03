@@ -98,19 +98,23 @@ export async function employeeTasks(db: Knex, nowMs: number, projectIds: number[
     .where((q: any) => q.whereNull('ta.skipped').orWhere('ta.skipped', 0))
     .where((q: any) => q.whereNull('ta.acceptance_status').orWhereNot('ta.acceptance_status', 'declined'))
     .whereNot('t.status', 'cancelled')
-    .select('ta.user_id', 'ta.assigned_at', 't.id', 't.title', 't.priority', 't.status', 't.due_date', 't.due_time', 't.completed_at', 'p.name as project_name');
+    .select('ta.user_id', 'ta.assigned_at', 'ta.stage_idx', 't.xlr8_stage_idx', 't.ticket_type_id', 't.id', 't.title', 't.priority', 't.status', 't.due_date', 't.due_time', 't.completed_at', 'p.name as project_name');
   const tasks = new Map<number, TaskLine[]>();
   for (const r of rows) {
     const deadlineMs = r.due_date ? deadlineInstant(String(r.due_date), r.due_time ?? null) : null;
     const completedMs = toMs(r.completed_at);
-    const open = r.status !== 'completed' || (completedMs !== null && completedMs > nowMs);
+    // A ticket is only open (and can only be overdue) for the people on the stage it is at now, not earlier or later stages
+    const withThem = r.ticket_type_id == null || r.stage_idx == null || Number(r.stage_idx) === Number(r.xlr8_stage_idx ?? 0);
+    const open = (r.status !== 'completed' && withThem) || (completedMs !== null && completedMs > nowMs);
     const line: TaskLine = {
       id: Number(r.id), title: String(r.title), project: String(r.project_name || 'No project'), priority: r.priority ?? null,
       deadlineMs, dueText: dueLabel(r.due_date, r.due_time), open, overdue: open && deadlineMs !== null && deadlineMs < nowMs,
       completedMs, assignedMs: toMs(r.assigned_at),
     };
     const list = tasks.get(Number(r.user_id)) ?? [];
-    if (list.some((t) => t.id === line.id)) continue;   // a multi-stage task is listed once per person
+    // A multi-stage task is listed once per person, by the row that has it with them now
+    const seen = list.findIndex((t) => t.id === line.id);
+    if (seen >= 0) { if (line.open && !list[seen].open) list[seen] = line; continue; }
     list.push(line);
     tasks.set(Number(r.user_id), list);
   }

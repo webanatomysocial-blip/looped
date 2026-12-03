@@ -156,6 +156,8 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
         db.raw('NULL as stage_est_hours')
       ) : [];
 
+    // A ticket that names its admin reviewer belongs to that admin; unnamed ones go to every admin
+    if (req.user!.role === 'admin') pendingReviewForRole = (pendingReviewForRole as any[]).filter((t: any) => !t.xlr8_assignee_id || Number(t.xlr8_assignee_id) === userId);
     if (req.user!.role === 'manager' && (pendingReviewForRole as any[]).length) {
       const mine = await managerTaskIds(db, userId, (pendingReviewForRole as any[]).map((t: any) => Number(t.id)));
       // A named reviewer owns the review; other managers of the pod only see unassigned ones

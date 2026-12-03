@@ -320,3 +320,18 @@ test('pod reports tag that pod\'s managers only (linked ones as real tags), neve
   await d('users').where({ id: m2 }).del();
   await d('assistant_identities').where({ user_id: U.mgr }).del();
 });
+
+test('tickets: overdue only counts for the people on the stage the ticket is at now', async () => {
+  const { employeeTasks } = await import('./productivityReports');
+  const d = db();
+  const [tt] = await d('xlr8_ticket_types').insert({ name: 'Stage test', stages: '[]' });
+  const [id] = await d('tasks').insert({ project_id: U.P, created_by: U.mgr, status: 'in_progress', priority: 'medium', title: 'Two-stage ticket', due_date: '2026-11-10', ticket_type_id: tt, xlr8_stage_idx: 1 });
+  await d('task_assignees').insert([
+    { task_id: id, user_id: U.ravi, assignee_role: 'employee', acceptance_status: 'accepted', stage_idx: 0 },   // done their part
+    { task_id: id, user_id: U.nit, assignee_role: 'employee', acceptance_status: 'accepted', stage_idx: 1 },    // has it now
+  ]);
+  const { tasks } = await employeeTasks(d, ist('2026-11-16T12:00:00').getTime());
+  assert.equal(tasks.get(U.nit)!.find((t) => t.id === Number(id))!.overdue, true);
+  assert.equal(tasks.get(U.ravi)!.find((t) => t.id === Number(id))!.overdue, false);
+  await d('task_assignees').where({ task_id: id }).del(); await d('tasks').where({ id }).del();
+});
