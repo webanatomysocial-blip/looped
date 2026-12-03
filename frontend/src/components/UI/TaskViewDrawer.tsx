@@ -1,5 +1,6 @@
 <title>TaskViewDrawer</title>
 import { useEffect, useState, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { format, formatDistanceToNow } from 'date-fns';
 import { Paperclip, Link2, ExternalLink, Trash2, CornerDownRight, Pencil, X, Check } from 'lucide-react';
 import XLR8StageFlow, { fmtSec } from './XLR8StageFlow';
@@ -112,6 +113,7 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
   const [taskId, setTaskId] = useState(openedId);
   useEffect(() => { setTaskId(openedId); }, [openedId]);
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [task, setTask] = useState<any>(null);
   // Bumped after an approval action to reload the task (status, stage flow)
   const [reloadKey, setReloadKey] = useState(0);
@@ -236,6 +238,11 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
               >
                 Stop recurring
               </button>
+            )}
+            {/* Admins edit any ticket: opens the full edit form on the Tasks page */}
+            {user?.role === 'admin' && task && !task.recurring_task_id && (
+              <button type="button" className="drawer-close" title="Edit ticket" aria-label="Edit ticket"
+                onClick={() => { onClose(); navigate('/tasks', { state: { reassignTaskId: task.id } }); }}><Pencil size={14} /></button>
             )}
             <button type="button" className="drawer-close" onClick={onClose}>×</button>
           </div>
