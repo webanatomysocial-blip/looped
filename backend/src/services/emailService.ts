@@ -35,6 +35,8 @@ export async function sendEmail(opts: {
     from: `"${fromName}" <${viaCareers ? careersUser : process.env.GMAIL_USER}>`,
     to: toList,
     cc: opts.cc?.length ? opts.cc.join(', ') : undefined,
+    // A copy of every candidate email lands in the careers inbox (sending through SMTP never fills its Sent folder)
+    bcc: viaCareers ? careersUser : undefined,
     subject: opts.subject,
     text: opts.body,
     html: opts.html ?? `<div style="font-family:sans-serif;font-size:14px;line-height:1.6;color:#1a1a1a;">${opts.body.replace(/\n/g, '<br>')}</div>`,
