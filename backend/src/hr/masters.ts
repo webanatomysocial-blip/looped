@@ -34,11 +34,14 @@ export async function getHrSetting(db: Knex, key: string): Promise<string | null
 const router = Router();
 const OFFICE_HEALTHY_MINUTES = 30;   // HRMS: synced within 30 minutes = healthy
 
-// Leftmost X-Forwarded-For hop, as HRMS's getRealClientIp. Only admins, managers or the signed agent can sync,
-// and the office IP is what they report, so trusting the header here is HRMS's own model.
-function clientIp(req: Request): string {
-  const fwd = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim();
-  return (fwd || req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+// The caller's public IP. Hostinger's proxy appends the address it saw as the LAST X-Forwarded-For entry; entries to
+// its left come from the client and can be forged, so only that last one is used, and only when the request reached us
+// through a proxy on this host or private network. Attendance trusts this to mean "in the office".
+const PRIVATE_PEER = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|::1$|fc|fd)/;
+export function clientIp(req: Request): string {
+  const peer = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const hops = String(req.headers['x-forwarded-for'] ?? '').split(',').map((h) => h.trim()).filter(Boolean);
+  return (PRIVATE_PEER.test(peer) && hops.length ? hops[hops.length - 1] : peer).replace(/^::ffff:/, '');
 }
 
 async function syncOffice(ip: string, source: string, actorId: number | null) {

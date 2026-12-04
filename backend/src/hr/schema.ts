@@ -137,6 +137,81 @@ export async function ensureHrSchema(db: Knex): Promise<void> {
       t.timestamp('updated_at').defaultTo(db.fn.now());
     });
   }
+  // ── Step 3, attendance (HRMS attendance, daily_attendance_summary, attendance_regularisations, wfh_requests) ──
+  const userCol = (t: Knex.CreateTableBuilder, name: string, nullable = false) => {
+    const c = t.integer(name).unsigned().references('id').inTable('users');
+    if (nullable) c.nullable().onDelete('SET NULL'); else c.notNullable().onDelete('CASCADE');
+  };
+  if (!(await db.schema.hasTable('hr_attendance_punches'))) {
+    await db.schema.createTable('hr_attendance_punches', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.date('date').notNullable();
+      t.string('time', 8).notNullable();                    // HH:MM:SS, office time (Asia/Kolkata)
+      t.string('entry_type', 3).notNullable().checkIn(['in', 'out']);
+      t.string('session_id', 64).nullable();                // pairs an in with its out
+      t.string('ip_address', 45).nullable();
+      t.string('verification_method', 20).nullable();       // wfh | gps | office_ip | manual
+      t.decimal('latitude', 10, 8).nullable();
+      t.decimal('longitude', 11, 8).nullable();
+      t.float('accuracy').nullable();
+      t.string('notes', 255).nullable();
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.index(['user_id', 'date'], 'hr_punches_user_date_idx');
+    });
+  }
+  if (!(await db.schema.hasTable('hr_attendance_daily'))) {
+    await db.schema.createTable('hr_attendance_daily', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.date('date').notNullable();
+      t.string('status', 20).notNullable();                 // present | late | half_day | absent (HRMS stores other values too: kept as is)
+      t.string('first_clock_in', 8).nullable();
+      t.string('last_clock_out', 8).nullable();
+      t.decimal('total_working_hours', 5, 2).notNullable().defaultTo(0);
+      t.decimal('total_break_time', 5, 2).notNullable().defaultTo(0);
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('updated_at').defaultTo(db.fn.now());
+      t.unique(['user_id', 'date'], { indexName: 'hr_daily_user_date_uq' });
+      t.index(['date'], 'hr_daily_date_idx');
+    });
+  }
+  if (!(await db.schema.hasTable('hr_attendance_corrections'))) {
+    await db.schema.createTable('hr_attendance_corrections', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.date('date').notNullable();
+      t.text('reason').nullable();
+      t.string('first_clock_in', 8).notNullable();
+      t.string('last_clock_out', 8).notNullable();
+      t.decimal('total_working_hours', 5, 2).notNullable().defaultTo(0);
+      t.string('status', 10).notNullable().defaultTo('pending').checkIn(['pending', 'approved', 'rejected']);
+      userCol(t, 'decided_by', true);                        // HRMS never recorded this: null for imported rows
+      t.timestamp('decided_at').nullable();
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.index(['user_id', 'date'], 'hr_corrections_user_date_idx');
+    });
+  }
+  if (!(await db.schema.hasTable('hr_wfh_requests'))) {
+    await db.schema.createTable('hr_wfh_requests', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.date('start_date').notNullable();
+      t.date('end_date').notNullable();
+      t.integer('days').notNullable();
+      t.text('reason').nullable();
+      t.string('status', 10).notNullable().defaultTo('pending').checkIn(['pending', 'approved', 'rejected']);
+      userCol(t, 'approved_by', true);
+      t.string('approved_by_label', 40).nullable();         // 'Admin (HRMS)' for decisions by the HRMS system admin (#1), which has no Loop user
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.timestamp('updated_at').defaultTo(db.fn.now());
+      t.index(['user_id', 'start_date'], 'hr_wfh_user_start_idx');
+    });
+  }
+
   // HRMS's own values (attendance_rules), used only when a key is missing
   for (const [key, value, description] of HR_SETTING_DEFAULTS) {
     if (!(await db('hr_settings').where({ key }).first())) await db('hr_settings').insert({ key, value, description });

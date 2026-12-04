@@ -110,7 +110,7 @@ test('office network: managers see status and sync from the office; employees ca
   assert.equal((await call('emp', 'GET', '/api/hr-masters/office')).status, 403);
   assert.equal((await call('emp', 'POST', '/api/hr-masters/office/sync')).status, 403);
   assert.equal((await call('admin', 'GET', '/api/hr-masters/office')).json.status, 'stale', 'no office yet');
-  const s1 = await call('mgr', 'POST', '/api/hr-masters/office/sync', undefined, { 'X-Forwarded-For': '203.0.113.7, 10.0.0.1' });
+  const s1 = await call('mgr', 'POST', '/api/hr-masters/office/sync', undefined, { 'X-Forwarded-For': '198.51.100.99, 203.0.113.7' });
   assert.equal(s1.status, 200); assert.equal(s1.json.current_ip, '203.0.113.7'); assert.equal(s1.json.ip_changed, true); assert.equal(s1.json.sync_source, 'manager_manual');
   const s2 = await call('admin', 'POST', '/api/hr-masters/office/sync', undefined, { 'X-Forwarded-For': '203.0.113.7' });
   assert.equal(s2.json.ip_changed, false);

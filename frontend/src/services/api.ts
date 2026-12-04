@@ -78,6 +78,20 @@ export const hrMastersApi = {
   syncOffice: () => api.post('/hr-masters/office/sync'),
 };
 
+export const attendanceApi = {
+  today: () => api.get('/hr-attendance/today'),
+  clock: (type: 'in' | 'out', pos: { latitude?: number; longitude?: number; accuracy?: number }) => api.post(`/hr-attendance/clock-${type}`, pos),
+  days: (params: { from?: string; to?: string; user_id?: number }) => api.get('/hr-attendance/days', { params }),
+  setDay: (data: Record<string, unknown>) => api.put('/hr-attendance/days', data),
+  corrections: () => api.get('/hr-attendance/corrections'),
+  requestCorrection: (data: { date: string; first_clock_in: string; last_clock_out: string; reason: string }) => api.post('/hr-attendance/corrections', data),
+  decideCorrection: (id: number, status: 'approved' | 'rejected') => api.put(`/hr-attendance/corrections/${id}`, { status }),
+  wfh: () => api.get('/hr-attendance/wfh'),
+  requestWfh: (data: { start_date: string; end_date: string; reason: string }) => api.post('/hr-attendance/wfh', data),
+  decideWfh: (id: number, status: 'approved' | 'rejected') => api.put(`/hr-attendance/wfh/${id}`, { status }),
+  deleteWfh: (id: number) => api.delete(`/hr-attendance/wfh/${id}`),
+};
+
 export const usersApi = {
   list: (params?: { include_deactivated?: '1' }) => api.get('/users', { params }),
   deactivate: (id: number) => api.post(`/users/${id}/deactivate`),

@@ -21,6 +21,7 @@ import AuditLog from './pages/admin/AuditLog';
 import Escalations from './pages/admin/Escalations';
 import HrIdentity from './pages/admin/HrIdentity';
 import Holidays from './pages/Holidays';
+import Attendance from './pages/Attendance';
 import MyInterviews from './pages/MyInterviews';
 import ContactFormProjects from './pages/admin/ContactFormProjects';
 import ContactFormProjectDetail from './pages/admin/ContactFormProjectDetail';
@@ -246,6 +247,9 @@ function AppRoutes() {
         </PrivateRoute>
       } />
 
+      <Route path="/attendance" element={
+        <PrivateRoute roles={['admin', 'manager', 'employee']}><Attendance /></PrivateRoute>
+      } />
       <Route path="/holidays" element={
         <PrivateRoute roles={['admin', 'manager', 'employee']}><Holidays /></PrivateRoute>
       } />
