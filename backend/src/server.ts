@@ -77,6 +77,8 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 5000;
 
+// HR office heartbeat agent signs the raw body, so it is read before the JSON parser
+app.post('/api/hr-masters/office/sync-agent', express.raw({ type: '*/*', limit: '4kb' }), (req, res) => require('./hr/masters').officeSyncAgent(req, res));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -125,6 +127,7 @@ app.use('/api', placeholderGuard(getDB));
 // API Routes
 app.use('/api/hr', require('./hr/routes').default);
 app.use('/api/employees', require('./hr/employees').default);
+app.use('/api/hr-masters', require('./hr/masters').default);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/projects', projectRoutes);

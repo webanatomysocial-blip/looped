@@ -17,7 +17,7 @@ process.env.DEMO_CREDENTIALS_FILE = path.join(dir, 'creds.txt');
 
 import { initDB, getDB } from '../db';
 
-const HR_TABLES = ['hr_employee_profiles', 'hr_legacy_id_map'];
+const HR_TABLES = ['hr_employee_profiles', 'hr_legacy_id_map', 'hr_holidays', 'hr_working_day_overrides', 'hr_office_locations', 'hr_office_syncs', 'hr_settings'];
 const db = () => getDB();
 const reinit = async () => { await db().destroy(); await initDB(); };
 

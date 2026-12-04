@@ -30,7 +30,6 @@ export const ALL_PAGES: { slug: string; label: string; section: 'top' | 'more' }
   { slug: '/content',         label: 'Content AI',      section: 'more' },
   { slug: '/contact-forms',   label: 'Contact Forms',   section: 'more' },
   { slug: '/regularisation',  label: 'Regularisation',  section: 'more' },
-  { slug: '/employees',       label: 'Employees',       section: 'more' },
 ];
 
 function defaultPages(role: string, categoryNames: string[]): string[] {
@@ -38,7 +37,7 @@ function defaultPages(role: string, categoryNames: string[]): string[] {
   const base = ['/dashboard', '/tasks', '/calendar', '/approvals', '/assets', '/messages'];
   if (role === 'admin') return ALL_PAGES.map(p => p.slug);
   if (role === 'client') return ['/dashboard', '/projects', '/approvals', '/messages'];
-  if (role === 'manager') return [...base, '/projects', '/team-capacity', '/seo', '/local-seo', '/ads', '/content', '/contact-forms', '/regularisation', '/employees'];
+  if (role === 'manager') return [...base, '/projects', '/team-capacity', '/seo', '/local-seo', '/ads', '/content', '/contact-forms', '/regularisation'];
   // employee — grant based on categories
   const extra: string[] = ['/contact-forms'];
   if (cats.some(c => c.includes('seo'))) extra.push('/seo', '/local-seo');

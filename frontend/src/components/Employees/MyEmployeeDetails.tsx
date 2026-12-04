@@ -34,7 +34,7 @@ export default function MyEmployeeDetails({ userId, isAdmin }: { userId: number;
       ))}
       <p className="page-subtitle">
         Reporting manager: {emp.manager_name || '—'} · Bank details {emp.bank_details_verified ? 'verified' : 'not verified'}.{' '}
-        {isAdmin ? <Link to="/employees">Edit in Employees</Link> : 'To change anything here, ask HR or your manager.'}
+        {isAdmin ? <Link to="/admin/users">Edit in Users (HR details)</Link> : 'To change anything here, ask HR or your manager.'}
       </p>
     </div>
   );

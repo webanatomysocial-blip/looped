@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
-import { UserPlus, Edit2, Trash2, Shield, Plus, X, Tag } from 'lucide-react';
+import { UserPlus, Edit2, Trash2, Shield, Plus, X, Tag, Contact, UserX, UserCheck } from 'lucide-react';
 import Layout from '../../components/Layout/Layout';
 
 import Avatar from '../../components/UI/Avatar';
 import Drawer from '../../components/UI/Drawer';
+import HrDetailsModal from '../../components/Employees/HrDetailsModal';
 import { usersApi, categoriesApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { User, Role, EmployeeCategory } from '../../types';
@@ -45,6 +46,7 @@ export default function UserManagement() {
   const [form, setForm]           = useState(defaultForm);
   const [error, setError]         = useState('');
   const [filterRole, setFilterRole] = useState<string>('all');
+  const [hrUser, setHrUser] = useState<User | null>(null);
   const [pagePerms, setPagePerms] = useState<string[]>([]);
   const [showPagePerms, setShowPagePerms] = useState(true);
   // Category management panel
@@ -55,7 +57,13 @@ export default function UserManagement() {
   const [inlineCatName, setInlineCatName] = useState('');
 
   const load = () => {
-    usersApi.list().then((r) => setUsers(isAdmin ? r.data : r.data.filter((u: User) => u.role === 'employee'))).finally(() => setLoading(false));
+    usersApi.list(isAdmin ? { include_deactivated: '1' } : undefined).then((r) => setUsers(isAdmin ? r.data : r.data.filter((u: User) => u.role === 'employee'))).finally(() => setLoading(false));
+  };
+  const toggleActive = async (u: User) => {
+    const off = !(u as any).deactivated_at;
+    if (!window.confirm(off ? `Deactivate ${u.name}? They are signed out and can't log in; their history is kept.` : `Reactivate ${u.name}?`)) return;
+    try { await (off ? usersApi.deactivate(u.id) : usersApi.reactivate(u.id)); load(); }
+    catch (e: any) { alert(e?.response?.data?.error || 'Could not change status'); }
   };
   const loadCats = () => { categoriesApi.list().then((r) => setCategories(r.data)); };
 
@@ -270,6 +278,7 @@ export default function UserManagement() {
                         {u.role === 'admin' && <Shield size={10} />}
                         {u.role}
                       </span>
+                      {(u as any).deactivated_at && <span style={{ fontSize: 11, fontWeight: 700, borderRadius: 6, padding: '2px 8px', background: '#f1f5f9', color: '#64748b' }}>Deactivated</span>}
                       {u.pod && (
                         <span style={{ fontSize: 11, fontWeight: 600, borderRadius: 6, padding: '2px 8px', background: u.pod === 'pod1' ? '#e0f2fe' : '#fce7f3', color: u.pod === 'pod1' ? '#0369a1' : '#9d174d' }}>
                           {u.pod === 'pod1' ? 'Pod 1' : 'Pod 2'}
@@ -290,6 +299,12 @@ export default function UserManagement() {
                 </div>
                 <div className="user-card__actions">
                   <button className="icon-action" onClick={() => openEdit(u)} title="Edit"><Edit2 size={12} /></button>
+                  {u.role !== 'client' && <button className="icon-action" onClick={() => setHrUser(u)} title="HR details"><Contact size={12} /></button>}
+                  {me?.role === 'admin' && u.role !== 'client' && u.id !== me.id && (
+                    <button className="icon-action" onClick={() => toggleActive(u)} title={(u as any).deactivated_at ? 'Reactivate' : 'Deactivate (keeps history, blocks login)'}>
+                      {(u as any).deactivated_at ? <UserCheck size={12} /> : <UserX size={12} />}
+                    </button>
+                  )}
                   {me?.role === 'admin' && <button className="icon-action danger" onClick={() => handleDelete(u.id)} title="Delete"><Trash2 size={12} /></button>}
                 </div>
               </div>
@@ -486,6 +501,7 @@ export default function UserManagement() {
           </form>
         </Drawer>
       )}
+          {hrUser && <HrDetailsModal user={hrUser} onClose={() => setHrUser(null)} />}
     </Layout>
   );
 }

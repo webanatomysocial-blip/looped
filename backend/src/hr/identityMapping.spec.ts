@@ -19,7 +19,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { initDB, getDB } from '../db';
-import { previewMapping, confirmMapping, createPlaceholder, renderMappingReport, HrmsSource, MappingError } from './identityMapping';
+import { previewMapping, confirmMapping, createPlaceholder, recreateFormerEmployee, renderMappingReport, HrmsSource, MappingError } from './identityMapping';
 import { HR_PLACEHOLDER_ROLE } from './schema';
 import { SYNTHETIC_SOURCE } from './syntheticSource';
 import { STAFF_ROLES } from '../assistant/identityStore';
@@ -189,4 +189,29 @@ test('real HRMS data stays disabled until the backups are verified', async () =>
   assert.equal(await code(confirmMapping(db(), real, { legacyId: 101, userId: U.asha, method: 'email', verifiedBy: U.admin })), 'real_import_disabled');
   assert.equal(await code(createPlaceholder(db(), real, { legacyId: 107, verifiedBy: U.admin })), 'real_import_disabled');
   if (process.env.HR_PRINT_REPORT) console.log('\n' + renderMappingReport(await previewMapping(db(), SOURCE)) + '\n');
+});
+
+test('recreating someone deleted from Loop: a named, deactivated employee who cannot log in; repeatable; refused when the email is in use', async () => {
+  const src: HrmsSource = { origin: 'synthetic', employees: [
+    { legacy_id: 900, name: 'Former Person ', email: 'Former.Person@Example.test', active: true, employee_code: 'E-900' },
+    { legacy_id: 901, name: 'No Email', email: null, active: false },
+  ], historyCounts: { 900: 12 } };
+  const note = 'left the company; deleted from Loop, owner asked to recreate';
+  assert.equal(await code(recreateFormerEmployee(db(), src, { legacyId: 900, verifiedBy: U.emp, note })), 'not_admin');
+  assert.equal(await code(recreateFormerEmployee(db(), src, { legacyId: 900, verifiedBy: U.admin, note: 'short' })), 'note_required');
+  assert.equal(await code(recreateFormerEmployee(db(), src, { legacyId: 901, verifiedBy: U.admin, note })), 'no_email');
+  assert.equal(await code(recreateFormerEmployee(db(), src, { legacyId: 999, verifiedBy: U.admin, note })), 'unknown_legacy_id');
+  const a = await recreateFormerEmployee(db(), src, { legacyId: 900, verifiedBy: U.admin, note });
+  assert.equal(a.result, 'created');
+  const u = await db()('users').where({ id: a.userId }).first();
+  assert.equal(u.name, 'Former Person'); assert.equal(u.email, 'former.person@example.test'); assert.equal(u.role, 'employee');
+  assert.ok(u.deactivated_at, 'deactivated'); assert.match(u.password_hash, /^!disabled:/);
+  assert.equal(await bcrypt.compare('anything', u.password_hash).catch(() => false), false, 'no password works');
+  const map = await db()('hr_legacy_id_map').where({ legacy_id: 900 }).first();
+  assert.equal(Number(map.user_id), a.userId); assert.equal(map.match_method, 'manual'); assert.equal(Boolean(map.is_placeholder), false); assert.equal(map.note, note);
+  assert.equal((await db()('hr_employee_profiles').where({ user_id: a.userId }).first()).employee_code, 'E-900');
+  assert.deepEqual(await recreateFormerEmployee(db(), src, { legacyId: 900, verifiedBy: U.admin, note }), { userId: a.userId, result: 'unchanged' });
+  // Someone whose email already has a Loop account is mapped to it, not recreated
+  const src2: HrmsSource = { origin: 'synthetic', employees: [{ legacy_id: 902, name: 'Dup', email: u.email.toUpperCase(), active: true }], historyCounts: {} };
+  assert.equal(await code(recreateFormerEmployee(db(), src2, { legacyId: 902, verifiedBy: U.admin, note })), 'email_in_use');
 });

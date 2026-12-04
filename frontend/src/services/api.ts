@@ -59,15 +59,27 @@ export const hrIdentityApi = {
   reportCsv: () => api.get('/hr/identity/report.csv', { responseType: 'blob' }),
 };
 
-// Employees: directory and employee profiles. Accounts themselves are created and edited with usersApi.
+// HR details of Loop users (the people are Loop's users; this adds HRMS's HR fields).
 export const employeesApi = {
-  list: (status: 'active' | 'inactive' | 'all' = 'active') => api.get('/employees', { params: { status } }),
   get: (id: number) => api.get(`/employees/${id}`),
   update: (id: number, data: Record<string, unknown>) => api.put(`/employees/${id}`, data),
 };
 
+// HR masters: holidays, working-day overrides, office network
+export const hrMastersApi = {
+  holidays: () => api.get('/hr-masters/holidays'),
+  createHoliday: (data: Record<string, unknown>) => api.post('/hr-masters/holidays', data),
+  updateHoliday: (id: number, data: Record<string, unknown>) => api.put(`/hr-masters/holidays/${id}`, data),
+  deleteHoliday: (id: number) => api.delete(`/hr-masters/holidays/${id}`),
+  workingDays: () => api.get('/hr-masters/working-days'),
+  addWorkingDay: (date: string, reason: string) => api.post('/hr-masters/working-days', { date, reason }),
+  deleteWorkingDay: (id: number) => api.delete(`/hr-masters/working-days/${id}`),
+  office: () => api.get('/hr-masters/office'),
+  syncOffice: () => api.post('/hr-masters/office/sync'),
+};
+
 export const usersApi = {
-  list: () => api.get('/users'),
+  list: (params?: { include_deactivated?: '1' }) => api.get('/users', { params }),
   deactivate: (id: number) => api.post(`/users/${id}/deactivate`),
   reactivate: (id: number) => api.post(`/users/${id}/reactivate`),
   auditLog: (params: { kind?: string; q?: string }) => api.get('/users/audit-log/list', { params }),

@@ -171,6 +171,54 @@ export async function confirmMapping(db: Knex, source: HrmsSource, input: Confir
   }
 }
 
+// Someone who left and was deleted from Loop but is still in HRMS: recreated as a real, deactivated Loop employee
+// with their HRMS name and email (owner's decision), so their HR details and history attach to a named person.
+// They cannot log in (no usable password, deactivated). Atomic and repeatable, like createPlaceholder.
+export async function recreateFormerEmployee(db: Knex, source: HrmsSource, input: { legacyId: number; verifiedBy: number; note: string }): Promise<{ userId: number; result: 'created' | 'unchanged' }> {
+  checkSource(source);
+  await assertAdmin(db, input.verifiedBy);
+  const entry = legacyIndex(source).get(input.legacyId);
+  if (!entry?.emp) throw new MappingError('unknown_legacy_id', `HRMS #${input.legacyId} has no employee record to recreate`);
+  if (entry.copies > 1) throw new MappingError('duplicate_legacy_id', `HRMS #${input.legacyId} appears more than once; resolve the source first`);
+  const email = String(entry.emp.email ?? '').trim();
+  if (!email) throw new MappingError('no_email', 'An employee without an email cannot be recreated; use a placeholder');
+  const note = String(input.note ?? '').trim();
+  if (note.length < 10) throw new MappingError('note_required', 'Recreating someone needs a note of at least 10 characters saying why');
+
+  try {
+    return await db.transaction(async (trx) => {
+      const existing = await trx('hr_legacy_id_map').where({ source_system: 'hrms', legacy_table: 'users', legacy_id: input.legacyId }).first();
+      if (existing) {
+        const u = await trx('users').where({ id: existing.user_id }).first('email');
+        if (!existing.is_placeholder && u && norm(u.email) === norm(email)) return { userId: Number(existing.user_id), result: 'unchanged' as const };
+        throw new MappingError('legacy_already_mapped', `HRMS #${input.legacyId} is already mapped to Loop user #${existing.user_id}`);
+      }
+      if (await trx('users').whereRaw('LOWER(email) = ?', [norm(email)]).first()) {
+        throw new MappingError('email_in_use', 'A Loop account with this email exists: map to it instead of recreating');
+      }
+      const [id] = await trx('users').insert({
+        name: entry.emp!.name.trim(),
+        email: email.toLowerCase(),
+        password_hash: `!disabled:${crypto.randomBytes(16).toString('hex')}`, // not a bcrypt hash: no password matches
+        role: 'employee',
+        avatar_color: '#9ca3af',
+        must_change_password: true,
+        deactivated_at: new Date(),
+      });
+      const userId = Number(id);
+      await trx('hr_legacy_id_map').insert({
+        legacy_id: input.legacyId, user_id: userId, match_method: 'manual', is_placeholder: false,
+        verified_by: input.verifiedBy, verified_at: new Date(), note,
+      });
+      await trx('hr_employee_profiles').insert({ user_id: userId, employee_code: entry.emp!.employee_code ?? null });
+      return { userId, result: 'created' as const };
+    });
+  } catch (e) {
+    if (isDuplicateKeyError(e)) throw new MappingError('concurrent_mapping', 'This employee was mapped at the same time by someone else; refresh the preview');
+    throw e;
+  }
+}
+
 // Deactivated stand-in for a deleted HRMS employee whose history must be kept. Atomic: the user, its mapping and its
 // exited profile are created together or not at all. Repeating it returns the same placeholder.
 export async function createPlaceholder(db: Knex, source: HrmsSource, input: { legacyId: number; verifiedBy: number; note?: string }): Promise<{ userId: number; result: 'created' | 'unchanged' }> {

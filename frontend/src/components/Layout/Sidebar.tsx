@@ -6,7 +6,7 @@ import {
   RiGroupLine, RiAlarmWarningLine, RiUserVoiceLine, RiSettings4Line, RiLogoutBoxRLine,
   RiMagicLine, RiLayoutGridLine, RiCloseLine, RiSearchEyeLine,
   RiHeartPulseLine, RiFileCheckLine, RiMegaphoneLine, RiLightbulbFlashLine,
-  RiMailAddLine, RiMapPin2Line, RiTicket2Line, RiRobot2Line, RiCalendarLine, RiTimeLine, RiUserSearchLine, RiContactsBookLine,
+  RiMailAddLine, RiMapPin2Line, RiTicket2Line, RiRobot2Line, RiCalendarLine, RiTimeLine, RiUserSearchLine, RiCalendarEventLine,
 } from 'react-icons/ri';
 import { useAuth } from '../../contexts/AuthContext';
 import { notificationsApi, messagesApi } from '../../services/api';
@@ -45,7 +45,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/escalations',        icon: RiAlarmWarningLine, label: 'Escalations' },
       { to: '/contact-forms',      icon: RiMailAddLine,    label: 'Contact Forms' },
       { to: '/regularisation',     icon: RiTimeLine,       label: 'Regularisation' },
-      { to: '/employees',          icon: RiContactsBookLine, label: 'Employees' },
+      { to: '/holidays',           icon: RiCalendarEventLine, label: 'Holidays' },
     ],
   },
   manager: {
@@ -71,7 +71,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/content',            icon: RiMagicLine,      label: 'Content AI' },
       { to: '/contact-forms',      icon: RiMailAddLine,    label: 'Contact Forms' },
       { to: '/regularisation',     icon: RiTimeLine,       label: 'Regularisation' },
-      { to: '/employees',          icon: RiContactsBookLine, label: 'Employees' },
+      { to: '/holidays',           icon: RiCalendarEventLine, label: 'Holidays' },
     ],
   },
   employee: {
@@ -90,6 +90,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/content',            icon: RiMagicLine,      label: 'Content AI' },
       { to: '/contact-forms',      icon: RiMailAddLine,    label: 'Contact Forms' },
       { to: '/my-interviews',      icon: RiUserVoiceLine,  label: 'My Interviews' },
+      { to: '/holidays',           icon: RiCalendarEventLine, label: 'Holidays' },
     ],
   },
   client: {
@@ -168,7 +169,7 @@ export default function Sidebar() {
     { to: '/my-interviews',      icon: RiUserVoiceLine,      label: 'My Interviews',  section: 'more' },
     { to: '/contact-forms',      icon: RiMailAddLine,        label: 'Contact Forms',  section: 'more' },
     { to: '/regularisation',     icon: RiTimeLine,           label: 'Regularisation', section: 'more' },
-    { to: '/employees',          icon: RiContactsBookLine,   label: 'Employees',      section: 'more' },
+    { to: '/holidays',           icon: RiCalendarEventLine,  label: 'Holidays',       section: 'more' },
   ];
 
   let top: NavItem[];
@@ -177,7 +178,7 @@ export default function Sidebar() {
   if (perms && user.role !== 'admin' && user.role !== 'client') {
     // Use master list filtered by saved permissions
     // Managers always get Users, the AI Assistant and Recruitment, whatever pages were saved for them
-    const allowed = MASTER_NAV.filter(n => perms.includes(n.to) || n.to === '/my-interviews' || (user.role === 'manager' && (n.to === '/admin/users' || n.to === '/admin/assistant' || n.to === '/recruitment' || n.to === '/escalations')));
+    const allowed = MASTER_NAV.filter(n => perms.includes(n.to) || n.to === '/my-interviews' || n.to === '/holidays' ||   /* the holiday list is for all staff, as in HRMS */ (user.role === 'manager' && (n.to === '/admin/users' || n.to === '/admin/assistant' || n.to === '/recruitment' || n.to === '/escalations')));
     top  = allowed.filter(n => n.section === 'top');
     more = allowed.filter(n => n.section === 'more');
   } else {
