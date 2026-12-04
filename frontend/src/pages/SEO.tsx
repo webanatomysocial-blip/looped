@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TrendingUp, Users, MousePointer, Globe, MapPin, Settings, Check, X, Download, Plus, Trash2, Edit2, Search, Star, Linkedin, FileText } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
 import { useAuth } from '../contexts/AuthContext';
@@ -1006,6 +1006,7 @@ export default function SEO() {
   // User Acquisition & Demographics selection
   const [selectedAcquisitions, setSelectedAcquisitions] = useState<Set<string>>(new Set());
   const [selectedDemographics, setSelectedDemographics]   = useState<Set<string>>(new Set());
+  const seenCities = useRef<Set<string>>(new Set());   // cities already offered, so a refresh doesn't re-tick unticked ones
 
   // Pages & Screens: search + pagination + PDF selection
   const PAGES_PER_PAGE = 10;
@@ -1029,9 +1030,10 @@ export default function SEO() {
     });
     setSelectedDemographics((prev) => {
       const cities = report?.demographics.map((d) => d.city) ?? [];
-      if (prev.size === 0) return new Set(cities); // first load: select all
+      const seen = seenCities.current;
       const next = new Set(prev);
-      cities.forEach((c) => { if (!prev.has(c)) next.add(c); }); // add new cities only
+      // Tick only cities never shown before; a city the user unticked stays unticked when the report refreshes
+      cities.forEach((c) => { if (!seen.has(c)) { next.add(c); seen.add(c); } });
       return next;
     });
     setPageSearchInput('');
@@ -1060,6 +1062,7 @@ export default function SEO() {
 
   useEffect(() => {
     setSelectedDemographics(new Set());
+    seenCities.current = new Set();
     setSelectedAcquisitions(new Set());
   }, [selectedProject?.id]);
 
@@ -1331,7 +1334,7 @@ export default function SEO() {
                               onClick={async () => {
                                 setUpdatingSnapshotId(r.id);
                                 try {
-                                  const updated = await seoApi.updateSavedReport(r.id, { name: r.name, range: r.range || '28d', start_date: r.start_date || undefined, end_date: r.end_date || undefined, compare_start: r.compare_start || undefined, compare_end: r.compare_end || undefined, country: r.country || undefined, manual_snapshot: manual, agency_name: agencyName || undefined });
+                                  const updated = await seoApi.updateSavedReport(r.id, { name: r.name, range: r.range || '28d', start_date: r.start_date || undefined, end_date: r.end_date || undefined, compare_start: r.compare_start || undefined, compare_end: r.compare_end || undefined, country: r.country || undefined, manual_snapshot: manual, agency_name: agencyName || undefined, acquisitions: [...selectedAcquisitions], demographics: [...selectedDemographics] });
                                   setSavedReports((prev) => prev.map((x: any) => x.id === r.id ? updated.data : x));
                                 } finally { setUpdatingSnapshotId(null); }
                               }}

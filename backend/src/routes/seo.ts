@@ -882,8 +882,12 @@ router.post('/saved-reports/:clientId', async (req: AuthRequest, res: Response) 
 
 // PUT update a saved report (name + date fields + manual snapshot)
 router.put('/saved-reports/:reportId', async (req: AuthRequest, res: Response) => {
-  const { name, range, start_date, end_date, compare_start, compare_end, country, manual_snapshot, agency_name } = req.body;
+  const { name, range, start_date, end_date, compare_start, compare_end, country, manual_snapshot, agency_name, acquisitions, demographics } = req.body;
   if (!name?.trim()) { res.status(400).json({ error: 'Name required' }); return; }
+  // Selected channels / cities live on the share link; only replaced when sent (older callers send neither)
+  const selections: Record<string, string> = {};
+  if (Array.isArray(acquisitions)) selections.acquisitions = JSON.stringify(acquisitions.map(String));
+  if (Array.isArray(demographics)) selections.demographics = JSON.stringify(demographics.map(String));
   try {
     const db = getDB();
     const snapshotJson = manual_snapshot ? JSON.stringify(manual_snapshot) : null;
@@ -903,6 +907,7 @@ router.put('/saved-reports/:reportId', async (req: AuthRequest, res: Response) =
         compare_start: compare_start || null, compare_end: compare_end || null,
         manual_snapshot: snapshotJson,
         agency_name: agency_name !== undefined ? (agency_name || null) : undefined,
+        ...selections,
       });
     }
     res.json(row);
