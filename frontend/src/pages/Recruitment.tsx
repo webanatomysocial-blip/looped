@@ -134,10 +134,10 @@ const tone = (s: string) => (s === 'selected' || s === 'prelim_approved' ? 'good
 const STAGES: [string, string, string][] = [
   ['action', 'Needs action', ''],
   ['new', 'Applied (older)', 'applied,under_review,admin_review'],     // old applications only: hidden when empty
-  ['video', '1 · Video interview pending', 'prelim_pending'],
-  ['review', '2 · Interview review', 'interview_review,interview_admin_review'],
-  ['final', '3 · Final interview', 'prelim_approved,final_scheduled,final_completed'],
-  ['selected', '4 · Shortlisted', 'selected'],
+  ['video', 'Video interview pending', 'prelim_pending'],
+  ['review', 'Interview review', 'interview_review,interview_admin_review'],
+  ['final', 'Final interview', 'prelim_approved,final_scheduled,final_completed'],
+  ['selected', 'Shortlisted', 'selected'],
   ['rejected', 'Rejected', 'rejected,withdrawn'],
   ['all', 'All', ''],
 ];
@@ -325,6 +325,10 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
     } catch (e) { notify(err(e), 'bad'); } finally { setDeleting(false); load(); }
   };
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [JSON.stringify(f), queue, search]);
+  // Still in progress for a role that has since been closed: shown so these candidates get finished, not forgotten
+  const closedJobs = new Set(jobs.filter((j) => j.status === 'closed').map((j) => Number(j.id)));
+  const roleClosed = (r: any) => closedJobs.has(Number(r.job_id)) && !['selected', 'rejected', 'withdrawn'].includes(r.status)
+    ? <span className="rec-pill rec-pill--warn" style={{ marginLeft: 6 }} title="This opening is closed. The candidate is still in the process.">Role closed</span> : null;
   const flagged = (r: any) => r.interview_paused || ['integrity_review_required', 'suspicious', 'confirmed', 'monitoring'].includes(r.integrity_status);
   const filtersOn = !!(f.department_id || f.from || f.to);
   return (<>
@@ -378,7 +382,7 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
                 <span className={`rec-todo-ico rec-todo-ico--${cur.tone}`}><Icon size={15} /></span>
                 <div className="rec-todo-main">
                   <div className="rec-todo-name">{r.name}</div>
-                  <div className="rec-todo-sub"><span>{r.job_title}</span><span>{r.ref}</span><span>{Number(r.experience_years)} yrs</span><span>Applied {fmtDay(r.created_at)}</span>{n.tone === 'muted' && <span>{n.text}</span>}</div>
+                  <div className="rec-todo-sub"><span>{r.job_title}{roleClosed(r)}</span><span>{r.ref}</span><span>{Number(r.experience_years)} yrs</span><span>Applied {fmtDay(r.created_at)}</span>{n.tone === 'muted' && <span>{n.text}</span>}</div>
                 </div>
                 <button className="rec-todo-btn" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{cur.button}</button>
               </div>
@@ -400,7 +404,7 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
                 <div className="rec-sub">{r.ref} · {Number(r.experience_years)} yrs</div>
                 {(flagged(r) || Number(r.tab_switches) >= 3) && <div className="rec-flag">{r.interview_paused ? 'Video interview paused' : flagged(r) ? INTEGRITY[r.integrity_status] : `Left the interview tab ${r.tab_switches} times`}</div>}
               </td>
-              <td>{r.job_title}</td>
+              <td>{r.job_title}{roleClosed(r)}</td>
               <td><span className={`rec-pill rec-pill--${tone(r.status)}`}>{r.status_label}</span></td>
               <td><span className={`rec-next rec-next--${n.tone}`}>{n.text}</span></td>
               <td className="rec-sub" style={{ whiteSpace: 'nowrap' }}>{fmtDay(r.created_at)}</td>
