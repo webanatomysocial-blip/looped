@@ -130,12 +130,14 @@ function Recording({ parts }: { parts: { segment: number; url: string; audio_url
 const dt = (v: any) => (v ? new Date(typeof v === 'number' || /^\d+$/.test(String(v)) ? Number(v) : String(v).includes('T') || String(v).includes('Z') ? v : String(v).replace(' ', 'T') + 'Z').toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
 const tone = (s: string) => (s === 'selected' || s === 'prelim_approved' ? 'good' : s === 'rejected' || s === 'withdrawn' ? 'bad' : ['admin_review', 'interview_admin_review'].includes(s) ? 'warn' : 'info');
 // The hiring steps, in order. "Needs action" collects everything someone has to do now.
+// Order = the candidate's journey: apply → take video interview → interview reviewed → final interview → outcome
 const STAGES: [string, string, string][] = [
   ['action', 'Needs action', ''],
-  ['new', 'New', 'applied,under_review,admin_review'],
-  ['video', 'Video interview', 'prelim_pending,interview_review,interview_admin_review'],
-  ['final', 'Final interview', 'prelim_approved,final_scheduled,final_completed'],
-  ['selected', 'Shortlisted', 'selected'],
+  ['new', 'Applied (older)', 'applied,under_review,admin_review'],     // old applications only: hidden when empty
+  ['video', '1 · Video interview pending', 'prelim_pending'],
+  ['review', '2 · Interview review', 'interview_review,interview_admin_review'],
+  ['final', '3 · Final interview', 'prelim_approved,final_scheduled,final_completed'],
+  ['selected', '4 · Shortlisted', 'selected'],
   ['rejected', 'Rejected', 'rejected,withdrawn'],
   ['all', 'All', ''],
 ];
@@ -301,7 +303,8 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
   const [counts, setCounts] = useState<any>(null);
   const stage = STAGES.find(([k]) => k === queue) ?? STAGES[0];
   const load = () => {
-    api.overview().then((r) => setCounts(r.data)).catch(() => {});
+    // Counts follow the same filters and search as the list
+    api.overview({ ...f, search: search || undefined }).then((r) => setCounts(r.data)).catch(() => {});
     const scope = stage[0] === 'action' ? { needs: 'action' } : stage[2] ? { status: stage[2] } : {};
     return api.applications({ ...f, ...scope, search: search || undefined }).then((r) => { setRows(r.data); setPicked(new Set()); }).catch(() => setRows([]));
   };
@@ -328,6 +331,7 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
     <div className="rec-stages" role="tablist">
       {STAGES.map(([k, label, st]) => {
         const n = countOf(k, st);
+        if (k === 'new' && !n && queue !== 'new') return null;
         return (
           <button key={k} role="tab" aria-selected={queue === k} className={`rec-stage ${queue === k ? 'rec-stage--on' : ''} ${k === 'action' && n ? 'rec-stage--due' : ''}`} onClick={() => setQueue(k)}>
             {label}{n !== null && <b>{n}</b>}

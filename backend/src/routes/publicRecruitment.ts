@@ -57,6 +57,8 @@ const openJobs = () => getDB()('rec_jobs as j').leftJoin('rec_roles as c', 'c.id
   .select('j.public_id as id', 'j.title', 'c.name as department', 'j.location', 'j.experience', 'j.employment_type', 'j.vacancies', 'j.deadline', 'j.description', 'j.responsibilities', 'j.qualifications', 'j.skills', 'j.created_at');
 // A readable link per role for posts: /careers/development-intern (from the title; the opening's id still works)
 export const slugify = (t: string) => String(t ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+// Openings change when staff close or publish one: never let a browser or proxy keep an old list
+router.use('/jobs', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 router.get('/jobs', run(async () => (await openJobs().orderBy('j.id', 'desc')).map((j: any) => ({ ...j, slug: slugify(j.title), deadline: j.deadline ? String(j.deadline).slice(0, 10) : null }))));
 router.get('/jobs/:id', run(async (req) => {
   const key = String(req.params.id);

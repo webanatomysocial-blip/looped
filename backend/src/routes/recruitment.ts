@@ -314,11 +314,15 @@ router.put('/settings', requireRoles('admin'), run(async (req) => R.saveSettings
 router.get('/overview', run(async (req) => {
   const db = getDB();
   const q = db('rec_applications as a').join('rec_jobs as j', 'j.id', 'a.job_id');
-  const { job_id, department_id, from, to } = req.query as any;
+  const { job_id, department_id, from, to, search } = req.query as any;
   if (job_id) q.where('a.job_id', Number(job_id));
   if (department_id) q.where('j.role_id', Number(department_id));
   if (from) q.where('a.created_at', '>=', `${String(from).slice(0, 10)} 00:00:00`);
   if (to) q.where('a.created_at', '<=', `${String(to).slice(0, 10)} 23:59:59`);
+  if (search) { const s = `%${String(search).slice(0, 60)}%`; q.where((w: any) => w.where('a.name', 'like', s).orWhere('a.email', 'like', s).orWhere('a.ref', 'like', s)); }
+  const filtered = !!(job_id || department_id || from || to || search);
+  // With filters on, "Needs action" counts only the candidates that match them
+  const inScope = filtered ? new Set((await q.clone().pluck('a.id')).map(Number)) : null;
   const byStatus = Object.fromEntries((await q.clone().groupBy('a.status').select('a.status').count({ n: '*' })).map((r: any) => [r.status, Number(r.n)]));
   const c = (...s: string[]) => s.reduce((n, k) => n + (byStatus[k] ?? 0), 0);
   const jobs = await db('rec_jobs').groupBy('status').select('status').count({ n: '*' });
@@ -334,7 +338,7 @@ router.get('/overview', run(async (req) => {
     awaiting_manager: c('interview_review', 'applied', 'under_review'), awaiting_admin: c('interview_admin_review', 'admin_review'),
     prelim_pending: c('prelim_pending'), awaiting_evaluation: c('interview_review', 'interview_admin_review'), to_schedule: c('prelim_approved'),
     final_scheduled: c('final_scheduled'), selected: c('selected'), rejected: c('rejected'), withdrawn: c('withdrawn'),
-    needs_action: (await (await import('../services/interviewFeedback')).needsActionIds(db, req.user!.role)).length,
+    needs_action: (await (await import('../services/interviewFeedback')).needsActionIds(db, req.user!.role)).filter((id: any) => !inScope || inScope.has(Number(id))).length,
     ready_to_decide: (await (await import('../services/interviewFeedback')).readyToDecide(db)).length,
     issues_open: Number((await db('rec_interview_issues').whereNull('resolved_at').countDistinct({ n: 'application_id' }).first() as any)?.n ?? 0),
     reschedule_pending: Number((await db('rec_reschedule_requests as r').join('rec_applications as a', 'a.id', 'r.application_id').where('r.status', 'pending').where('a.status', 'final_scheduled').countDistinct({ n: 'r.application_id' }).first() as any)?.n ?? 0),
