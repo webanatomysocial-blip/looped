@@ -599,7 +599,7 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
     const fromMs = Date.parse(from + 'T00:00:00Z'), toMs_ = Date.parse(to + 'T23:59:59.999Z');
     const inRange = (v: any) => { const m = toMs(v); return m >= fromMs && m <= toMs_; };
 
-    let empQ = db('users').whereIn('role', ['employee', 'manager']).orderBy('name').select('id', 'name', 'avatar_color', 'avatar_url', 'role', 'pod');
+    let empQ = db('users').whereIn('role', ['employee', 'manager']).whereNull('deactivated_at').orderBy('name').select('id', 'name', 'avatar_color', 'avatar_url', 'role', 'pod');
     if (req.user!.role === 'manager') {
       const mgr = await db('users').where({ id: req.user!.id }).select('pod').first();
       if (mgr?.pod) empQ = empQ.where('pod', mgr.pod);
@@ -737,7 +737,7 @@ router.get('/team', requireRoles('admin', 'manager'), async (req: AuthRequest, r
 
   try {
     let empQuery = db('users')
-      .whereIn('role', ['employee', 'manager'])
+      .whereIn('role', ['employee', 'manager']).whereNull('deactivated_at')
       .orderBy('name')
       .select('id', 'name', 'avatar_color', 'avatar_url', 'role', 'pod');
 

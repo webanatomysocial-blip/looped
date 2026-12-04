@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { getDB } from '../db';
+import { HR_PLACEHOLDER_ROLE } from '../hr/schema';
 
 export interface AuthRequest extends Request {
   user?: { id: number; role: string; email: string; name: string; pod?: string };
@@ -28,8 +29,8 @@ export async function authenticate(req: AuthRequest, res: Response, next: NextFu
     return;
   }
   try {
-    const u = await getDB()('users').where({ id: decoded.id }).select('role', 'pod', 'name', 'email', 'token_version', 'must_change_password').first();
-    if (!u || Number(decoded.tv ?? 0) !== Number(u.token_version ?? 0)) {
+    const u = await getDB()('users').where({ id: decoded.id }).select('role', 'pod', 'name', 'email', 'token_version', 'must_change_password', 'deactivated_at').first();
+    if (!u || u.role === HR_PLACEHOLDER_ROLE || u.deactivated_at || Number(decoded.tv ?? 0) !== Number(u.token_version ?? 0)) {
       res.status(401).json({ error: 'Session expired — please sign in again' });
       return;
     }

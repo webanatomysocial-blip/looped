@@ -50,8 +50,26 @@ export const escalationsApi = {
   review: (id: number, decision: 'confirm' | 'reject', note?: string) => api.post(`/escalations/${id}/review`, { decision, note }),
 };
 
+// HR identity mapping (admin only). Nothing is matched until an admin confirms it here.
+export const hrIdentityApi = {
+  preview: () => api.get('/hr/identity/preview'),
+  candidates: () => api.get('/hr/identity/candidates'),
+  confirm: (body: { legacy_id: number; user_id: number; method: 'email' | 'manual'; note?: string }) => api.post('/hr/identity/confirm', body),
+  placeholder: (body: { legacy_id: number; note?: string }) => api.post('/hr/identity/placeholder', body),
+  reportCsv: () => api.get('/hr/identity/report.csv', { responseType: 'blob' }),
+};
+
+// Employees: directory and employee profiles. Accounts themselves are created and edited with usersApi.
+export const employeesApi = {
+  list: (status: 'active' | 'inactive' | 'all' = 'active') => api.get('/employees', { params: { status } }),
+  get: (id: number) => api.get(`/employees/${id}`),
+  update: (id: number, data: Record<string, unknown>) => api.put(`/employees/${id}`, data),
+};
+
 export const usersApi = {
   list: () => api.get('/users'),
+  deactivate: (id: number) => api.post(`/users/${id}/deactivate`),
+  reactivate: (id: number) => api.post(`/users/${id}/reactivate`),
   auditLog: (params: { kind?: string; q?: string }) => api.get('/users/audit-log/list', { params }),
   byRole: (role: string) => api.get(`/users/by-role/${role}`),
   companies: () => api.get('/users/companies'),

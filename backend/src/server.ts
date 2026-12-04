@@ -41,6 +41,7 @@ import calendarRoutes from './routes/calendar';
 import regularisationRoutes from './routes/regularisation';
 import assistantRoutes from './assistant/routes';
 import { requirePage } from './middleware/auth';
+import { placeholderGuard } from './hr/placeholderGuard';
 import { apiLimiter, writeLimiter, sensitiveLimiter, publicLinkLimiter } from './middleware/rateLimits';
 import { startEmailScheduler, startRecurringTaskScheduler, scheduleWaitingReviewers } from './services/scheduler';
 
@@ -118,7 +119,12 @@ app.use(['/api/users', '/api/auth/logout-all'], sensitiveLimiter);
 // Every /uploads link in an API answer is signed for the person who was just allowed to see it
 app.use('/api', signUploadLinks);
 
+// HR placeholders (former employees kept for history) can't be the target of any ordinary write
+app.use('/api', placeholderGuard(getDB));
+
 // API Routes
+app.use('/api/hr', require('./hr/routes').default);
+app.use('/api/employees', require('./hr/employees').default);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/projects', projectRoutes);

@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { placeholderGuard } from '../hr/placeholderGuard';  // multipart bodies exist only after multer
 import { getDB, createNotification, isMySQLClient } from '../db';
 import { authenticate, requireRoles, AuthRequest } from '../middleware/auth';
 import { refreshChecklistCounts, uncheckedItems, uncheckedError } from '../utils/checklist';
@@ -173,7 +174,7 @@ router.post('/:id/deliverables/link', seeTask(), async (req: AuthRequest, res: R
   catch (err) { sendServiceError(res, err, 'tasks.deliverables'); }
 });
 
-router.post('/:id/deliverables/file', seeTask(), deliverableUpload.single('file'), async (req: AuthRequest, res: Response) => {
+router.post('/:id/deliverables/file', seeTask(), deliverableUpload.single('file'), placeholderGuard(getDB), async (req: AuthRequest, res: Response) => {
   if (!req.file) { res.status(400).json({ error: 'file required' }); return; }
   try { res.json(await addDeliverableFile(getDB(), req.user!, req.params.id as string, req.file)); }
   catch (err) { sendServiceError(res, err, 'tasks.deliverables'); }

@@ -1,6 +1,7 @@
 import { Router, Response } from 'express';
 import { getDB } from '../db';
 import { authenticate, requireRoles, AuthRequest } from '../middleware/auth';
+import { HR_PLACEHOLDER_ROLE } from '../hr/schema';
 
 const router = Router();
 router.use(authenticate);
@@ -14,7 +15,7 @@ router.get('/summary', async (_req: AuthRequest, res: Response) => {
     const [totalTasks] = await db('tasks').count('* as count');
     const [completedTasks] = await db('tasks').where({ status: 'completed' }).count('* as count');
     const [pendingApprovals] = await db('approvals').whereNotIn('status', ['approved']).count('* as count');
-    const [totalUsers] = await db('users').count('* as count');
+    const [totalUsers] = await db('users').whereNot('role', HR_PLACEHOLDER_ROLE).count('* as count');
 
     res.json({
       total_projects: (totalProjects as any).count,

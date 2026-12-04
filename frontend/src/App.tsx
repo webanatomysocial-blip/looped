@@ -19,6 +19,8 @@ import Settings from './pages/Settings';
 import UserManagement from './pages/admin/UserManagement';
 import AuditLog from './pages/admin/AuditLog';
 import Escalations from './pages/admin/Escalations';
+import HrIdentity from './pages/admin/HrIdentity';
+import Employees from './pages/Employees';
 import MyInterviews from './pages/MyInterviews';
 import ContactFormProjects from './pages/admin/ContactFormProjects';
 import ContactFormProjectDetail from './pages/admin/ContactFormProjectDetail';
@@ -244,6 +246,14 @@ function AppRoutes() {
         </PrivateRoute>
       } />
 
+      <Route path="/employees" element={
+        <PrivateRoute roles={['admin', 'manager', 'employee']}><Employees /></PrivateRoute>
+      } />
+      <Route path="/admin/hr-identity" element={
+        <PrivateRoute roles={['admin']}>
+          <HrIdentity />
+        </PrivateRoute>
+      } />
       <Route path="/admin/change-log" element={
         <PrivateRoute roles={['admin']}>
           <AuditLog />

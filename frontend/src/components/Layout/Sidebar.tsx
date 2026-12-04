@@ -6,7 +6,7 @@ import {
   RiGroupLine, RiAlarmWarningLine, RiUserVoiceLine, RiSettings4Line, RiLogoutBoxRLine,
   RiMagicLine, RiLayoutGridLine, RiCloseLine, RiSearchEyeLine,
   RiHeartPulseLine, RiFileCheckLine, RiMegaphoneLine, RiLightbulbFlashLine,
-  RiMailAddLine, RiMapPin2Line, RiTicket2Line, RiRobot2Line, RiCalendarLine, RiTimeLine, RiUserSearchLine,
+  RiMailAddLine, RiMapPin2Line, RiTicket2Line, RiRobot2Line, RiCalendarLine, RiTimeLine, RiUserSearchLine, RiContactsBookLine,
 } from 'react-icons/ri';
 import { useAuth } from '../../contexts/AuthContext';
 import { notificationsApi, messagesApi } from '../../services/api';
@@ -45,6 +45,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/escalations',        icon: RiAlarmWarningLine, label: 'Escalations' },
       { to: '/contact-forms',      icon: RiMailAddLine,    label: 'Contact Forms' },
       { to: '/regularisation',     icon: RiTimeLine,       label: 'Regularisation' },
+      { to: '/employees',          icon: RiContactsBookLine, label: 'Employees' },
     ],
   },
   manager: {
@@ -70,6 +71,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/content',            icon: RiMagicLine,      label: 'Content AI' },
       { to: '/contact-forms',      icon: RiMailAddLine,    label: 'Contact Forms' },
       { to: '/regularisation',     icon: RiTimeLine,       label: 'Regularisation' },
+      { to: '/employees',          icon: RiContactsBookLine, label: 'Employees' },
     ],
   },
   employee: {
@@ -166,6 +168,7 @@ export default function Sidebar() {
     { to: '/my-interviews',      icon: RiUserVoiceLine,      label: 'My Interviews',  section: 'more' },
     { to: '/contact-forms',      icon: RiMailAddLine,        label: 'Contact Forms',  section: 'more' },
     { to: '/regularisation',     icon: RiTimeLine,           label: 'Regularisation', section: 'more' },
+    { to: '/employees',          icon: RiContactsBookLine,   label: 'Employees',      section: 'more' },
   ];
 
   let top: NavItem[];

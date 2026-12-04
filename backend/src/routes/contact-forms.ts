@@ -9,6 +9,7 @@ import { visibleCompanyIds } from '../utils/companyAccess';
 import crypto from 'crypto';
 import { otpLimiter } from '../middleware/rateLimits';
 import { multerName } from '../services/uploads';
+import { placeholderGuard } from '../hr/placeholderGuard';  // multipart bodies exist only after multer
 
 const uploadDir = path.join(__dirname, '../../uploads/contact-forms');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
@@ -180,7 +181,7 @@ const confirmUpload = multer({
   limits: { fileSize: 20 * 1024 * 1024 },
 });
 
-router.post('/forms/:formId/confirmation-attachment', confirmUpload.single('file'), async (req: AuthRequest, res: Response) => {
+router.post('/forms/:formId/confirmation-attachment', confirmUpload.single('file'), placeholderGuard(getDB), async (req: AuthRequest, res: Response) => {
   const file = (req as any).file;
   if (!file) { res.status(400).json({ error: 'No file uploaded.' }); return; }
   await getDB()('contact_forms').where({ id: req.params.formId }).update({

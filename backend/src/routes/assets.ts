@@ -5,6 +5,7 @@ import fs from 'fs';
 import { getDB } from '../db';
 import { authenticate, AuthRequest } from '../middleware/auth';
 import { multerName } from '../services/uploads';
+import { placeholderGuard } from '../hr/placeholderGuard';  // multipart bodies exist only after multer
 
 const uploadDir = path.join(__dirname, '../../uploads');
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
@@ -195,7 +196,7 @@ router.delete('/folders/:id', async (req: AuthRequest, res: Response) => {
 });
 
 // POST upload file
-router.post('/', upload.single('file'), async (req: AuthRequest, res: Response) => {
+router.post('/', upload.single('file'), placeholderGuard(getDB), async (req: AuthRequest, res: Response) => {
   if (!req.file) { res.status(400).json({ error: 'File required' }); return; }
   try {
     const db = getDB();

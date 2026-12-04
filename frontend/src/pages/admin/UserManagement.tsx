@@ -198,7 +198,7 @@ export default function UserManagement() {
         <div className="users-top">
           <div>
             <h2 className="page-title">Users</h2>
-            <p className="page-subtitle">{filtered.length} member{filtered.length !== 1 ? 's' : ''}{isAdmin && <> · <Link to="/admin/change-log">Change log</Link></>}</p>
+            <p className="page-subtitle">{filtered.length} member{filtered.length !== 1 ? 's' : ''}{isAdmin && <> · <Link to="/admin/change-log">Change log</Link> · <Link to="/admin/hr-identity">HRMS identity mapping</Link></>}</p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {isAdmin && (

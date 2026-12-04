@@ -254,7 +254,7 @@ router.post('/applications/bulk-delete', requireRoles('admin'), run(async (req) 
 router.delete('/applications/:id', requireRoles('admin'), run(async (req) => R.deleteCandidate(getDB(), num(req.params.id))));
 
 // People who can be interviewers
-router.get('/staff', run(async () => getDB()('users').whereIn('role', ['admin', 'manager', 'employee']).orderBy('name').select('id', 'name', 'role')));
+router.get('/staff', run(async () => getDB()('users').whereIn('role', ['admin', 'manager', 'employee']).whereNull('deactivated_at').orderBy('name').select('id', 'name', 'role')));
 
 // ── Question bank ──
 router.get('/questions', run(async () => {
