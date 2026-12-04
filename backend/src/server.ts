@@ -129,6 +129,7 @@ app.use('/api/hr', require('./hr/routes').default);
 app.use('/api/employees', require('./hr/employees').default);
 app.use('/api/hr-masters', require('./hr/masters').default);
 app.use('/api/hr-attendance', require('./hr/attendance').default);
+app.use('/api/hr-leave', require('./hr/leave').default);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/projects', projectRoutes);

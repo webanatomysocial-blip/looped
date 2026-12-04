@@ -212,6 +212,74 @@ export async function ensureHrSchema(db: Knex): Promise<void> {
     });
   }
 
+  // ── Step 4, leave (HRMS leave_requests, leave_balances, comp_off_grants, leave_month_adjustments) ──
+  // *_label: 'Admin (HRMS)' where the HRMS system admin (#1, no Loop user) acted
+  if (!(await db.schema.hasTable('hr_leave_requests'))) {
+    await db.schema.createTable('hr_leave_requests', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.string('type', 50).notNullable();                    // sick | personal | vacation | comp_off (HRMS stores free text: kept)
+      t.date('start_date').notNullable();
+      t.date('end_date').notNullable();
+      t.decimal('days', 5, 2).notNullable();
+      t.text('reason').notNullable();
+      t.string('status', 20).notNullable().defaultTo('pending');   // pending | manager_approved | approved | rejected
+      t.string('status_detail', 50).nullable();              // e.g. auto_rejected_expired
+      t.boolean('is_unpaid').notNullable().defaultTo(false);
+      t.boolean('is_half_day').notNullable().defaultTo(false);
+      t.string('half_day_session', 100).nullable();
+      t.string('half_day_time', 100).nullable();
+      userCol(t, 'manager_id', true);                        // reporting manager when asked
+      userCol(t, 'manager_approved_by', true);
+      t.timestamp('manager_approved_at').nullable();
+      userCol(t, 'approved_by', true);
+      t.string('approved_by_label', 40).nullable();
+      t.timestamp('approved_at').nullable();
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.timestamp('updated_at').defaultTo(db.fn.now());
+      t.index(['user_id', 'start_date'], 'hr_leave_user_start_idx');
+    });
+  }
+  if (!(await db.schema.hasTable('hr_leave_balances'))) {
+    await db.schema.createTable('hr_leave_balances', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.integer('year').notNullable();                       // HRMS quarter is always 1 (annual): dropped
+      for (const k of ['sl', 'cl', 'pl', 'lop', 'co']) { t.decimal(k, 5, 2).notNullable().defaultTo(0); t.decimal('used_' + k, 5, 2).notNullable().defaultTo(0); }
+      t.integer('legacy_id').nullable().unique();
+      t.unique(['user_id', 'year'], { indexName: 'hr_leave_bal_user_year_uq' });
+    });
+  }
+  if (!(await db.schema.hasTable('hr_comp_off_grants'))) {
+    await db.schema.createTable('hr_comp_off_grants', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.date('work_date').notNullable();
+      t.decimal('days', 3, 2).notNullable().defaultTo(1);
+      t.string('reason', 255).nullable();
+      userCol(t, 'granted_by', true);
+      t.string('granted_by_label', 40).nullable();
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+    });
+  }
+  if (!(await db.schema.hasTable('hr_leave_adjustments'))) {
+    await db.schema.createTable('hr_leave_adjustments', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.integer('year').notNullable();
+      t.integer('month').notNullable();
+      for (const k of ['lop_days', 'sl_days', 'cl_days', 'pl_days']) t.decimal(k, 5, 2).notNullable().defaultTo(0);
+      t.text('notes').nullable();
+      userCol(t, 'created_by', true);
+      t.string('created_by_label', 40).nullable();
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.unique(['user_id', 'year', 'month'], { indexName: 'hr_leave_adj_user_month_uq' });
+    });
+  }
+
   // HRMS's own values (attendance_rules), used only when a key is missing
   for (const [key, value, description] of HR_SETTING_DEFAULTS) {
     if (!(await db('hr_settings').where({ key }).first())) await db('hr_settings').insert({ key, value, description });

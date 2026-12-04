@@ -128,10 +128,11 @@ async function clock(req: AuthRequest, res: Response, type: 'in' | 'out') {
   const db = getDB(); const { date, time: now } = officeNow();
   if (type === 'in') {
     // Forgot to clock out yesterday: correct that day first. Only yesterday, so one old open day never locks anyone out for good.
-    // shortcut: HRMS also lets this pass when yesterday was approved leave; add that check with leave in step 4.
+    // A dangling clock-in on a day later approved as leave (e.g. a half day) needs no correction.
     const y = addDays(date, -1);
     const lastY = await db('hr_attendance_punches').where({ user_id: me, date: y }).orderBy('id', 'desc').first('entry_type');
-    if (lastY?.entry_type === 'in') { res.status(409).json({ error: `You forgot to clock out on ${y}. Please request an attendance correction for that date and wait for approval before you clock in again.`, code: 'OPEN_YESTERDAY', date: y }); return; }
+    const leaveY = lastY?.entry_type === 'in' && await db('hr_leave_requests').where({ user_id: me, status: 'approved' }).where('start_date', '<=', y).where('end_date', '>=', y).first('id');
+    if (lastY?.entry_type === 'in' && !leaveY) { res.status(409).json({ error: `You forgot to clock out on ${y}. Please request an attendance correction for that date and wait for approval before you clock in again.`, code: 'OPEN_YESTERDAY', date: y }); return; }
   }
   const where = await verifyLocation(db, me, date, clientIp(req), num(req.body?.latitude), num(req.body?.longitude), num(req.body?.accuracy));
   if (!where.allowed) { res.status(403).json({ error: where.message }); return; }

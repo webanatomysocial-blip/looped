@@ -92,6 +92,20 @@ export const attendanceApi = {
   deleteWfh: (id: number) => api.delete(`/hr-attendance/wfh/${id}`),
 };
 
+export const leaveApi = {
+  requests: () => api.get('/hr-leave/requests'),
+  request: (data: Record<string, unknown>) => api.post('/hr-leave/requests', data),
+  update: (id: number, data: Record<string, unknown>) => api.put(`/hr-leave/requests/${id}`, data),
+  remove: (id: number) => api.delete(`/hr-leave/requests/${id}`),
+  decide: (id: number, status: 'approved' | 'rejected') => api.put(`/hr-leave/requests/${id}/decision`, { status }),
+  balances: (year?: number) => api.get('/hr-leave/balances', { params: { year } }),
+  setBalance: (data: Record<string, unknown>) => api.put('/hr-leave/balances', data),
+  compOff: () => api.get('/hr-leave/comp-off'),
+  grantCompOff: (data: Record<string, unknown>) => api.post('/hr-leave/comp-off', data),
+  adjustments: (year: number) => api.get('/hr-leave/adjustments', { params: { year } }),
+  setAdjustment: (data: Record<string, unknown>) => api.post('/hr-leave/adjustments', data),
+};
+
 export const usersApi = {
   list: (params?: { include_deactivated?: '1' }) => api.get('/users', { params }),
   deactivate: (id: number) => api.post(`/users/${id}/deactivate`),
