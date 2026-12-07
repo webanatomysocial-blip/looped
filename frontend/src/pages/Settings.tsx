@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { RiUserLine, RiNotification3Line, RiTeamLine, RiShieldLine, RiEyeLine, RiEyeOffLine, RiCheckLine } from 'react-icons/ri';
+import { RiUserLine, RiNotification3Line, RiTeamLine, RiShieldLine, RiEyeLine, RiEyeOffLine, RiCheckLine, RiIdCardLine, RiWifiLine } from 'react-icons/ri';
 import Layout from '../components/Layout/Layout';
 import Avatar from '../components/UI/Avatar';
+import MyEmployeeDetails from '../components/Employees/MyEmployeeDetails';
+import OfficeNetwork from '../components/Employees/OfficeNetwork';
 import { useAuth } from '../contexts/AuthContext';
 import { usersApi, capacityApi } from '../services/api';
 import '../css/pages/Settings.css';
 
-type Section = 'profile' | 'notifications' | 'team' | 'security';
+type Section = 'profile' | 'employee' | 'office' | 'notifications' | 'team' | 'security';
 
 const POD_LABEL: Record<string, string> = { pod1: 'Pod 1', pod2: 'Pod 2' };
 const ROLE_LABEL: Record<string, string> = {
@@ -164,6 +166,8 @@ export default function Settings() {
 
   const navItems: { key: Section; label: string; icon: React.ReactNode; adminOnly?: boolean; staffOnly?: boolean }[] = [
     { key: 'profile',       label: 'Profile',       icon: <RiUserLine size={15} /> },
+    ...(user?.role !== 'client' ? [{ key: 'employee' as Section, label: 'Employee details', icon: <RiIdCardLine size={15} /> }] : []),
+    ...(user?.role === 'admin' || user?.role === 'manager' ? [{ key: 'office' as Section, label: 'Office network', icon: <RiWifiLine size={15} /> }] : []),
     { key: 'notifications', label: 'Notifications', icon: <RiNotification3Line size={15} /> },
     { key: 'team',          label: 'Team & pods',   icon: <RiTeamLine size={15} />, staffOnly: true },
     { key: 'security',      label: 'Security',      icon: <RiShieldLine size={15} /> },
@@ -240,6 +244,22 @@ export default function Settings() {
                     <p className="stg-field__value">{user?.pod ? POD_LABEL[user.pod] ?? user.pod : '—'}</p>
                   </div>
                 </div>
+              </div>
+            )}
+
+            {/* ── Employee details ── */}
+            {section === 'employee' && user && user.role !== 'client' && (
+              <div className="stg-panel card">
+                <h3 className="stg-panel__title">Employee details</h3>
+                <MyEmployeeDetails userId={user.id} isAdmin={user.role === 'admin'} />
+              </div>
+            )}
+
+            {/* ── Office network ── */}
+            {section === 'office' && (user?.role === 'admin' || user?.role === 'manager') && (
+              <div className="stg-panel card">
+                <h3 className="stg-panel__title">Office network</h3>
+                <OfficeNetwork />
               </div>
             )}
 

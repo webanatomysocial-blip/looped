@@ -50,8 +50,110 @@ export const escalationsApi = {
   review: (id: number, decision: 'confirm' | 'reject', note?: string) => api.post(`/escalations/${id}/review`, { decision, note }),
 };
 
+// HR identity mapping (admin only). Nothing is matched until an admin confirms it here.
+export const hrIdentityApi = {
+  preview: () => api.get('/hr/identity/preview'),
+  candidates: () => api.get('/hr/identity/candidates'),
+  confirm: (body: { legacy_id: number; user_id: number; method: 'email' | 'manual'; note?: string }) => api.post('/hr/identity/confirm', body),
+  placeholder: (body: { legacy_id: number; note?: string }) => api.post('/hr/identity/placeholder', body),
+  reportCsv: () => api.get('/hr/identity/report.csv', { responseType: 'blob' }),
+};
+
+// HR details of Loop users (the people are Loop's users; this adds HRMS's HR fields).
+export const employeesApi = {
+  get: (id: number) => api.get(`/employees/${id}`),
+  update: (id: number, data: Record<string, unknown>) => api.put(`/employees/${id}`, data),
+};
+
+// HR masters: holidays, working-day overrides, office network
+export const hrMastersApi = {
+  holidays: () => api.get('/hr-masters/holidays'),
+  createHoliday: (data: Record<string, unknown>) => api.post('/hr-masters/holidays', data),
+  updateHoliday: (id: number, data: Record<string, unknown>) => api.put(`/hr-masters/holidays/${id}`, data),
+  deleteHoliday: (id: number) => api.delete(`/hr-masters/holidays/${id}`),
+  workingDays: () => api.get('/hr-masters/working-days'),
+  addWorkingDay: (date: string, reason: string) => api.post('/hr-masters/working-days', { date, reason }),
+  deleteWorkingDay: (id: number) => api.delete(`/hr-masters/working-days/${id}`),
+  office: () => api.get('/hr-masters/office'),
+  syncOffice: () => api.post('/hr-masters/office/sync'),
+};
+
+export const attendanceApi = {
+  today: () => api.get('/hr-attendance/today'),
+  clock: (type: 'in' | 'out', pos: { latitude?: number; longitude?: number; accuracy?: number }) => api.post(`/hr-attendance/clock-${type}`, pos),
+  days: (params: { from?: string; to?: string; user_id?: number }) => api.get('/hr-attendance/days', { params }),
+  setDay: (data: Record<string, unknown>) => api.put('/hr-attendance/days', data),
+  corrections: () => api.get('/hr-attendance/corrections'),
+  requestCorrection: (data: { date: string; first_clock_in: string; last_clock_out: string; reason: string }) => api.post('/hr-attendance/corrections', data),
+  decideCorrection: (id: number, status: 'approved' | 'rejected') => api.put(`/hr-attendance/corrections/${id}`, { status }),
+  wfh: () => api.get('/hr-attendance/wfh'),
+  requestWfh: (data: { start_date: string; end_date: string; reason: string }) => api.post('/hr-attendance/wfh', data),
+  decideWfh: (id: number, status: 'approved' | 'rejected') => api.put(`/hr-attendance/wfh/${id}`, { status }),
+  deleteWfh: (id: number) => api.delete(`/hr-attendance/wfh/${id}`),
+};
+
+export const leaveApi = {
+  requests: () => api.get('/hr-leave/requests'),
+  request: (data: Record<string, unknown>) => api.post('/hr-leave/requests', data),
+  update: (id: number, data: Record<string, unknown>) => api.put(`/hr-leave/requests/${id}`, data),
+  remove: (id: number) => api.delete(`/hr-leave/requests/${id}`),
+  decide: (id: number, status: 'approved' | 'rejected') => api.put(`/hr-leave/requests/${id}/decision`, { status }),
+  balances: (year?: number) => api.get('/hr-leave/balances', { params: { year } }),
+  setBalance: (data: Record<string, unknown>) => api.put('/hr-leave/balances', data),
+  compOff: () => api.get('/hr-leave/comp-off'),
+  grantCompOff: (data: Record<string, unknown>) => api.post('/hr-leave/comp-off', data),
+  adjustments: (year: number) => api.get('/hr-leave/adjustments', { params: { year } }),
+  setAdjustment: (data: Record<string, unknown>) => api.post('/hr-leave/adjustments', data),
+};
+
+export const hrSelfApi = {
+  announcements: () => api.get('/hr-self/announcements'),
+  saveAnnouncement: (data: { title: string; content: string }, id?: number) => (id ? api.put(`/hr-self/announcements/${id}`, data) : api.post('/hr-self/announcements', data)),
+  deleteAnnouncement: (id: number) => api.delete(`/hr-self/announcements/${id}`),
+  documents: () => api.get('/hr-self/documents'),
+  uploadDocument: (fd: FormData) => api.post('/hr-self/documents', fd),
+  updateDocument: (id: number, data: Record<string, unknown>) => api.put(`/hr-self/documents/${id}`, data),
+  deleteDocument: (id: number) => api.delete(`/hr-self/documents/${id}`),
+  expenses: () => api.get('/hr-self/expenses'),
+  submitExpense: (fd: FormData) => api.post('/hr-self/expenses', fd),
+  decideExpense: (id: number, status: 'approved' | 'rejected') => api.put(`/hr-self/expenses/${id}/decision`, { status }),
+  deleteExpense: (id: number) => api.delete(`/hr-self/expenses/${id}`),
+  tickets: () => api.get('/hr-self/tickets'),
+  createTicket: (data: Record<string, unknown>) => api.post('/hr-self/tickets', data),
+  messages: (id: number) => api.get(`/hr-self/tickets/${id}/messages`),
+  reply: (id: number, message: string) => api.post(`/hr-self/tickets/${id}/messages`, { message }),
+  setTicketStatus: (id: number, status: string) => api.put(`/hr-self/tickets/${id}`, { status }),
+  deleteTicket: (id: number) => api.delete(`/hr-self/tickets/${id}`),
+  // HR files are never public links: fetched with the session, then saved from memory
+  download: async (path: string, filename: string) => {
+    const r = await api.get(`/hr-self/${path}`, { responseType: 'blob' });
+    const url = URL.createObjectURL(r.data); const a = document.createElement('a');
+    a.href = url; a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+};
+
+export const hrPayrollApi = {
+  mySalary: () => api.get('/hr-payroll/my-salary'),
+  structures: () => api.get('/hr-payroll/structures'),
+  payslips: () => api.get('/hr-payroll/payslips'),
+  ctcHistory: (employeeId?: number) => api.get('/hr-payroll/ctc-history', { params: { employee_id: employeeId } }),
+  requests: () => api.get('/hr-payroll/requests'),
+  setCtc: (data: Record<string, unknown>) => api.post('/hr-payroll/ctc', data),
+  updateHistory: (id: number, data: Record<string, unknown>) => api.put(`/hr-payroll/ctc-history/${id}`, data),
+  deleteHistory: (id: number) => api.delete(`/hr-payroll/ctc-history/${id}`),
+  generate: (data: Record<string, unknown>) => api.post('/hr-payroll/generate', data),
+  request: (data: Record<string, unknown>) => api.post('/hr-payroll/requests', data),
+  approve: (id: number) => api.post(`/hr-payroll/requests/${id}/approve`),
+  reject: (id: number, notes?: string) => api.post(`/hr-payroll/requests/${id}/reject`, { notes }),
+  release: (data: Record<string, unknown>) => api.post('/hr-payroll/release', data),
+  run: (month: number, year: number) => api.post('/hr-payroll/run', { month, year }),
+  sync: () => api.post('/hr-payroll/sync'),
+};
+
 export const usersApi = {
-  list: () => api.get('/users'),
+  list: (params?: { include_deactivated?: '1' }) => api.get('/users', { params }),
+  deactivate: (id: number) => api.post(`/users/${id}/deactivate`),
+  reactivate: (id: number) => api.post(`/users/${id}/reactivate`),
   auditLog: (params: { kind?: string; q?: string }) => api.get('/users/audit-log/list', { params }),
   byRole: (role: string) => api.get(`/users/by-role/${role}`),
   companies: () => api.get('/users/companies'),

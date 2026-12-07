@@ -41,6 +41,7 @@ import calendarRoutes from './routes/calendar';
 import regularisationRoutes from './routes/regularisation';
 import assistantRoutes from './assistant/routes';
 import { requirePage } from './middleware/auth';
+import { placeholderGuard } from './hr/placeholderGuard';
 import { apiLimiter, writeLimiter, sensitiveLimiter, publicLinkLimiter } from './middleware/rateLimits';
 import { startEmailScheduler, startRecurringTaskScheduler, scheduleWaitingReviewers } from './services/scheduler';
 
@@ -76,6 +77,8 @@ io.on('connection', (socket) => {
 
 const PORT = process.env.PORT || 5000;
 
+// HR office heartbeat agent signs the raw body, so it is read before the JSON parser
+app.post('/api/hr-masters/office/sync-agent', express.raw({ type: '*/*', limit: '4kb' }), (req, res) => require('./hr/masters').officeSyncAgent(req, res));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
@@ -118,7 +121,17 @@ app.use(['/api/users', '/api/auth/logout-all'], sensitiveLimiter);
 // Every /uploads link in an API answer is signed for the person who was just allowed to see it
 app.use('/api', signUploadLinks);
 
+// HR placeholders (former employees kept for history) can't be the target of any ordinary write
+app.use('/api', placeholderGuard(getDB));
+
 // API Routes
+app.use('/api/hr', require('./hr/routes').default);
+app.use('/api/employees', require('./hr/employees').default);
+app.use('/api/hr-masters', require('./hr/masters').default);
+app.use('/api/hr-attendance', require('./hr/attendance').default);
+app.use('/api/hr-leave', require('./hr/leave').default);
+app.use('/api/hr-self', require('./hr/selfService').default);
+app.use('/api/hr-payroll', require('./hr/payroll').default);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/projects', projectRoutes);
@@ -273,6 +286,7 @@ initDB()
     await startAssistantServices();
     startEmailScheduler();
     startRecurringTaskScheduler();
+    // Clock-in reminder (hr/clockReminder.ts) is built but switched off on request (7 Dec): not started here
     // Recruitment recordings past the retention period are deleted, once a day
     const purge = () => require('./services/recruitment').purgeOldRecordings(getDB()).catch(() => console.error('[recruitment] retention clean-up failed'));
     purge(); setInterval(purge, 24 * 3600_000).unref();

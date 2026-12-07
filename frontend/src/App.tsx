@@ -19,6 +19,12 @@ import Settings from './pages/Settings';
 import UserManagement from './pages/admin/UserManagement';
 import AuditLog from './pages/admin/AuditLog';
 import Escalations from './pages/admin/Escalations';
+import HrIdentity from './pages/admin/HrIdentity';
+import Holidays from './pages/Holidays';
+import Attendance from './pages/Attendance';
+import Leave from './pages/Leave';
+import HrDesk from './pages/HrDesk';
+import Payroll from './pages/Payroll';
 import MyInterviews from './pages/MyInterviews';
 import ContactFormProjects from './pages/admin/ContactFormProjects';
 import ContactFormProjectDetail from './pages/admin/ContactFormProjectDetail';
@@ -244,6 +250,26 @@ function AppRoutes() {
         </PrivateRoute>
       } />
 
+      <Route path="/attendance" element={
+        <PrivateRoute roles={['admin', 'manager', 'employee']}><Attendance /></PrivateRoute>
+      } />
+      <Route path="/leave" element={
+        <PrivateRoute roles={['admin', 'manager', 'employee']}><Leave /></PrivateRoute>
+      } />
+      <Route path="/hr-desk" element={
+        <PrivateRoute roles={['admin', 'manager', 'employee']}><HrDesk /></PrivateRoute>
+      } />
+      <Route path="/payroll" element={
+        <PrivateRoute roles={['admin', 'manager', 'employee']}><Payroll /></PrivateRoute>
+      } />
+      <Route path="/holidays" element={
+        <PrivateRoute roles={['admin', 'manager', 'employee']}><Holidays /></PrivateRoute>
+      } />
+      <Route path="/admin/hr-identity" element={
+        <PrivateRoute roles={['admin']}>
+          <HrIdentity />
+        </PrivateRoute>
+      } />
       <Route path="/admin/change-log" element={
         <PrivateRoute roles={['admin']}>
           <AuditLog />

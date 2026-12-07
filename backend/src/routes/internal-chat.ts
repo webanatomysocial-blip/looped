@@ -6,6 +6,7 @@ import path from 'path';
 import fs from 'fs';
 import { getDB, createNotification } from '../db';
 import { authenticate, requireRoles, AuthRequest } from '../middleware/auth';
+import { placeholderGuard } from '../hr/placeholderGuard';  // multipart bodies exist only after multer
 
 const router = Router();
 router.use(authenticate);
@@ -251,7 +252,7 @@ router.post('/:chatId/messages', async (req: AuthRequest, res: Response) => {
 });
 
 // POST send a file in chat
-router.post('/:chatId/upload', upload.single('file'), async (req: AuthRequest, res: Response) => {
+router.post('/:chatId/upload', upload.single('file'), placeholderGuard(getDB), async (req: AuthRequest, res: Response) => {
   if (!req.file) { res.status(400).json({ error: 'File required' }); return; }
   try {
     const db = getDB();
@@ -393,7 +394,7 @@ router.post('/:chatId/leave', async (req: AuthRequest, res: Response) => {
 });
 
 // POST upload group avatar
-router.post('/:chatId/avatar', upload.single('avatar'), async (req: AuthRequest, res: Response) => {
+router.post('/:chatId/avatar', upload.single('avatar'), placeholderGuard(getDB), async (req: AuthRequest, res: Response) => {
   if (!req.file) { res.status(400).json({ error: 'File required' }); return; }
   if (await notMember(req, res)) return;
   try {

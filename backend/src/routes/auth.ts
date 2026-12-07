@@ -5,6 +5,7 @@ import rateLimit from 'express-rate-limit';
 import crypto from 'crypto';
 import { sendEmail } from '../services/emailService';
 import { getDB } from '../db';
+import { HR_PLACEHOLDER_ROLE } from '../hr/schema';
 import { authenticate, AuthRequest, revokeSessions } from '../middleware/auth';
 
 async function getUserCategories(userId: number): Promise<{ id: number; name: string }[]> {
@@ -35,13 +36,17 @@ router.post('/login', loginLimiter, async (req: Request, res: Response) => {
   try {
     const db = getDB();
     const user = await db('users').whereRaw('LOWER(email) = ?', [email.toLowerCase()]).first();
-    if (!user) {
+    if (!user || user.role === HR_PLACEHOLDER_ROLE) {
       res.status(401).json({ error: 'Invalid credentials' });
       return;
     }
     const valid = await bcrypt.compare(password, user.password_hash);
     if (!valid) {
       res.status(401).json({ error: 'Invalid credentials' });
+      return;
+    }
+    if (user.deactivated_at) {
+      res.status(403).json({ error: 'This account has been deactivated. Contact your administrator.', code: 'ACCOUNT_DEACTIVATED' });
       return;
     }
     const secret = process.env.JWT_SECRET;
@@ -80,7 +85,7 @@ router.post('/forgot-password', resetLimiter, async (req: Request, res: Response
   try {
     const db = getDB();
     const user = await db('users').whereRaw('LOWER(email) = ?', [email]).first();
-    if (user) {
+    if (user && user.role !== HR_PLACEHOLDER_ROLE && !user.deactivated_at) {
       const token = crypto.randomBytes(32).toString('hex');
       // Only the newest link works
       await db('password_resets').where({ user_id: user.id }).whereNull('used_at').update({ used_at: new Date() });
@@ -112,7 +117,8 @@ router.post('/reset-password', resetLimiter, async (req: Request, res: Response)
   try {
     const db = getDB();
     const row = await db('password_resets').where({ token_hash: hashToken(token) }).first();
-    if (!row || row.used_at || new Date(row.expires_at).getTime() < Date.now()) {
+    const target = row ? await db('users').where({ id: row.user_id }).first('role', 'deactivated_at') : null;
+    if (!row || row.used_at || new Date(row.expires_at).getTime() < Date.now() || !target || target.role === HR_PLACEHOLDER_ROLE || target.deactivated_at) {
       res.status(400).json({ error: 'This reset link is invalid or has expired. Request a new one.' }); return;
     }
     const password_hash = await bcrypt.hash(password, 10);

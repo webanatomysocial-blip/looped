@@ -1,0 +1,27 @@
+/* Shared HR page layout (from HRMS): stat cards with icons, card lists, section cards. Loop colours and font. */
+.hr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin: 8px 0 24px; }
+.hr-stat { padding: 18px 20px; display: flex; flex-direction: column; gap: 6px; }
+.hr-stat__icon { width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center; margin-bottom: 6px; }
+.hr-stat__value { font-size: 28px; font-weight: 800; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.hr-stat__label { font-size: 13px; font-weight: 600; color: var(--ink-soft, var(--ink)); }
+.hr-stat__hint { font-size: 12px; color: var(--ink-muted); }
+.hr-section { padding: 18px 20px; margin-bottom: 16px; }
+.hr-section__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--bg-sand); }
+.hr-section__head h3 { margin: 0; font-size: 14px; font-weight: 800; color: var(--ink); display: flex; align-items: center; gap: 10px; }
+.hr-list { display: flex; flex-direction: column; gap: 12px; }
+.hr-item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px; border-radius: 14px; border: 1px solid var(--sand-border); background: var(--bg-white); flex-wrap: wrap; }
+.hr-item__main { display: flex; align-items: flex-start; gap: 16px; min-width: 0; flex: 1; }
+.hr-item__box { min-width: 76px; padding: 10px 8px; text-align: center; border-radius: 12px; background: var(--bg-sand-lt); border: 1px solid var(--sand-border); }
+.hr-item__box b { display: block; font-size: 22px; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.hr-item__box small { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-muted); }
+.hr-item__title { font-size: 14px; font-weight: 700; color: var(--ink); margin: 6px 0 4px; overflow-wrap: anywhere; }
+.hr-item__meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--ink-muted); align-items: center; }
+.hr-item__meta span { display: inline-flex; align-items: center; gap: 5px; }
+.hr-item__side { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.hr-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.hr-tag { padding: 3px 9px; border-radius: var(--r-pill); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.hr-status { text-align: right; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.hr-status small { display: block; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-muted); margin-top: 2px; }
+.hr-empty { text-align: center; padding: 32px 12px; color: var(--ink-muted); font-size: 14px; }
+.hr-tabs { display: flex; gap: 8px; margin: 0 0 16px; flex-wrap: wrap; align-items: center; }
+.hr-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }

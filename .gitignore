@@ -39,3 +39,4 @@ backend/.demo-credentials
 # WhatsApp login for the live server (lives in the home folder; never commit it)
 .loop-whatsapp-session/
 loop-whatsapp-session/
+backend/hr-files/

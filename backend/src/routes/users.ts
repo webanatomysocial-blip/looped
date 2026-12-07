@@ -8,6 +8,8 @@ import { authenticate, requireRoles, AuthRequest, revokeSessions } from '../midd
 import { sendEmail } from '../services/emailService';
 import { io } from '../socket';
 import { multerName } from '../services/uploads';
+import { HR_PLACEHOLDER_ROLE } from '../hr/schema';
+import { placeholderGuard } from '../hr/placeholderGuard';  // multipart bodies exist only after multer
 
 // All grantable pages (admin always sees all, client is fixed)
 export const ALL_PAGES: { slug: string; label: string; section: 'top' | 'more' }[] = [
@@ -103,10 +105,13 @@ router.get('/', requireRoles('admin', 'manager', 'employee'), async (req: AuthRe
       'u.id', 'u.name', 'u.email', 'u.role', 'u.avatar_color', 'u.avatar_url', 'u.pod',
       'u.created_at', 'u.client_company_id', 'cc.name as company_name',
       // monthly_salary only returned to admin/manager (not exposed to employees or clients)
-      ...(isAdmin ? ['u.monthly_salary'] : []),
+      ...(isAdmin ? ['u.monthly_salary', 'u.deactivated_at'] : []),
     ];
+    const withDeactivated = isAdmin && req.query.include_deactivated === '1';
     const users = await getDB()('users as u')
       .leftJoin('client_companies as cc', 'u.client_company_id', 'cc.id')
+      .whereNot('u.role', HR_PLACEHOLDER_ROLE)
+      .modify((q) => { if (!withDeactivated) q.whereNull('u.deactivated_at'); })
       .select(...selectCols)
       .orderBy('u.name');
     res.json(await attachCategories(users));
@@ -118,8 +123,9 @@ router.get('/', requireRoles('admin', 'manager', 'employee'), async (req: AuthRe
 // GET users by role
 router.get('/by-role/:role', requireRoles('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   try {
+    if (req.params.role === HR_PLACEHOLDER_ROLE) { res.json([]); return; }   // HR archive only, never a selection list
     const users = await getDB()('users')
-      .where({ role: req.params.role })
+      .where({ role: req.params.role }).whereNull('deactivated_at')
       .select('id', 'name', 'email', 'role', 'avatar_color', 'avatar_url', 'pod')
       .orderBy('name');
     res.json(await attachCategories(users));
@@ -228,7 +234,7 @@ router.get('/:id/projects', requireRoles('admin', 'manager'), async (req: AuthRe
 router.get('/team', async (_req: AuthRequest, res: Response) => {
   try {
     const users = await getDB()('users')
-      .whereIn('role', ['admin', 'manager', 'employee'])
+      .whereIn('role', ['admin', 'manager', 'employee']).whereNull('deactivated_at')
       .select('id', 'name', 'email', 'role', 'avatar_color', 'avatar_url', 'pod');
     res.json(users);
   } catch {
@@ -336,7 +342,7 @@ router.put('/me/password', async (req: AuthRequest, res: Response) => {
 });
 
 // POST upload avatar (self)
-router.post('/me/avatar', avatarUpload.single('avatar'), async (req: AuthRequest, res: Response) => {
+router.post('/me/avatar', avatarUpload.single('avatar'), placeholderGuard(getDB), async (req: AuthRequest, res: Response) => {
   if (!req.file) { res.status(400).json({ error: 'No file uploaded' }); return; }
   try {
     const db = getDB();
@@ -444,6 +450,24 @@ router.put('/:id', requireRoles('admin', 'manager'), employeesOnlyForManagers, a
 
 // DELETE user — admins only, with the person's name typed in; a full copy goes to audit_log first.
 // Deleting also erases the tickets they created, so the copy keeps those too.
+// POST deactivate / reactivate (admin). Someone who leaves keeps their history; they can't sign in until reactivated.
+const setActive = (off: boolean) => async (req: AuthRequest, res: Response) => {
+  if (Number(req.params.id) === req.user!.id) { res.status(400).json({ error: 'You cannot deactivate yourself' }); return; }
+  try {
+    const db = getDB();
+    const before = await db('users').where({ id: req.params.id }).first();
+    if (!before || before.role === HR_PLACEHOLDER_ROLE) { res.status(404).json({ error: 'User not found' }); return; }
+    await db('users').where({ id: before.id }).update({ deactivated_at: off ? new Date() : null });
+    if (off) await revokeSessions(before.id);          // signs them out everywhere at once
+    await audit('user', 'update', await db('users').where({ id: before.id }).first(), req.user!, { change: off ? 'deactivated' : 'reactivated' }, before);
+    res.json({ id: Number(before.id), deactivated: off });
+  } catch {
+    res.status(500).json({ error: 'Server error' });
+  }
+};
+router.post('/:id/deactivate', requireRoles('admin'), setActive(true));
+router.post('/:id/reactivate', requireRoles('admin'), setActive(false));
+
 router.delete('/:id', requireRoles('admin'), async (req: AuthRequest, res: Response) => {
   if (Number(req.params.id) === req.user!.id) {
     res.status(400).json({ error: 'Cannot delete yourself' }); return;
@@ -454,6 +478,9 @@ router.delete('/:id', requireRoles('admin'), async (req: AuthRequest, res: Respo
     const target = await db('users').where({ id: uid }).first();
     if (!target) { res.status(404).json({ error: 'User not found' }); return; }
     if (!nameConfirmed(req.body?.confirm_name, target.name)) { res.status(400).json({ error: `To delete, type the person's name exactly: ${target.name}` }); return; }
+    if (await db('hr_employee_profiles').where({ user_id: uid }).first('id') || await db('hr_legacy_id_map').where({ user_id: uid }).first('id')) {
+      res.status(409).json({ error: 'This person has employee records (attendance, leave, payroll). Deactivate them instead of deleting.', code: 'HAS_EMPLOYEE_RECORDS' }); return;
+    }
     await audit('user', 'delete', target, req.user!, {
       projects: await db('project_members').where({ user_id: uid }).pluck('project_id'),
       categories: await db('user_categories').where({ user_id: uid }).pluck('category_id'),

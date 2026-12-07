@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
-import { UserPlus, Edit2, Trash2, Shield, Plus, X, Tag } from 'lucide-react';
+import { UserPlus, Edit2, Trash2, Shield, Plus, X, Tag, Contact, UserX, UserCheck, Users as UsersIcon, Briefcase, Search } from 'lucide-react';
 import Layout from '../../components/Layout/Layout';
 
 import Avatar from '../../components/UI/Avatar';
 import Drawer from '../../components/UI/Drawer';
+import HrDetailsModal from '../../components/Employees/HrDetailsModal';
 import { usersApi, categoriesApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { User, Role, EmployeeCategory } from '../../types';
 import '../../css/admin/UserManagement.css';
+import '../../css/pages/Hr.css';
 
 const ROLE_OPTIONS: Role[] = ['admin', 'manager', 'employee', 'client'];
 const defaultForm = { name: '', email: '', password: '', role: 'employee' as Role, company_name: '', category_ids: [] as number[], pod: '' as 'pod1' | 'pod2' | '', monthly_salary: '', send_welcome_email: false };
@@ -45,6 +47,8 @@ export default function UserManagement() {
   const [form, setForm]           = useState(defaultForm);
   const [error, setError]         = useState('');
   const [filterRole, setFilterRole] = useState<string>('all');
+  const [search, setSearch] = useState('');
+  const [hrUser, setHrUser] = useState<User | null>(null);
   const [pagePerms, setPagePerms] = useState<string[]>([]);
   const [showPagePerms, setShowPagePerms] = useState(true);
   // Category management panel
@@ -55,7 +59,13 @@ export default function UserManagement() {
   const [inlineCatName, setInlineCatName] = useState('');
 
   const load = () => {
-    usersApi.list().then((r) => setUsers(isAdmin ? r.data : r.data.filter((u: User) => u.role === 'employee'))).finally(() => setLoading(false));
+    usersApi.list(isAdmin ? { include_deactivated: '1' } : undefined).then((r) => setUsers(isAdmin ? r.data : r.data.filter((u: User) => u.role === 'employee'))).finally(() => setLoading(false));
+  };
+  const toggleActive = async (u: User) => {
+    const off = !(u as any).deactivated_at;
+    if (!window.confirm(off ? `Deactivate ${u.name}? They are signed out and can't log in; their history is kept.` : `Reactivate ${u.name}?`)) return;
+    try { await (off ? usersApi.deactivate(u.id) : usersApi.reactivate(u.id)); load(); }
+    catch (e: any) { alert(e?.response?.data?.error || 'Could not change status'); }
   };
   const loadCats = () => { categoriesApi.list().then((r) => setCategories(r.data)); };
 
@@ -190,7 +200,11 @@ export default function UserManagement() {
     loadCats();
   };
 
-  const filtered = filterRole === 'all' ? users : users.filter((u) => u.role === filterRole);
+  const q = search.trim().toLowerCase();
+  const filtered = (filterRole === 'all' ? users : users.filter((u) => u.role === filterRole))
+    .filter((u) => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
+  const tint = (c: string) => `color-mix(in srgb, ${c} 14%, transparent)`;
+  const active = users.filter((u) => !(u as any).deactivated_at);
 
   return (
     <Layout>
@@ -198,7 +212,7 @@ export default function UserManagement() {
         <div className="users-top">
           <div>
             <h2 className="page-title">Users</h2>
-            <p className="page-subtitle">{filtered.length} member{filtered.length !== 1 ? 's' : ''}{isAdmin && <> · <Link to="/admin/change-log">Change log</Link></>}</p>
+            <p className="page-subtitle">{filtered.length} member{filtered.length !== 1 ? 's' : ''}{isAdmin && <> · <Link to="/admin/change-log">Change log</Link> · <Link to="/admin/hr-identity">HRMS identity mapping</Link></>}</p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {isAdmin && (
@@ -219,6 +233,29 @@ export default function UserManagement() {
               <UserPlus size={14} /> Add User{filterRole !== 'all' ? ` (${filterRole})` : ''}
             </button>
           </div>
+        </div>
+
+        <div className="hr-stats">
+          {[
+            { icon: <UsersIcon size={22} />, c: 'var(--blue)', v: active.filter((u) => u.role !== 'client').length, l: 'Active staff' },
+            { icon: <Shield size={22} />, c: 'var(--orange)', v: active.filter((u) => u.role === 'admin').length, l: 'Admins' },
+            { icon: <Briefcase size={22} />, c: 'var(--purple)', v: active.filter((u) => u.role === 'manager').length, l: 'Managers' },
+            { icon: <UserX size={22} />, c: 'var(--red)', v: users.length - active.length, l: 'Deactivated' },
+          ].map((x) => (
+            <div key={x.l} className="card hr-stat">
+              <div className="hr-stat__icon" style={{ background: tint(x.c), color: x.c }}>{x.icon}</div>
+              <div className="hr-stat__value">{loading ? '—' : x.v}</div>
+              <div className="hr-stat__label">{x.l}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="card hr-section" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: 16 }}>
+          <div style={{ position: 'relative', flex: '1 1 260px' }}>
+            <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }} />
+            <input className="form-input" style={{ paddingLeft: 34, width: '100%' }} placeholder="Search by name or email…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search people" />
+          </div>
+          {(search || filterRole !== 'all') && <button className="btn-secondary" onClick={() => { setSearch(''); setFilterRole('all'); }}>Reset filters</button>}
         </div>
 
         {/* Category management panel */}
@@ -256,6 +293,9 @@ export default function UserManagement() {
 
         {loading && <p className="page-subtitle">Loading…</p>}
 
+        <section className="card hr-section">
+        <div className="hr-section__head"><h3><UsersIcon size={18} /> People <span className="hr-tag" style={{ background: tint('var(--blue)'), color: 'var(--blue)' }}>{filtered.length}</span></h3></div>
+        {!loading && !filtered.length && <p className="hr-empty">No one matches these filters.</p>}
         <div className="users-grid">
           {filtered.map((u) => (
             <div key={u.id} className="user-card">
@@ -270,6 +310,7 @@ export default function UserManagement() {
                         {u.role === 'admin' && <Shield size={10} />}
                         {u.role}
                       </span>
+                      {(u as any).deactivated_at && <span style={{ fontSize: 11, fontWeight: 700, borderRadius: 6, padding: '2px 8px', background: '#f1f5f9', color: '#64748b' }}>Deactivated</span>}
                       {u.pod && (
                         <span style={{ fontSize: 11, fontWeight: 600, borderRadius: 6, padding: '2px 8px', background: u.pod === 'pod1' ? '#e0f2fe' : '#fce7f3', color: u.pod === 'pod1' ? '#0369a1' : '#9d174d' }}>
                           {u.pod === 'pod1' ? 'Pod 1' : 'Pod 2'}
@@ -290,6 +331,12 @@ export default function UserManagement() {
                 </div>
                 <div className="user-card__actions">
                   <button className="icon-action" onClick={() => openEdit(u)} title="Edit"><Edit2 size={12} /></button>
+                  {u.role !== 'client' && <button className="icon-action" onClick={() => setHrUser(u)} title="HR details"><Contact size={12} /></button>}
+                  {me?.role === 'admin' && u.role !== 'client' && u.id !== me.id && (
+                    <button className="icon-action" onClick={() => toggleActive(u)} title={(u as any).deactivated_at ? 'Reactivate' : 'Deactivate (keeps history, blocks login)'}>
+                      {(u as any).deactivated_at ? <UserCheck size={12} /> : <UserX size={12} />}
+                    </button>
+                  )}
                   {me?.role === 'admin' && <button className="icon-action danger" onClick={() => handleDelete(u.id)} title="Delete"><Trash2 size={12} /></button>}
                 </div>
               </div>
@@ -297,6 +344,7 @@ export default function UserManagement() {
           ))}
 
         </div>
+        </section>
       </div>
 
       {showModal && (
@@ -486,6 +534,7 @@ export default function UserManagement() {
           </form>
         </Drawer>
       )}
+          {hrUser && <HrDetailsModal user={hrUser} onClose={() => setHrUser(null)} />}
     </Layout>
   );
 }
