@@ -5,9 +5,10 @@
 // Rehearsal (a throwaway copy of Loop):
 //   DB_CLIENT=mysql DB_HOST=127.0.0.1 DB_PORT=3399 DB_USER=root DB_NAME=loop_rehearsal_test \
 //   HRMS_DB=hrms_rehearsal_test HRMS_PORT=3399 npx ts-node src/scripts/hrImport.ts
-// Live (cut-over day only, after fresh backups of both systems; HRMS must already be shut down):
-//   NODE_ENV=production DB_HOST=… DB_NAME=… DB_USER=… DB_PASS=… HR_IMPORT_CONFIRM=backups-taken \
-//   HRMS_DB=hrms_final_restore npx ts-node src/scripts/hrImport.ts --live
+// Live (cut-over day only, inside the app container, after fresh backups; HRMS already shut down). The restored HRMS copy
+// sits on Loop's own MySQL server, read with Loop's login unless HRMS_* say otherwise:
+//   HR_IMPORT_CONFIRM=backups-taken HRMS_DB=hrms_final_restore HR_DECISIONS=/tmp/people-decisions.json \
+//   HRMS_UPLOADS_DIR=/tmp/hrms-uploads HR_REPORT_DIR=/tmp node dist/scripts/hrImport.js --live
 // Optional: HRMS_HOST (127.0.0.1), HRMS_USER (root), HRMS_PASS, HRMS_UPLOADS_DIR (the HRMS uploads backup, extracted),
 // HR_DECISIONS (people-decisions.json), HR_REPORT_DIR (where the report goes).
 import fs from 'fs';
@@ -31,8 +32,12 @@ function guard() {
 async function main() {
   guard();
   const decisions = JSON.parse(fs.readFileSync(process.env.HR_DECISIONS || `${HOME}/Desktop/LoopedXHrms/_backups/decisions/people-decisions.json`, 'utf8'));
-  const uploads = process.env.HRMS_UPLOADS_DIR || `${HOME}/Desktop/LoopedXHrms/_backups/incoming/uploads`;
-  const hrmsConn = { host: process.env.HRMS_HOST || '127.0.0.1', port: Number(process.env.HRMS_PORT || 3306), user: process.env.HRMS_USER || 'root', password: process.env.HRMS_PASS || '', database: process.env.HRMS_DB || '' };
+  const uploadsPath = process.env.HRMS_UPLOADS_DIR || `${HOME}/Desktop/LoopedXHrms/_backups/incoming/uploads`;
+  const uploads = fs.existsSync(uploadsPath) ? uploadsPath : undefined;   // no uploads backup: records come over, files do not
+  const e = process.env;
+  const hrmsConn = live
+    ? { host: e.HRMS_HOST || e.DB_HOST || 'localhost', port: Number(e.HRMS_PORT || e.DB_PORT || 3306), user: e.HRMS_USER || e.DB_USER || '', password: e.HRMS_PASS ?? e.DB_PASS ?? '', database: e.HRMS_DB || '' }
+    : { host: e.HRMS_HOST || '127.0.0.1', port: Number(e.HRMS_PORT || 3306), user: e.HRMS_USER || 'root', password: e.HRMS_PASS || '', database: e.HRMS_DB || '' };
 
   const { initDB, getDB } = await import('../db');
   const im = await import('../hr/identityMapping');
@@ -51,7 +56,7 @@ async function main() {
   const before = await counts();
 
   // HRMS: the restored copy, read-only
-  const x = await readHrmsRestore(hrmsConn, { uploadsDir: uploads });
+  const x = await readHrmsRestore(hrmsConn, { uploadsDir: uploads, trustedHost: live ? e.DB_HOST : undefined });
   const mysql = require('mysql2/promise');
   const h = await mysql.createConnection({ ...hrmsConn, dateStrings: true });
   const dump: Record<string, any[]> = {}; const missing: string[] = [];
@@ -98,7 +103,7 @@ async function main() {
   const after = hr2;
 
   say(`# HRMS → Loop import ${live ? '(LIVE)' : 'rehearsal'}, ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`); say();
-  say(`Loop: ${process.env.DB_NAME} on ${live ? 'the live server' : process.env.DB_HOST}. HRMS: restored copy ${hrmsConn.database}. Took ${Math.round((Date.now() - t0) / 1000)} s. **Private: personal data. Keep on this machine.**`); say();
+  say(`Loop: ${live ? 'the live database' : process.env.DB_NAME + ' on ' + process.env.DB_HOST}. HRMS: restored copy ${hrmsConn.database}. Took ${Math.round((Date.now() - t0) / 1000)} s. **Private: personal data. Keep on this machine.**`); say();
   say('## People'); say();
   say(`Already linked ${people.already}, linked by same email ${people.email}, linked by your manual matches ${people.manual}, recreated as former employees ${people.recreated}, skipped (HRMS system admin) ${people.skipped}, deleted HRMS ids left out ${people.dropped}.`); say();
   say(reconciliationMarkdown(recon));
@@ -107,7 +112,7 @@ async function main() {
   const changed = Object.keys(before).filter((k) => !k.startsWith('hr_') && before[k] !== after[k]);
   say(`## Existing Loop tables changed by the import: ${changed.map((k) => `${k} ${before[k]}→${after[k]}`).join(', ') || 'none'}`);
   say('(users grows by the recreated former employees; notifications may grow by the import\'s own messages.)'); say();
-  say(`## Files: ${fs.existsSync(uploads) && fs.readdirSync(uploads).length ? 'uploads backup present' : 'NO uploads backup: document and receipt files were not brought over'}`); say();
+  say(`## Files: ${uploads && fs.readdirSync(uploads).length ? 'uploads backup present' : 'NO uploads backup: document and receipt files were not brought over'}`); say();
   if (missing.length) say(`Tables not in the HRMS backup: ${missing.join(', ')}`);
   say('## Import counts'); say(); say('```json'); say(JSON.stringify(first, null, 1)); say('```');
 

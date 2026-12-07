@@ -30,8 +30,9 @@ export interface HrmsExtraction {
 }
 
 /** Only a local restored copy: host 127.0.0.1/localhost and a database name ending _restore, _restore_check or _test. */
-export function assertRestoreTarget(t: RestoreTarget): void {
-  if (!['127.0.0.1', 'localhost'].includes(t.host)) throw new Error(`refused: ${t.host} is not this machine; the reader only reads a local restored backup`);
+// trustedHost: the live import runs inside the app container, where Loop's own MySQL server (DB_HOST) holds the restored copy
+export function assertRestoreTarget(t: RestoreTarget, trustedHost?: string): void {
+  if (!['127.0.0.1', 'localhost'].includes(t.host) && t.host !== trustedHost) throw new Error(`refused: ${t.host} is not this machine; the reader only reads a local restored backup`);
   if (!/_(restore|restore_check|test)$/.test(t.database)) throw new Error(`refused: database "${t.database}" does not end in _restore, _restore_check or _test`);
 }
 
@@ -49,8 +50,8 @@ function listFiles(dir: string, base = dir): string[] {
   });
 }
 
-export async function readHrmsRestore(t: RestoreTarget, opts: { uploadsDir?: string } = {}): Promise<HrmsExtraction> {
-  assertRestoreTarget(t);
+export async function readHrmsRestore(t: RestoreTarget, opts: { uploadsDir?: string; trustedHost?: string } = {}): Promise<HrmsExtraction> {
+  assertRestoreTarget(t, opts.trustedHost);
   const mysql = require('mysql2/promise');
   const c = await mysql.createConnection({ host: t.host, port: t.port, user: t.user, password: t.password, database: t.database, dateStrings: true });
   try {
