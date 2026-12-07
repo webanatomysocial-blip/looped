@@ -59,9 +59,9 @@ test('timezone: instants are read in Asia/Kolkata, including across the UTC date
 test('scheduling: nothing on a weekend or before 09:00; the morning report at 09:00 once; the evening report at 18:00 once', async () => {
   assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-14T09:30:00')), [], 'Saturday: no report');
   assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-15T18:30:00')), [], 'Sunday: no report');
-  assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-16T08:59:00')), [], 'before 09:00: nothing');
-  assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-16T09:00:00')), ['report_morning:pod1:2026-11-16']);
-  assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-16T09:05:00')), [], 'a second pass queues nothing');
+  assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-16T09:15:00')), [], 'before 09:00: nothing');
+  assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-16T09:16:00')), ['report_morning:pod1:2026-11-16']);
+  assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-16T09:20:00')), [], 'a second pass queues nothing');
   assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-16T17:59:00')), []);
   assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-16T18:00:00')), ['report_evening:pod1:2026-11-16']);
   assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-16T18:30:00')), [], 'and only once');
@@ -121,7 +121,7 @@ test('tracked hours: the previous day gets only its own share of a session that 
 // ── Delivery ──
 
 test('failed delivery: a report is not marked sent when sending fails, and is retried until it succeeds', async () => {
-  const at = ist('2026-11-18T09:10:00');
+  const at = ist('2026-11-18T09:20:00');
   assert.deepEqual(await enqueueScheduledReports(db(), at), ['report_morning:pod1:2026-11-18']);
   await db()('whatsapp_outbox').where({ event_key: 'report_morning:pod1:2026-11-18' }).update({ created_at: at });
   const failing = { sent: [] as string[], isConnected: () => true, sendGroup: async () => false };
@@ -207,9 +207,9 @@ test('delayed execution: a late run produces the same report for the intended da
   assert.equal(await buildEveningReport(db(), ist('2026-11-16T21:30:00')), await buildEveningReport(db(), ist('2026-11-16T18:00:00')));
   // A morning report is never sent hours late (e.g. when WhatsApp connects in the afternoon) …
   assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-19T17:30:00')), [], 'too late: skipped, not sent');
-  assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-19T09:31:00')), [], 'the window closes after 30 minutes');
+  assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-19T09:47:00')), [], 'the window closes after 30 minutes');
   // … but a pass a few minutes after 09:00 still sends it, with Thursday's key and Wednesday's work
-  assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-19T09:20:00')), ['report_morning:pod1:2026-11-19']);
+  assert.deepEqual(await enqueueScheduledReports(db(), ist('2026-11-19T09:30:00')), ['report_morning:pod1:2026-11-19']);
   const row = await db()('whatsapp_outbox').where({ event_key: 'report_morning:pod1:2026-11-19' }).first();
   assert.match(JSON.parse(row.payload).text, /Pending work from Wed, 18 Nov/);
 });
@@ -248,7 +248,7 @@ test('evening "Assigned today" counts only assignments made by 18:00, even on a 
 });
 
 test('no flood on reconnect: a report waiting more than 30 minutes is dropped, not sent late', async () => {
-  const at = ist('2026-11-23T09:00:00');   // a Monday
+  const at = ist('2026-11-23T09:16:00');   // a Monday
   assert.deepEqual(await enqueueScheduledReports(db(), at), ['report_morning:pod1:2026-11-23']);
   await db()('whatsapp_outbox').where({ event_key: 'report_morning:pod1:2026-11-23' }).update({ created_at: at });
   // Only this report: rows queued by earlier tests carry today's real time, which is after this test's fixed clock
@@ -334,4 +334,22 @@ test('tickets: overdue only counts for the people on the stage the ticket is at 
   assert.equal(tasks.get(U.nit)!.find((t) => t.id === Number(id))!.overdue, true);
   assert.equal(tasks.get(U.ravi)!.find((t) => t.id === Number(id))!.overdue, false);
   await d('task_assignees').where({ task_id: id }).del(); await d('tasks').where({ id }).del();
+});
+
+test('morning roll call: in time by 9:15, late after (or not in yet), leave left out, linked people tagged', async () => {
+  const { employeePods, morningAttendance } = await import('./productivityReports');
+  const d = db(); const day = '2026-11-27';
+  const [sam] = await d('users').insert({ name: 'Sam Leave', email: 'sam@rep.test', password_hash: 'x', role: 'employee', pod: 'pod1' });
+  await d('hr_attendance_daily').insert([{ user_id: U.nit, date: day, status: 'present', first_clock_in: '09:15:00' }, { user_id: U.ravi, date: day, status: 'late', first_clock_in: '09:22:00' }]);
+  await d('hr_leave_requests').insert({ user_id: sam, type: 'sick', start_date: day, end_date: day, days: 1, reason: 'unwell', status: 'approved' });
+  await d('assistant_identities').insert({ user_id: U.nit, channel: 'whatsapp', external_sender_id: 'lid:555', status: 'active', active_sender_key: 'whatsapp:lid:555', active_user_key: `${U.nit}:whatsapp`, linked_via: 'admin', verified_at: new Date() });
+  const p1 = (await employeePods(d)).find((p) => p.key === 'pod1')!;
+  const a = await morningAttendance(d, p1, day);
+  assert.match(a.text, /In time:\* @555/);
+  assert.match(a.text, /Late:\*.*Ravi \(09:22\)/);
+  assert.ok(!/Sam Leave/.test(a.text), 'on approved leave: not listed');
+  assert.deepEqual(a.mentions, ['555@lid']);
+  await d('hr_holidays').insert({ name: 'Test holiday', date: day });
+  assert.equal((await morningAttendance(d, p1, day)).text, '', 'no roll call on a holiday');
+  await d('users').where({ id: sam }).del();
 });

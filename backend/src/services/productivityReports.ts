@@ -7,7 +7,8 @@ import { compose, heading, bold, clean, italic, bullet, capped, priority, ICON }
 
 const TZ = 'Asia/Kolkata';
 const DAY_MS = 86_400_000;
-export const MORNING_MINUTE = 9 * 60;   // 09:00 IST
+export const MORNING_MINUTE = 9 * 60 + 16;   // 09:16 IST: after the 9:15 clock-in cut-off
+export const ON_TIME_BY = '09:15:59';        // clocked in at or before 9:15 = in time
 export const EVENING_MINUTE = 18 * 60;  // 18:00 IST
 export const REPORT_WINDOW_MINUTES = 30; // a report is sent only within 30 minutes of its time
 
@@ -156,12 +157,12 @@ export async function morningReport(db: Knex, now: Date, pod: Pod | null = null)
     ]);
   }
   const text = compose(
-    [heading(ICON.morning, `Good morning! Pending work from ${dayLabel(workday)}`), italic(`As of 9:00 am IST · ${employees.length} employee${employees.length === 1 ? '' : 's'}`)],
+    [heading(ICON.morning, `Good morning! Pending work from ${dayLabel(workday)}`), italic(`As of 9:16 am IST · ${employees.length} employee${employees.length === 1 ? '' : 's'}`)],
     ...blocks,
     clear.length ? `${ICON.completed} No pending work from ${dayLabel(workday)}: ${clear.join(', ')}` : '',
     employees.length ? '' : 'No employees found in Loop.',
   );
-  const card: Card = { title: `${tag}Good morning · ${dayLabel(today)}`, subtitle: `Work from ${dayLabel(workday)} · as of 9:00 am IST`,
+  const card: Card = { title: `${tag}Good morning · ${dayLabel(today)}`, subtitle: `Work from ${dayLabel(workday)} · as of 9:16 am IST`,
     columns: [{ label: 'Done', tone: 'good' }, { label: 'Pending', tone: 'warn' }, { label: 'Overdue', tone: 'bad' }], rows: sortRows(rows) };
   return { text, card, caption: caption(ICON.morning, `${tag}Good morning · ${dayLabel(today)}`, rows) };
 }
@@ -226,13 +227,41 @@ export async function withPodManagers(db: Knex, pod: Pod, r: ReportOut) {
   };
 }
 
+// Morning clock-in roll call for a pod: in time (clocked in by 9:15) and late (clocked in after, or not yet by 9:16).
+// People on approved leave are left out; on a holiday there is no roll call. Everyone listed is tagged when linked.
+export async function morningAttendance(db: Knex, pod: Pod, date: string) {
+  const none = { text: '', mentions: [] as string[], tags: [] as { jid: string; name: string }[] };
+  if (!pod.ids.length || await db('hr_holidays').where({ date }).first('id')) return none;
+  const people = await db('users').whereIn('id', pod.ids).whereNull('deactivated_at').orderBy('name').select('id', 'name');
+  const onLeave = new Set((await db('hr_leave_requests').whereIn('user_id', pod.ids).where('status', 'approved')
+    .where('start_date', '<=', date).where('end_date', '>=', date).pluck('user_id')).map(Number));
+  const inAt = new Map((await db('hr_attendance_daily').whereIn('user_id', pod.ids).where({ date }).whereNotNull('first_clock_in')
+    .select('user_id', 'first_clock_in')).map((d: any) => [Number(d.user_id), String(d.first_clock_in)]));
+  const jids = await jidsFor(db, people.map((p: any) => Number(p.id)));
+  const tags: { jid: string; name: string }[] = [];
+  const who = (p: any) => { const j = jids.get(Number(p.id)); if (j) tags.push({ jid: j, name: clean(p.name, 40) }); return j ? mentionTag(j, p.name) : clean(p.name, 40); };
+  const onTime: string[] = []; const late: string[] = [];
+  for (const p of people) {
+    if (onLeave.has(Number(p.id))) continue;
+    const t = inAt.get(Number(p.id));
+    if (t && t <= ON_TIME_BY) onTime.push(who(p)); else late.push(who(p) + (t ? ` (${t.slice(0, 5)})` : ''));
+  }
+  const text = [onTime.length ? `${ICON.completed} *In time:* ${onTime.join(', ')}` : '', late.length ? `⏰ *Late:* ${late.join(', ')}` : ''].filter(Boolean).join('\n');
+  return { text, mentions: tags.map((t) => t.jid), tags };
+}
+
+async function jidsFor(db: Knex, userIds: number[]): Promise<Map<number, string>> {
+  if (!userIds.length) return new Map();
+  const ids = await db('assistant_identities').whereIn('user_id', userIds).where({ status: 'active', channel: 'whatsapp' }).select('user_id', 'external_sender_id');
+  return new Map(ids.map((i: any) => [Number(i.user_id), jidForIdentity(String(i.external_sender_id))] as [number, string | null]).filter((e): e is [number, string] => !!e[1]));
+}
+
 // Managers whose pod is this pod, with their verified WhatsApp JID when linked (none for the "No pod" report)
 async function podManagers(db: Knex, pod: Pod): Promise<{ name: string; jid: string | null }[]> {
   if (pod.key === 'none') return [];
   const users = await db('users').where({ role: 'manager' }).whereRaw('LOWER(TRIM(pod)) = ?', [pod.key]).orderBy('name').select('id', 'name');
   if (!users.length) return [];
-  const ids = await db('assistant_identities').whereIn('user_id', users.map((u: any) => u.id)).where({ status: 'active', channel: 'whatsapp' }).select('user_id', 'external_sender_id');
-  const jid = new Map(ids.map((i: any) => [Number(i.user_id), jidForIdentity(String(i.external_sender_id))]));
+  const jid = await jidsFor(db, users.map((u: any) => Number(u.id)));
   return users.map((u: any) => ({ name: String(u.name), jid: jid.get(Number(u.id)) ?? null }));
 }
 
@@ -274,7 +303,7 @@ export async function enqueueScheduledReports(db: Knex, now: Date = new Date()):
     if (pod.key === 'none' && card.rows.every((r) => r.values.every((v) => !Number(v)))) continue;
     try {
       await db('whatsapp_outbox').insert({
-        event_key: eventKey, kind: d.kind, task_id: 0, payload: JSON.stringify(await withPodManagers(db, pod, built)),
+        event_key: eventKey, kind: d.kind, task_id: 0, payload: JSON.stringify(await withRollCall(db, pod, date, d.kind, await withPodManagers(db, pod, built))),
         status: 'pending', attempts: 0, next_attempt_at: now,
       });
       queued.push(eventKey);
@@ -283,6 +312,15 @@ export async function enqueueScheduledReports(db: Knex, now: Date = new Date()):
     }
   }
   return queued;
+}
+
+// The morning report carries the clock-in roll call, with those people tagged too
+async function withRollCall(db: Knex, pod: Pod, date: string, kind: string, r: Awaited<ReturnType<typeof withPodManagers>>) {
+  if (kind !== 'report_morning') return r;
+  const a = await morningAttendance(db, pod, date);
+  if (!a.text) return r;
+  return { ...r, text: `${r.text}\n\n${a.text}`, caption: `${r.caption}\n\n${a.text}`,
+    mentions: [...new Set([...r.mentions, ...a.mentions])], tags: [...r.tags, ...a.tags.filter((t) => !r.tags.some((x) => x.jid === t.jid))] };
 }
 
 // Every employee's open work right now, as one picture: asked for in the group by a manager or admin

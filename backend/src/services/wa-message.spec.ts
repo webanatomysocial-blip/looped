@@ -86,7 +86,7 @@ test('reminder and deadline alert use the same layout', () => {
 
 test('reports: bold heading, as-of line, capped task lists, italic footnote', async () => {
   const morning = await buildMorningReport(db(), ist('2026-11-18T09:00:00'));
-  assert.match(morning, /^☀️ \*Good morning! Pending work from Tue, 17 Nov\*\n_As of 9:00 am IST · \d+ employees_/);
+  assert.match(morning, /^☀️ \*Good morning! Pending work from Tue, 17 Nov\*\n_As of 9:16 am IST · \d+ employees_/);
   assert.match(morning, /\*Nitish\* — 10 pending, 3 overdue/);
   assert.match(morning, /…and 5 more/, 'ten pending items are capped at five');
   const evening = await buildEveningReport(db(), ist('2026-11-18T18:00:00'));
