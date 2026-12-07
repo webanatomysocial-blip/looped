@@ -8,6 +8,7 @@ import { jidForIdentity, mentionTag } from '../services/assignmentNotices';
 export const ANNOUNCEMENT = [
   '📢 *HR is now on Loop*',
   'From today, Loop is our one place for everything HR. HRMS is retired, so please don\'t use it any more.',
+  '⚠️ *NOTE: Please clock out in Loop today.*',
   '*Use Loop for:*',
   '• Clock in and clock out (on your dashboard), by 9:15 am',
   '• Leave and WFH requests, and your leave balance',
@@ -17,6 +18,7 @@ export const ANNOUNCEMENT = [
   '• Expenses, documents and the HR help desk',
   'All your HRMS history (attendance, leave, payslips) is already in Loop. If something looks wrong, raise it on the HR desk in Loop.',
   'Every working day at 9:16 am the morning report here will show who clocked in on time and who was late.',
+  '⚠️ *NOTE: please clock out in Loop today.*',
 ].join('\n');
 
 async function main() {
