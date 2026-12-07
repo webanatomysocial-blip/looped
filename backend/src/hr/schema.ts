@@ -280,6 +280,109 @@ export async function ensureHrSchema(db: Knex): Promise<void> {
     });
   }
 
+  // ── Step 6, self-service (HRMS documents, expenses, help desk, announcements) and read-only archives ──
+  // Files are never in /uploads: encrypted in HR_FILES_DIR under stored_name, served only through permission-checked routes.
+  if (!(await db.schema.hasTable('hr_documents'))) {
+    await db.schema.createTable('hr_documents', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.string('document_type', 100).notNullable();
+      t.string('category', 20).notNullable().defaultTo('personal').checkIn(['personal', 'employment', 'it_declaration']);
+      t.string('filename', 255).notNullable();               // the name it was uploaded with
+      t.string('stored_name', 80).nullable().unique();       // null: an imported row whose file was not in the backup
+      t.integer('size').nullable();
+      t.string('status', 10).notNullable().defaultTo('pending').checkIn(['pending', 'verified']);
+      userCol(t, 'uploaded_by', true);
+      t.string('uploaded_by_role', 10).notNullable().defaultTo('employee');   // employee | admin (admins and managers), as HRMS
+      userCol(t, 'verified_by', true);
+      t.string('verified_by_label', 40).nullable();
+      t.timestamp('verified_at').nullable();
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('uploaded_at').defaultTo(db.fn.now());
+      t.index(['user_id'], 'hr_documents_user_idx');
+    });
+  }
+  if (!(await db.schema.hasTable('hr_expenses'))) {
+    await db.schema.createTable('hr_expenses', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.string('title', 255).notNullable();
+      t.decimal('amount', 12, 2).notNullable();
+      t.date('date').notNullable();
+      t.string('status', 10).notNullable().defaultTo('pending').checkIn(['pending', 'approved', 'rejected']);
+      t.string('filename', 255).nullable();
+      t.string('stored_name', 80).nullable().unique();
+      userCol(t, 'approved_by', true);                       // HRMS never recorded it: null for imported rows
+      t.timestamp('decided_at').nullable();
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.index(['user_id', 'date'], 'hr_expenses_user_date_idx');
+    });
+  }
+  if (!(await db.schema.hasTable('hr_helpdesk_tickets'))) {
+    await db.schema.createTable('hr_helpdesk_tickets', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.string('subject', 255).notNullable();
+      t.text('description').notNullable();
+      t.string('priority', 20).notNullable().defaultTo('medium');
+      t.string('category', 50).notNullable().defaultTo('general');
+      t.string('status', 20).notNullable().defaultTo('open');
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.timestamp('updated_at').defaultTo(db.fn.now());
+    });
+  }
+  if (!(await db.schema.hasTable('hr_helpdesk_messages'))) {
+    await db.schema.createTable('hr_helpdesk_messages', (t) => {
+      t.increments('id').primary();
+      t.integer('ticket_id').unsigned().notNullable().references('id').inTable('hr_helpdesk_tickets').onDelete('CASCADE');
+      userCol(t, 'sender_id', true);
+      t.string('sender_label', 40).nullable();
+      t.text('message').notNullable();
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.index(['ticket_id'], 'hr_helpdesk_msg_ticket_idx');
+    });
+  }
+  if (!(await db.schema.hasTable('hr_announcements'))) {
+    await db.schema.createTable('hr_announcements', (t) => {
+      t.increments('id').primary();
+      t.string('title', 255).notNullable();
+      t.text('content').notNullable();
+      userCol(t, 'created_by', true);
+      t.string('created_by_label', 40).nullable();
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.timestamp('updated_at').defaultTo(db.fn.now());
+    });
+  }
+  // HRMS notifications and audit log, kept read-only (their own tables, so old items never flood Loop's bell)
+  if (!(await db.schema.hasTable('hr_legacy_notifications'))) {
+    await db.schema.createTable('hr_legacy_notifications', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.string('type', 50).nullable();
+      t.string('title', 255).notNullable();
+      t.text('message').notNullable();
+      t.boolean('is_read').notNullable().defaultTo(false);
+      t.timestamp('created_at').nullable();
+      t.integer('legacy_id').notNullable().unique();
+    });
+  }
+  if (!(await db.schema.hasTable('hr_audit_archive'))) {
+    await db.schema.createTable('hr_audit_archive', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id', true);
+      t.integer('legacy_user_id').nullable();                // kept even when that person is not in Loop
+      t.string('action', 255).notNullable();
+      t.string('ip_address', 45).nullable();
+      t.text('context').nullable();
+      t.timestamp('created_at').nullable();
+      t.integer('legacy_id').notNullable().unique();
+    });
+  }
+
   // HRMS's own values (attendance_rules), used only when a key is missing
   for (const [key, value, description] of HR_SETTING_DEFAULTS) {
     if (!(await db('hr_settings').where({ key }).first())) await db('hr_settings').insert({ key, value, description });

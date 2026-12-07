@@ -106,6 +106,32 @@ export const leaveApi = {
   setAdjustment: (data: Record<string, unknown>) => api.post('/hr-leave/adjustments', data),
 };
 
+export const hrSelfApi = {
+  announcements: () => api.get('/hr-self/announcements'),
+  saveAnnouncement: (data: { title: string; content: string }, id?: number) => (id ? api.put(`/hr-self/announcements/${id}`, data) : api.post('/hr-self/announcements', data)),
+  deleteAnnouncement: (id: number) => api.delete(`/hr-self/announcements/${id}`),
+  documents: () => api.get('/hr-self/documents'),
+  uploadDocument: (fd: FormData) => api.post('/hr-self/documents', fd),
+  updateDocument: (id: number, data: Record<string, unknown>) => api.put(`/hr-self/documents/${id}`, data),
+  deleteDocument: (id: number) => api.delete(`/hr-self/documents/${id}`),
+  expenses: () => api.get('/hr-self/expenses'),
+  submitExpense: (fd: FormData) => api.post('/hr-self/expenses', fd),
+  decideExpense: (id: number, status: 'approved' | 'rejected') => api.put(`/hr-self/expenses/${id}/decision`, { status }),
+  deleteExpense: (id: number) => api.delete(`/hr-self/expenses/${id}`),
+  tickets: () => api.get('/hr-self/tickets'),
+  createTicket: (data: Record<string, unknown>) => api.post('/hr-self/tickets', data),
+  messages: (id: number) => api.get(`/hr-self/tickets/${id}/messages`),
+  reply: (id: number, message: string) => api.post(`/hr-self/tickets/${id}/messages`, { message }),
+  setTicketStatus: (id: number, status: string) => api.put(`/hr-self/tickets/${id}`, { status }),
+  deleteTicket: (id: number) => api.delete(`/hr-self/tickets/${id}`),
+  // HR files are never public links: fetched with the session, then saved from memory
+  download: async (path: string, filename: string) => {
+    const r = await api.get(`/hr-self/${path}`, { responseType: 'blob' });
+    const url = URL.createObjectURL(r.data); const a = document.createElement('a');
+    a.href = url; a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+};
+
 export const usersApi = {
   list: (params?: { include_deactivated?: '1' }) => api.get('/users', { params }),
   deactivate: (id: number) => api.post(`/users/${id}/deactivate`),

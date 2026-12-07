@@ -40,3 +40,22 @@ export function decryptSensitive(userId: number, stored: string | null | undefin
   try { return JSON.parse(Buffer.concat([d.update(Buffer.from(ct, 'base64')), d.final()]).toString('utf8')); }
   catch { throw new HrKeyError('HR data could not be decrypted (wrong key or damaged value)'); }
 }
+
+// HR files (documents, expense receipts): the same key; each file bound to its own stored name, so a file swapped onto
+// another record fails to decrypt. Layout: "HRF1" | iv (12) | tag (16) | ciphertext.
+const FILE_MAGIC = Buffer.from('HRF1');
+export function encryptFile(name: string, data: Buffer): Buffer {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key(), iv);
+  c.setAAD(Buffer.from(`hr-file:${name}`));
+  const ct = Buffer.concat([c.update(data), c.final()]);
+  return Buffer.concat([FILE_MAGIC, iv, c.getAuthTag(), ct]);
+}
+export function decryptFile(name: string, blob: Buffer): Buffer {
+  if (blob.length < 32 || !blob.subarray(0, 4).equals(FILE_MAGIC)) throw new HrKeyError('Unrecognised HR file format');
+  const d = crypto.createDecipheriv('aes-256-gcm', key(), blob.subarray(4, 16));
+  d.setAAD(Buffer.from(`hr-file:${name}`));
+  d.setAuthTag(blob.subarray(16, 32));
+  try { return Buffer.concat([d.update(blob.subarray(32)), d.final()]); }
+  catch { throw new HrKeyError('HR file could not be decrypted (wrong key or damaged file)'); }
+}

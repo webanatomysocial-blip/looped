@@ -23,6 +23,7 @@ import HrIdentity from './pages/admin/HrIdentity';
 import Holidays from './pages/Holidays';
 import Attendance from './pages/Attendance';
 import Leave from './pages/Leave';
+import HrDesk from './pages/HrDesk';
 import MyInterviews from './pages/MyInterviews';
 import ContactFormProjects from './pages/admin/ContactFormProjects';
 import ContactFormProjectDetail from './pages/admin/ContactFormProjectDetail';
@@ -253,6 +254,9 @@ function AppRoutes() {
       } />
       <Route path="/leave" element={
         <PrivateRoute roles={['admin', 'manager', 'employee']}><Leave /></PrivateRoute>
+      } />
+      <Route path="/hr-desk" element={
+        <PrivateRoute roles={['admin', 'manager', 'employee']}><HrDesk /></PrivateRoute>
       } />
       <Route path="/holidays" element={
         <PrivateRoute roles={['admin', 'manager', 'employee']}><Holidays /></PrivateRoute>
