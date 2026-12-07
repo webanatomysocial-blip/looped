@@ -5,6 +5,8 @@ import { getDB, audit } from '../db';
 import { authenticate, requireRoles, AuthRequest } from '../middleware/auth';
 import { HR_PLACEHOLDER_ROLE, HR_PROFILE_TEXT_FIELDS, HR_PROFILE_DATE_FIELDS, HR_SENSITIVE_FIELDS } from './schema';
 import { encryptSensitive, decryptSensitive, HrKeyError } from './sensitive';
+import type { Knex } from 'knex';
+import { ymd } from './masters';
 
 const STAFF = ['admin', 'manager', 'employee'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -110,3 +112,35 @@ router.put('/:id', requireRoles('admin', 'manager'), async (req: AuthRequest, re
 });
 
 export default router;
+
+// ── Import from the HRMS backup (HRMS users rows → HR profiles of the mapped Loop users) ──
+// HRMS names: msil_id → employee_code, position → designation, manager_id → hr_manager_id. Empty HRMS values never
+// overwrite what Loop already has; personal fields are merged into the encrypted blob (decrypt-merge-encrypt).
+export type HrmsUserRow = Record<string, unknown> & { id: number };
+export async function importProfiles(db: Knex, users: HrmsUserRow[]) {
+  const counts = { profiles: 0, skipped_unmapped: 0, manager_unmapped: 0, code_conflicts: [] as string[] };
+  const val = (v: unknown) => (v == null || String(v).trim() === '' || String(v).startsWith('0000-00-00') ? null : String(v).trim());
+  await db.transaction(async (trx) => {
+    const map = new Map<number, number>((await trx('hr_legacy_id_map').where({ source_system: 'hrms', legacy_table: 'users' }).select('legacy_id', 'user_id'))
+      .map((m: any) => [Number(m.legacy_id), Number(m.user_id)]));
+    for (const u of users) {
+      const id = map.get(Number(u.id)); if (!id) { counts.skipped_unmapped++; continue; }
+      const upd: Record<string, unknown> = {};
+      const src: Record<string, unknown> = { ...u, employee_code: u.msil_id, designation: u.position };
+      for (const f of HR_PROFILE_TEXT_FIELDS) { const v = val(src[f]); if (v) upd[f] = v.slice(0, f === 'employee_code' ? 50 : 255); }
+      const jd = val(u.joining_date); if (jd) upd.joining_date = ymd(jd);
+      if (Number(u.bank_details_verified)) upd.bank_details_verified = true;
+      if (val(u.manager_id)) { const m = map.get(Number(u.manager_id)); if (m && m !== id) upd.hr_manager_id = m; else counts.manager_unmapped++; }
+      if (upd.employee_code && await trx('hr_employee_profiles').where({ employee_code: upd.employee_code }).whereNot({ user_id: id }).first()) {
+        counts.code_conflicts.push(String(upd.employee_code)); delete upd.employee_code;
+      }
+      const sens = Object.fromEntries(HR_SENSITIVE_FIELDS.map((f) => [f, f === 'dob' && val(u[f]) ? ymd(val(u[f])) : val(u[f])]).filter(([, v]) => v));
+      const profile = await trx('hr_employee_profiles').where({ user_id: id }).first();
+      if (Object.keys(sens).length) upd.sensitive_enc = encryptSensitive(id, { ...decryptSensitive(id, profile?.sensitive_enc), ...sens });
+      if (profile) { if (Object.keys(upd).length) await trx('hr_employee_profiles').where({ user_id: id }).update({ ...upd, updated_at: trx.fn.now() }); }
+      else await trx('hr_employee_profiles').insert({ user_id: id, ...upd });
+      counts.profiles++;
+    }
+  });
+  return counts;
+}

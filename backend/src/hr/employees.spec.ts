@@ -25,6 +25,7 @@ import { placeholderGuard } from './placeholderGuard';
 import { HR_PLACEHOLDER_ROLE, HR_SENSITIVE_FIELDS, ensureHrSchema } from './schema';
 import { listenLocal } from '../testServer';
 import { encryptSensitive, decryptSensitive } from './sensitive';
+import { importProfiles } from './employees';
 
 const db = () => getDB();
 const U: Record<string, number> = {};
@@ -190,4 +191,19 @@ test('missing or wrong key: 503, and nothing is overwritten', async () => {
     assert.equal((await call('emp2', 'GET', `/api/employees/${U.emp}`)).status, 200);
   } finally { process.env.HR_DATA_KEY = TEST_KEY; }
   assert.equal((await call('admin', 'GET', `/api/employees/${U.emp}`)).json.pan, 'QWERT5678Y');
+});
+
+test('import: HRMS user fields fill mapped profiles; personal fields merged encrypted; blanks never overwrite', async () => {
+  const fresh = (await db()('users').insert({ name: 'Imported', email: 'imported@emp.test', password_hash: 'x', role: 'employee' }))[0];
+  await db()('hr_legacy_id_map').insert([{ legacy_id: 1101, user_id: fresh, match_method: 'email' }, { legacy_id: 1102, user_id: U.mgr, match_method: 'email' }]);
+  await db()('hr_employee_profiles').insert({ user_id: fresh, work_location: 'Hyderabad', sensitive_enc: encryptSensitive(Number(fresh), { phone: '900', uan: 'U-1' }) });
+  const rows = [{ id: 1101, msil_id: 'MS-77', department: 'SEO', position: 'Analyst', work_location: '', joining_date: '2025-02-03', manager_id: 1102, bank_details_verified: 1,
+    pan: 'ABCDE1234F', phone: '', dob: '1995-06-07 00:00:00' }, { id: 1199, department: 'gone' }];
+  assert.deepEqual(await importProfiles(db(), rows), { profiles: 1, skipped_unmapped: 1, manager_unmapped: 0, code_conflicts: [] });
+  const p = await db()('hr_employee_profiles').where({ user_id: fresh }).first();
+  assert.equal(p.employee_code, 'MS-77'); assert.equal(p.designation, 'Analyst'); assert.equal(p.work_location, 'Hyderabad');
+  assert.equal(String(p.joining_date).slice(0, 10) === '2025-02-03' || new Date(p.joining_date).getFullYear() === 2025, true);
+  assert.equal(p.hr_manager_id, U.mgr); assert.ok(p.bank_details_verified);
+  assert.ok(!String(p.sensitive_enc).includes('ABCDE'));
+  assert.deepEqual(decryptSensitive(Number(fresh), p.sensitive_enc), { phone: '900', uan: 'U-1', pan: 'ABCDE1234F', dob: '1995-06-07' });
 });

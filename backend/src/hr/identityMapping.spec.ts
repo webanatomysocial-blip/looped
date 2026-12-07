@@ -214,4 +214,7 @@ test('recreating someone deleted from Loop: a named, deactivated employee who ca
   // Someone whose email already has a Loop account is mapped to it, not recreated
   const src2: HrmsSource = { origin: 'synthetic', employees: [{ legacy_id: 902, name: 'Dup', email: u.email.toUpperCase(), active: true }], historyCounts: {} };
   assert.equal(await code(recreateFormerEmployee(db(), src2, { legacyId: 902, verifiedBy: U.admin, note })), 'email_in_use');
+  // HRMS stores a blank employee code as '': several such people must not clash on the unique code
+  const blanks: HrmsSource = { origin: 'synthetic', employees: [903, 904].map((id) => ({ legacy_id: id, name: `Blank ${id}`, email: `blank${id}@example.test`, active: false, employee_code: '' })), historyCounts: {} };
+  for (const id of [903, 904]) assert.equal((await recreateFormerEmployee(db(), blanks, { legacyId: id, verifiedBy: U.admin, note })).result, 'created');
 });

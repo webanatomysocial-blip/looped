@@ -210,7 +210,7 @@ export async function recreateFormerEmployee(db: Knex, source: HrmsSource, input
         legacy_id: input.legacyId, user_id: userId, match_method: 'manual', is_placeholder: false,
         verified_by: input.verifiedBy, verified_at: new Date(), note,
       });
-      await trx('hr_employee_profiles').insert({ user_id: userId, employee_code: entry.emp!.employee_code ?? null });
+      await trx('hr_employee_profiles').insert({ user_id: userId, employee_code: entry.emp!.employee_code?.trim() || null });   // HRMS stores '' for no code; '' would clash on the unique key
       return { userId, result: 'created' as const };
     });
   } catch (e) {
