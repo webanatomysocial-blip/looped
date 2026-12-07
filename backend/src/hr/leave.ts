@@ -69,7 +69,7 @@ const joiningOf = async (db: Knex, userId: number) => {
 };
 const balanceRow = (db: Knex, userId: number, year: number) => db('hr_leave_balances').where({ user_id: userId, year }).first();
 // HRMS ensureLeaveBalanceRow: a year's row starts at the accrual so far
-async function ensureBalance(db: Knex, userId: number, year: number) {
+export async function ensureBalance(db: Knex, userId: number, year: number) {
   if (await balanceRow(db, userId, year)) return;
   const a = accrual(await joiningOf(db, userId), officeNow().date);
   await db('hr_leave_balances').insert({ user_id: userId, year, sl: a.each, cl: a.each, pl: a.each, lop: a.lop });
@@ -100,9 +100,12 @@ export async function recalculateBalances(db: Knex, year: number) {
   }
   const isWorking = await workingDayChecker(db, `${year - 1}-12-01`, `${year + 1}-01-31`);
   const adj = await db('hr_leave_adjustments').where({ year }).select('user_id', 'sl_days', 'cl_days', 'pl_days');
+  // Payroll charges absent days to LOP (HRMS applyAbsenceToLopBalance); a rebuild from leave alone must keep them
+  const absences = new Map<number, number>((await db('hr_payroll_months').where({ year }).groupBy('user_id').select('user_id').sum({ d: 'absent_days' })).map((r: any) => [Number(r.user_id), n(r.d)]));
   for (const [userId, b] of bals) {
     for (const _ of sandwichDays(leaveDates.get(userId) ?? new Set(), isWorking, year)) draw(b, 1, ['cl', 'pl', 'sl', 'lop']);
     for (const a of adj.filter((x: any) => Number(x.user_id) === userId)) for (const k of ['sl', 'cl', 'pl'] as const) b[`used_${k}`] = Math.max(0, b[`used_${k}`] + n(a[`${k}_days`]));
+    b.used_lop += absences.get(userId) ?? 0;
     await db('hr_leave_balances').where({ user_id: userId, year }).update({ used_sl: b.used_sl, used_cl: b.used_cl, used_pl: b.used_pl, used_lop: b.used_lop, used_co: b.used_co });
   }
 }
@@ -343,8 +346,10 @@ router.get('/adjustments', managers, async (req: AuthRequest, res: Response) => 
 });
 router.post('/adjustments', requireRoles('admin'), async (req: AuthRequest, res: Response) => {
   const b = req.body ?? {}; const userId = Number(b.user_id); const year = Number(b.year); const month = Number(b.month);
-  const vals = Object.fromEntries(['lop_days', 'sl_days', 'cl_days', 'pl_days'].map((k) => [k, Number(b[k] ?? 0)]));
-  if (!userId || !(year >= 2000 && year <= 2100) || !(month >= 1 && month <= 12) || Object.values(vals).some((v) => !Number.isFinite(v) || Math.abs(v) > 31)) {
+  const blankLop = b.lop_days === undefined || b.lop_days === null || b.lop_days === '';
+  const vals: Record<string, number | null> = Object.fromEntries(['lop_days', 'sl_days', 'cl_days', 'pl_days'].map((k) => [k, Number(b[k] ?? 0)]));
+  if (blankLop) vals.lop_days = null;   // blank: payroll calculates LOP itself
+  if (!userId || !(year >= 2000 && year <= 2100) || !(month >= 1 && month <= 12) || Object.values(vals).some((v) => v !== null && (!Number.isFinite(v) || Math.abs(v) > 31))) {
     res.status(400).json({ error: 'Need user_id, year, month 1–12 and day counts up to 31' }); return;
   }
   try {
@@ -356,7 +361,7 @@ router.post('/adjustments', requireRoles('admin'), async (req: AuthRequest, res:
       // HRMS moved the current year's balance; the adjustment's own year is used here
       await ensureBalance(trx, userId, year);
       const bal = await balanceRow(trx, userId, year);
-      await trx('hr_leave_balances').where({ id: bal.id }).update(Object.fromEntries((['sl', 'cl', 'pl'] as const).map((k) => [`used_${k}`, Math.max(0, n(bal[`used_${k}`]) + vals[`${k}_days`] - n(prev?.[`${k}_days`]))])));
+      await trx('hr_leave_balances').where({ id: bal.id }).update(Object.fromEntries((['sl', 'cl', 'pl'] as const).map((k) => [`used_${k}`, Math.max(0, n(bal[`used_${k}`]) + n(vals[`${k}_days`]) - n(prev?.[`${k}_days`]))])));
     });
     res.json({ ok: true });
   } catch { res.status(500).json({ error: 'Failed to save the adjustment' }); }
@@ -410,7 +415,7 @@ export async function importLeave(db: Knex, src: HrmsLeave) {
     for (const j of src.leave_month_adjustments) {
       const user_id = map.get(Number(j.employee_id)); if (!user_id) { counts.skipped_unmapped++; continue; }
       const a = actor(j.created_by);
-      await put('hr_leave_adjustments', j.id, { user_id, year: j.year, month: j.month }, { user_id, year: j.year, month: j.month, lop_days: n(j.lop_days), sl_days: n(j.sl_days), cl_days: n(j.cl_days), pl_days: n(j.pl_days),
+      await put('hr_leave_adjustments', j.id, { user_id, year: j.year, month: j.month }, { user_id, year: j.year, month: j.month, lop_days: j.lop_days == null ? null : n(j.lop_days), sl_days: n(j.sl_days), cl_days: n(j.cl_days), pl_days: n(j.pl_days),
         notes: j.notes, created_by: a.id, created_by_label: a.label, ...(j.created_at ? { created_at: when(j.created_at) } : {}) });
       counts.adjustments++;
     }

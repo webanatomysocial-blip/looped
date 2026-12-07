@@ -1,5 +1,6 @@
 // Leave (ported from HRMS Leaves): requests with two-stage approval, balances, comp-off and month adjustments.
 // Everyone requests and sees their own; managers decide employees' requests first, admins give final approval.
+import { fmtDate } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
 import Modal from '../components/UI/Modal';
@@ -7,6 +8,8 @@ import { notify } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
 import { leaveApi, usersApi } from '../services/api';
 import '../css/admin/UserManagement.css';
+import '../css/pages/Hr.css';
+import { Calendar, AlertCircle, Clock, CheckCircle, Trash2, Pencil } from 'lucide-react';
 
 type Tab = 'requests' | 'balances' | 'compoff' | 'adjustments';
 const TYPE_LABEL: Record<string, string> = { sick: 'Sick', personal: 'Casual', vacation: 'Paid / vacation', comp_off: 'Comp-off' };
@@ -14,6 +17,10 @@ const STATUS_LABEL: Record<string, string> = { pending: 'Pending', manager_appro
 const STATUS_COLOUR: Record<string, string> = { pending: '#b45309', manager_approved: '#0e7490', approved: '#15803d', rejected: '#b91c1c' };
 const errText = (e: any, d: string) => e?.response?.data?.error || d;
 const Badge = ({ s }: { s: string }) => <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700, color: '#fff', background: STATUS_COLOUR[s] ?? '#64748b' }}>{STATUS_LABEL[s] ?? s}</span>;
+const tint = (c: string, p = 14) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+const STATUS_VAR: Record<string, string> = { pending: 'var(--orange)', manager_approved: 'var(--blue)', approved: 'var(--green)', rejected: 'var(--red)' };
+const TYPE_VAR: Record<string, string> = { sick: 'var(--red)', vacation: 'var(--green)', personal: 'var(--purple)', comp_off: 'var(--blue)' };
+const short = (d: string, _y = false) => fmtDate(String(d).slice(0, 10));   // the app's one date format
 const KINDS = [['sl', 'Sick'], ['cl', 'Casual'], ['pl', 'Paid'], ['lop', 'LOP'], ['co', 'Comp-off']] as const;
 const thisYear = new Date().getFullYear();
 
@@ -86,12 +93,33 @@ export default function Leave() {
           </div>
         </div>
 
-        {(() => { const b = balances.find(mine); return b && (
-          <div style={{ display: 'grid', gap: 8, gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', margin: '8px 0 16px' }}>
-            {KINDS.map(([k, label]) => <div key={k} className="card" style={{ padding: 12 }}><small>{label}</small><br /><strong style={{ fontSize: 20 }}>{b[`remaining_${k}`]}</strong><small> of {b[k]} left</small></div>)}
-          </div>); })()}
+        {(() => {
+          const b = balances.find(mine);
+          const n = (v: any) => Number(v ?? 0);
+          const paidLeft = b ? ['sl', 'cl', 'pl'].reduce((t, k) => t + n(b[`remaining_${k}`]), 0) : 0;
+          const paidAll = b ? ['sl', 'cl', 'pl'].reduce((t, k) => t + n(b[k]), 0) : 0;
+          const myReq = (requests ?? []).filter((l) => l.user_id === user?.id);
+          const stats = [
+            { icon: <Calendar size={22} />, c: 'var(--purple)', v: b ? `${paidLeft} / ${paidAll}` : '—', l: 'Paid leave left', h: b ? `Sick ${n(b.remaining_sl)} · Casual ${n(b.remaining_cl)} · Paid ${n(b.remaining_pl)} · Comp-off ${n(b.remaining_co)}` : '' },
+            { icon: <AlertCircle size={22} />, c: 'var(--blue)', v: b ? `${n(b.remaining_lop)} / ${n(b.lop)}` : '—', l: 'LOP left', h: b ? `Used ${n(b.used_lop)} day(s)` : '' },
+            { icon: <Clock size={22} />, c: 'var(--orange)', v: myReq.filter((l) => l.status === 'pending' || l.status === 'manager_approved').length, l: 'Waiting for approval', h: canManage && pending ? `${pending} from your team need you` : '' },
+            { icon: <CheckCircle size={22} />, c: 'var(--green)', v: myReq.filter((l) => l.status === 'approved').length, l: 'Approved requests', h: '' },
+          ];
+          return (
+            <div className="hr-stats">
+              {stats.map((x) => (
+                <div key={x.l} className="card hr-stat">
+                  <div className="hr-stat__icon" style={{ background: tint(x.c), color: x.c }}>{x.icon}</div>
+                  <div className="hr-stat__value">{x.v}</div>
+                  <div className="hr-stat__label">{x.l}</div>
+                  {x.h && <div className="hr-stat__hint">{x.h}</div>}
+                </div>
+              ))}
+            </div>
+          );
+        })()}
 
-        <div style={{ display: 'flex', gap: 8, margin: '8px 0', flexWrap: 'wrap', alignItems: 'center' }} role="tablist">
+        <div className="hr-tabs" role="tablist">
           {([['requests', 'Requests'], ['balances', 'Balances'], ['compoff', 'Comp-off'], ...(canManage ? [['adjustments', 'Adjustments']] : [])] as [Tab, string][]).map(([t, label]) => (
             <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'btn-primary' : 'btn-secondary'} onClick={() => setTab(t)}>{label}</button>
           ))}
@@ -99,31 +127,48 @@ export default function Leave() {
             {[thisYear - 1, thisYear, thisYear + 1].map((y) => <option key={y}>{y}</option>)}</select>}
         </div>
 
-        {tab === 'requests' && (requests === null ? <p className="page-subtitle">Loading…</p> : (
-          <table className="data-table">
-            <thead><tr>{canManage && <th>Person</th>}<th>Type</th><th>From</th><th>To</th><th>Days</th><th>Reason</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {requests.map((l) => (
-                <tr key={l.id}>
-                  {canManage && <td>{l.user_name}</td>}
-                  <td>{TYPE_LABEL[l.type] ?? l.type}{l.is_unpaid && ' (unpaid)'}{l.is_half_day && ' · half day'}</td><td>{l.start_date}</td><td>{l.end_date}</td><td>{l.days}</td><td>{l.reason}</td>
-                  <td><Badge s={l.status} />{l.approved_by_name && l.status !== 'pending' && <small> by {l.approved_by_name}</small>}{l.status_detail === 'auto_rejected_expired' && <small> (expired)</small>}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    {canDecide(l) && <><button className="btn-secondary" disabled={busy} onClick={() => decide(l.id, 'approved')}>Approve</button>{' '}
-                      <button className="btn-secondary" disabled={busy} onClick={() => decide(l.id, 'rejected')}>Reject</button>{' '}</>}
-                    {((l.status === 'pending' && l.user_id === user?.id) || (canManage && mayActOn(l.user_role))) && <>
-                      <button className="btn-secondary" disabled={busy} onClick={() => setForm({ kind: 'request', id: l.id, type: l.type, start_date: l.start_date, end_date: l.end_date, reason: l.reason, is_unpaid: l.is_unpaid, is_half_day: l.is_half_day })}>Edit</button>{' '}
-                      <button className="btn-secondary" disabled={busy} onClick={() => window.confirm('Delete this leave request?') && run(() => leaveApi.remove(l.id), 'Leave request deleted')}>Delete</button></>}
-                  </td>
-                </tr>
-              ))}
-              {!requests.length && <tr><td colSpan={8} className="page-subtitle">No leave requests.</td></tr>}
-            </tbody>
-          </table>
-        ))}
+        {tab === 'requests' && (
+          <section className="card hr-section">
+            <div className="hr-section__head"><h3><Calendar size={18} /> {canManage ? 'Leave requests' : 'Leave history'}</h3></div>
+            {requests === null ? <p className="hr-empty">Loading…</p> : !requests.length ? <p className="hr-empty">No leave requests yet.</p> : (
+              <div className="hr-list">
+                {requests.map((l) => (
+                  <div key={l.id} className="hr-item">
+                    <div className="hr-item__main">
+                      <div className="hr-item__box"><b>{l.days}</b><small>{Number(l.days) === 1 ? 'Day' : 'Days'}</small></div>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="hr-tags">
+                          <span className="hr-tag" style={{ background: tint(TYPE_VAR[l.type] ?? 'var(--ink-muted)'), color: TYPE_VAR[l.type] ?? 'var(--ink-muted)' }}>{TYPE_LABEL[l.type] ?? l.type}</span>
+                          {l.is_half_day && <span className="hr-tag" style={{ background: tint('var(--blue)'), color: 'var(--blue)' }}>Half day</span>}
+                          {l.is_unpaid && <span className="hr-tag" style={{ background: tint('var(--orange)'), color: 'var(--orange)' }}>Unpaid</span>}
+                        </div>
+                        <div className="hr-item__title">{canManage && l.user_name ? `${l.user_name}: ` : ''}{l.reason || 'No reason given'}</div>
+                        <div className="hr-item__meta">
+                          <span><Calendar size={13} />{l.is_half_day || l.start_date === l.end_date ? short(l.start_date, true) : `${short(l.start_date)} – ${short(l.end_date, true)}`}</span>
+                          {l.approved_by_name && l.status !== 'pending' && <span><CheckCircle size={13} />{l.status === 'rejected' ? 'Rejected' : 'Approved'} by {l.approved_by_name}</span>}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="hr-item__side">
+                      <div className="hr-status" style={{ color: STATUS_VAR[l.status] }}>
+                        {STATUS_LABEL[l.status] ?? l.status}{l.status_detail === 'auto_rejected_expired' && ' (expired)'}
+                        {l.created_at && <small>Submitted {short(l.created_at, true)}</small>}
+                      </div>
+                      {canDecide(l) && <><button className="btn-secondary" disabled={busy} onClick={() => decide(l.id, 'approved')}>Approve</button>
+                        <button className="btn-secondary" disabled={busy} onClick={() => decide(l.id, 'rejected')}>Reject</button></>}
+                      {((l.status === 'pending' && l.user_id === user?.id) || (canManage && mayActOn(l.user_role))) && <>
+                        <button className="btn-secondary" aria-label="Edit" title="Edit" disabled={busy} onClick={() => setForm({ kind: 'request', id: l.id, type: l.type, start_date: l.start_date, end_date: l.end_date, reason: l.reason, is_unpaid: l.is_unpaid, is_half_day: l.is_half_day })}><Pencil size={14} /></button>
+                        <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={() => window.confirm('Delete this leave request?') && run(() => leaveApi.remove(l.id), 'Leave request deleted')}><Trash2 size={14} /></button></>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {tab === 'balances' && (
-          <table className="data-table">
+          <section className="card hr-section"><div className="hr-section__head"><h3>Balances</h3></div><div style={{ overflowX: 'auto' }}><table className="data-table">
             <thead><tr><th>Person</th>{KINDS.map(([k, label]) => <th key={k}>{label} (used / allowed)</th>)}{canManage && <th />}</tr></thead>
             <tbody>
               {balances.map((b) => (
@@ -135,31 +180,31 @@ export default function Leave() {
               ))}
               {!balances.length && <tr><td colSpan={7} className="page-subtitle">No balances.</td></tr>}
             </tbody>
-          </table>
+          </table></div></section>
         )}
 
         {tab === 'compoff' && (
-          <table className="data-table">
+          <section className="card hr-section"><div className="hr-section__head"><h3>Comp-off granted</h3></div><div style={{ overflowX: 'auto' }}><table className="data-table">
             <thead><tr><th>Person</th><th>Worked on</th><th>Days</th><th>Reason</th><th>Granted by</th></tr></thead>
             <tbody>
-              {grants.map((g) => <tr key={g.id}><td>{g.user_name}</td><td>{g.work_date}</td><td>{g.days}</td><td>{g.reason || '—'}</td><td>{g.granted_by_name || '—'}</td></tr>)}
+              {grants.map((g) => <tr key={g.id}><td>{g.user_name}</td><td>{fmtDate(g.work_date)}</td><td>{g.days}</td><td>{g.reason || '—'}</td><td>{g.granted_by_name || '—'}</td></tr>)}
               {!grants.length && <tr><td colSpan={5} className="page-subtitle">No comp-off granted.</td></tr>}
             </tbody>
-          </table>
+          </table></div></section>
         )}
 
         {tab === 'adjustments' && (
-          <>
-            {isAdmin && <button className="btn-secondary" style={{ margin: '8px 0' }} onClick={() => setForm({ kind: 'adjustment', user_id: '', month: String(new Date().getMonth() + 1), lop_days: '0', sl_days: '0', cl_days: '0', pl_days: '0', notes: '' })}>Add adjustment</button>}
+          <section className="card hr-section"><div className="hr-section__head"><h3>Adjustments {year}</h3></div>
+            {isAdmin && <button className="btn-secondary" style={{ margin: '8px 0' }} onClick={() => setForm({ kind: 'adjustment', user_id: '', month: String(new Date().getMonth() + 1), lop_days: '', sl_days: '0', cl_days: '0', pl_days: '0', notes: '' })}>Add adjustment</button>}
             <p className="page-subtitle">Month-by-month corrections for {year}. Sick, casual and paid days change that year's used balance; LOP days are for payroll.</p>
             <table className="data-table">
               <thead><tr><th>Person</th><th>Month</th><th>LOP</th><th>Sick</th><th>Casual</th><th>Paid</th><th>Notes</th></tr></thead>
               <tbody>
-                {adjustments.map((a) => <tr key={a.id}><td>{a.user_name}</td><td>{a.month}</td><td>{Number(a.lop_days)}</td><td>{Number(a.sl_days)}</td><td>{Number(a.cl_days)}</td><td>{Number(a.pl_days)}</td><td>{a.notes || '—'}</td></tr>)}
+                {adjustments.map((a) => <tr key={a.id}><td>{a.user_name}</td><td>{a.month}</td><td>{a.lop_days == null ? 'Calculated' : Number(a.lop_days)}</td><td>{Number(a.sl_days)}</td><td>{Number(a.cl_days)}</td><td>{Number(a.pl_days)}</td><td>{a.notes || '—'}</td></tr>)}
                 {!adjustments.length && <tr><td colSpan={7} className="page-subtitle">No adjustments for {year}.</td></tr>}
               </tbody>
             </table>
-          </>
+          </section>
         )}
       </div>
 
@@ -183,7 +228,7 @@ export default function Leave() {
           {form.kind === 'compoff' && <>{personPicker()}{field('work_date', 'Day worked *', 'date')}
             <label className="form-label">Days<select className="form-input" value={form.days} onChange={(e) => set('days', e.target.value)}><option value="1">1</option><option value="0.5">0.5</option></select></label>
             {field('reason', 'Reason')}</>}
-          {form.kind === 'adjustment' && <>{personPicker()}{field('month', 'Month (1–12) *', 'number')}{field('lop_days', 'LOP days', 'number')}{field('sl_days', 'Sick days', 'number')}
+          {form.kind === 'adjustment' && <>{personPicker()}{field('month', 'Month (1–12) *', 'number')}{field('lop_days', 'LOP days (leave blank to calculate)', 'number')}{field('sl_days', 'Sick days', 'number')}
             {field('cl_days', 'Casual days', 'number')}{field('pl_days', 'Paid days', 'number')}{field('notes', 'Notes')}</>}
           {form.kind === 'balance' && <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
             {['sl', 'cl', 'pl', 'lop'].flatMap((k) => [field(k, `${k.toUpperCase()} allowed`, 'number'), field(`used_${k}`, `${k.toUpperCase()} used`, 'number')])}</div>}

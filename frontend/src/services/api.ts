@@ -132,6 +132,24 @@ export const hrSelfApi = {
   },
 };
 
+export const hrPayrollApi = {
+  mySalary: () => api.get('/hr-payroll/my-salary'),
+  structures: () => api.get('/hr-payroll/structures'),
+  payslips: () => api.get('/hr-payroll/payslips'),
+  ctcHistory: (employeeId?: number) => api.get('/hr-payroll/ctc-history', { params: { employee_id: employeeId } }),
+  requests: () => api.get('/hr-payroll/requests'),
+  setCtc: (data: Record<string, unknown>) => api.post('/hr-payroll/ctc', data),
+  updateHistory: (id: number, data: Record<string, unknown>) => api.put(`/hr-payroll/ctc-history/${id}`, data),
+  deleteHistory: (id: number) => api.delete(`/hr-payroll/ctc-history/${id}`),
+  generate: (data: Record<string, unknown>) => api.post('/hr-payroll/generate', data),
+  request: (data: Record<string, unknown>) => api.post('/hr-payroll/requests', data),
+  approve: (id: number) => api.post(`/hr-payroll/requests/${id}/approve`),
+  reject: (id: number, notes?: string) => api.post(`/hr-payroll/requests/${id}/reject`, { notes }),
+  release: (data: Record<string, unknown>) => api.post('/hr-payroll/release', data),
+  run: (month: number, year: number) => api.post('/hr-payroll/run', { month, year }),
+  sync: () => api.post('/hr-payroll/sync'),
+};
+
 export const usersApi = {
   list: (params?: { include_deactivated?: '1' }) => api.get('/users', { params }),
   deactivate: (id: number) => api.post(`/users/${id}/deactivate`),

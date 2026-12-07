@@ -9,6 +9,9 @@ import { HR_PLACEHOLDER_ROLE } from './schema';
 // Real HRMS / Loop employee data stays out until the HRMS DB, Loop DB and uploads backups are restored and verified
 // in isolated local databases (MIGRATION_READINESS.md §6). Change only after that sign-off.
 export const REAL_IMPORT_ENABLED = false;
+// The server never imports real HRMS data. Only the import command (scripts/hrImport.ts) turns it on, for its own process.
+let realImportThisRun = false;
+export function allowRealImportForThisRun() { realImportThisRun = true; }
 
 export interface HrmsEmployee {
   legacy_id: number;
@@ -50,7 +53,7 @@ const isoTime = (v: unknown): string | null => v == null ? null : v instanceof D
 const norm = (s: string | null | undefined) => String(s ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 function checkSource(source: HrmsSource) {
-  if (source.origin !== 'synthetic' && !REAL_IMPORT_ENABLED) {
+  if (source.origin !== 'synthetic' && !REAL_IMPORT_ENABLED && !realImportThisRun) {
     throw new MappingError('real_import_disabled', 'Real HRMS data import is disabled until the backups are verified');
   }
 }

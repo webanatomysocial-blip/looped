@@ -14,6 +14,7 @@ import { capacityApi, tasksApi, projectsApi, approvalsApi, xlr8Api, regularisati
 import { CapacityData, CapacityTask, Project } from '../types';
 import '../css/pages/Home.css';
 import AttachmentMeta from '../components/UI/AttachmentMeta';
+import ClockCard from '../components/UI/ClockCard';
 import { fmtDate } from '../utils/date';
 
 
@@ -353,6 +354,7 @@ export default function Home() {
         <div className="page-wrap">
           <h2 className="page-title">Home</h2>
           <p className="page-subtitle" style={{ marginTop: 8 }}>Welcome back, {user?.name?.split(' ')[0]}.</p>
+          <div style={{ marginTop: 16 }}><ClockCard /></div>
         </div>
       </Layout>
     );
@@ -373,6 +375,7 @@ export default function Home() {
         </div>
       )}
       <div className="page-wrap">
+        <ClockCard />
         {/* <div style={{ marginBottom: 20 }}>
           <h2 className="page-title">Home</h2>
           <p className="page-subtitle" style={{ marginTop: 2 }}>
@@ -639,7 +642,7 @@ export default function Home() {
                           if (!s) return null;
                           return (
                             <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 4, textTransform: 'uppercase', letterSpacing: 0.5, background: s.bg, color: s.color, border: `1px solid ${s.border}` }}>
-                              {p}
+                              {p} 
                             </span>
                           );
                         })()}

@@ -1,5 +1,6 @@
 // HRMS → Loop identity mapping (admin only). Suggestions are shown, never accepted: each mapping is confirmed here
 // by an admin, manual matches need a verification note, and placeholders are made only for deleted employees.
+import { fmtDateTime } from '../../utils/date';
 import { useEffect, useMemo, useState } from 'react';
 import Layout from '../../components/Layout/Layout';
 import '../../css/admin/UserManagement.css';
@@ -25,7 +26,7 @@ const STATE: Record<Row['hrms_state'], string> = { active: 'Active in HRMS', ina
 const Badge = ({ s }: { s: Status }) => (
   <span title={STATUS[s][2]} style={{ display: 'inline-block', padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700, color: '#fff', background: STATUS[s][1], whiteSpace: 'nowrap' }}>{STATUS[s][0]}</span>
 );
-const when = (v: string | null) => (v ? new Date(String(v).includes('T') || String(v).endsWith('Z') ? v : String(v).replace(' ', 'T') + 'Z').toLocaleString() : '');
+const when = (v: string | null) => fmtDateTime(v, '');
 
 export default function HrIdentity() {
   const [rows, setRows] = useState<Row[] | null>(null);

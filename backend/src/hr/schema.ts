@@ -32,6 +32,7 @@ export const HR_SETTING_DEFAULTS: [string, string, string][] = [
   ['late_threshold', '09:15:00', 'Time after which arrival is marked Late'],
   ['half_day_hours', '4.0', 'Minimum hours required for a half day'],
   ['auto_clock_out', '21:00:00', 'Time at which active sessions are automatically clocked out'],
+  ['clock_in_reminder', '', 'Time the morning clock-in reminder goes to staff who have not clocked in, e.g. 09:00:00 (empty: off)'],
 ];
 export const HR_MATCH_METHODS = ['email', 'manual', 'placeholder'] as const;
 
@@ -270,7 +271,8 @@ export async function ensureHrSchema(db: Knex): Promise<void> {
       userCol(t, 'user_id');
       t.integer('year').notNullable();
       t.integer('month').notNullable();
-      for (const k of ['lop_days', 'sl_days', 'cl_days', 'pl_days']) t.decimal(k, 5, 2).notNullable().defaultTo(0);
+      t.decimal('lop_days', 5, 2).nullable();                // null: payroll calculates LOP; a number overrides it (as HRMS)
+      for (const k of ['sl_days', 'cl_days', 'pl_days']) t.decimal(k, 5, 2).notNullable().defaultTo(0);
       t.text('notes').nullable();
       userCol(t, 'created_by', true);
       t.string('created_by_label', 40).nullable();
@@ -380,6 +382,91 @@ export async function ensureHrSchema(db: Knex): Promise<void> {
       t.text('context').nullable();
       t.timestamp('created_at').nullable();
       t.integer('legacy_id').notNullable().unique();
+    });
+  }
+
+  if ((await db('hr_leave_adjustments').columnInfo('lop_days')).nullable === false) {
+    // Tables from an earlier build: allow a blank LOP. Rows already saved keep their value.
+    await db.schema.alterTable('hr_leave_adjustments', (t) => { t.decimal('lop_days', 5, 2).nullable().alter(); });
+  }
+
+  // One row per person per day: the first server copy to insert it sends the clock-in reminder, the others skip
+  if (!(await db.schema.hasTable('hr_clock_in_reminders'))) {
+    await db.schema.createTable('hr_clock_in_reminders', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.date('date').notNullable();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.unique(['user_id', 'date'], { indexName: 'hr_clock_rem_user_date_uq' });
+    });
+  }
+
+  // ── Step 5, payroll (HRMS salary_structures, salary_ctc_history, monthly_payroll, payslip_requests) ──
+  const money = (t: Knex.CreateTableBuilder, k: string) => t.decimal(k, 12, 2).notNullable().defaultTo(0);
+  if (!(await db.schema.hasTable('hr_salary_structures'))) {
+    await db.schema.createTable('hr_salary_structures', (t) => {
+      t.increments('id').primary();
+      t.integer('user_id').unsigned().notNullable().unique().references('id').inTable('users').onDelete('RESTRICT');
+      for (const k of ['ctc', 'basic', 'hra', 'special_allowance', 'pf_employee']) money(t, k);
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('updated_at').defaultTo(db.fn.now());
+    });
+  }
+  if (!(await db.schema.hasTable('hr_salary_history'))) {
+    await db.schema.createTable('hr_salary_history', (t) => {
+      t.increments('id').primary();
+      t.integer('user_id').unsigned().notNullable().references('id').inTable('users').onDelete('RESTRICT');
+      money(t, 'ctc');
+      t.integer('effective_from_month').notNullable();
+      t.integer('effective_from_year').notNullable();
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.index(['user_id'], 'hr_salary_hist_user_idx');
+    });
+  }
+  if (!(await db.schema.hasTable('hr_payroll_months'))) {
+    await db.schema.createTable('hr_payroll_months', (t) => {
+      t.increments('id').primary();
+      t.integer('user_id').unsigned().notNullable().references('id').inTable('users').onDelete('RESTRICT');
+      t.integer('month').notNullable();
+      t.integer('year').notNullable();
+      t.decimal('lop_days', 6, 2).notNullable().defaultTo(0);
+      t.decimal('absent_days', 6, 2).notNullable().defaultTo(0);
+      t.integer('late_count').notNullable().defaultTo(0);
+      for (const k of ['lop_deduction', 'absent_deduction', 'late_deduction', 'expense_reimbursement', 'net_salary', 'ctc', 'monthly_gross',
+        'basic_monthly', 'hra_monthly', 'special_allowance', 'pf_deduction', 'pt_deduction', 'conveyance', 'medical', 'other_allowance']) money(t, k);
+      t.boolean('is_released').notNullable().defaultTo(false);
+      t.integer('legacy_id').nullable().unique();
+      t.timestamp('updated_at').defaultTo(db.fn.now());
+      t.unique(['user_id', 'year', 'month'], { indexName: 'hr_payroll_user_month_uq' });
+    });
+  }
+  // A payslip frozen as it was when HRMS was retired: shown instead of a fresh calculation, never changed by later edits
+  if (!(await db.schema.hasTable('hr_payslip_snapshots'))) {
+    await db.schema.createTable('hr_payslip_snapshots', (t) => {
+      t.increments('id').primary();
+      t.integer('user_id').unsigned().notNullable().references('id').inTable('users').onDelete('RESTRICT');
+      t.integer('year').notNullable();
+      t.integer('month').notNullable();
+      t.text('data').notNullable();                          // the payslip as displayed (JSON)
+      t.timestamp('created_at').defaultTo(db.fn.now());
+      t.unique(['user_id', 'year', 'month'], { indexName: 'hr_payslip_snap_user_month_uq' });
+    });
+  }
+  if (!(await db.schema.hasTable('hr_payslip_requests'))) {
+    await db.schema.createTable('hr_payslip_requests', (t) => {
+      t.increments('id').primary();
+      userCol(t, 'user_id');
+      t.integer('year').notNullable();
+      t.integer('month').notNullable();
+      t.string('status', 10).notNullable().defaultTo('pending').checkIn(['pending', 'approved', 'rejected']);
+      userCol(t, 'requested_by', true);
+      t.timestamp('requested_at').defaultTo(db.fn.now());
+      userCol(t, 'reviewed_by', true);
+      t.timestamp('reviewed_at').nullable();
+      t.text('admin_notes').nullable();
+      t.integer('legacy_id').nullable().unique();
+      t.unique(['user_id', 'year', 'month'], { indexName: 'hr_payslip_req_user_month_uq' });
     });
   }
 

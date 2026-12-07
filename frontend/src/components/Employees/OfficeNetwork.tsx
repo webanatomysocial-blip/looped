@@ -1,5 +1,6 @@
 // Office network (HRMS Settings → Office network): which public IP counts as "in the office" for attendance.
 // Admins and managers sync it from the office; HRMS also synced automatically when the last sync was over 3 days old.
+import { fmtDateTime } from '../../utils/date';
 import { useEffect, useState } from 'react';
 import { notify } from '../UI/dialogs';
 import { hrMastersApi } from '../../services/api';
@@ -30,7 +31,7 @@ export default function OfficeNetwork() {
       <p>
         Status: <strong style={{ color: s.status === 'healthy' ? '#15803d' : '#b45309' }}>{s.status === 'healthy' ? 'Healthy' : 'Stale'}</strong>
         {' · '}Office IP: <strong>{s.current_ip ?? 'not set'}</strong>
-        {s.last_sync_at && <> · Last sync {new Date(s.last_sync_at).toLocaleString()}{s.last_sync_by ? ` by ${s.last_sync_by}` : ''}</>}
+        {s.last_sync_at && <> · Last sync {fmtDateTime(s.last_sync_at)}{s.last_sync_by ? ` by ${s.last_sync_by}` : ''}</>}
       </p>
       <p className="page-subtitle">Only press this while connected to the office network: your current IP becomes the office IP used for attendance.</p>
       <button className="btn-primary" disabled={busy} onClick={() => sync()}>{busy ? 'Syncing…' : 'Sync office IP now'}</button>
@@ -38,7 +39,7 @@ export default function OfficeNetwork() {
         <table className="data-table" style={{ marginTop: 12 }}>
           <thead><tr><th>When</th><th>By</th><th>IP</th><th>Changed</th></tr></thead>
           <tbody>{s.recent_syncs.map((r: any, i: number) => (
-            <tr key={i}><td>{new Date(r.at).toLocaleString()}</td><td>{r.performed_by}</td><td>{r.ip}</td><td>{r.ip_changed ? 'Yes' : 'No'}</td></tr>
+            <tr key={i}><td>{fmtDateTime(r.at)}</td><td>{r.performed_by}</td><td>{r.ip}</td><td>{r.ip_changed ? 'Yes' : 'No'}</td></tr>
           ))}</tbody>
         </table>
       )}

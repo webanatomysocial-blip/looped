@@ -1,5 +1,6 @@
 // HR desk (ported from HRMS Announcements, Documents, Expenses and Help Desk). Files are downloaded through the
 // signed-in API only; nothing here is a public link.
+import { fmtDate, fmtDateTime } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
 import Modal from '../components/UI/Modal';
@@ -7,12 +8,16 @@ import { notify } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
 import { hrSelfApi, usersApi } from '../services/api';
 import '../css/admin/UserManagement.css';
+import '../css/pages/Hr.css';
+import { Megaphone, FileText, Receipt, LifeBuoy, Pencil, Trash2, Download } from 'lucide-react';
 
 type Tab = 'announcements' | 'documents' | 'expenses' | 'tickets';
 const errText = (e: any, d: string) => e?.response?.data?.error || d;
-const COLOUR: Record<string, string> = { pending: '#b45309', verified: '#15803d', approved: '#15803d', rejected: '#b91c1c', open: '#b45309', in_progress: '#0e7490', resolved: '#15803d', closed: '#64748b' };
-const Badge = ({ s }: { s: string }) => <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700, color: '#fff', background: COLOUR[s] ?? '#64748b' }}>{s.replace('_', ' ')}</span>;
-const when = (v: string) => (v ? new Date(v).toLocaleString() : '');
+const COLOUR: Record<string, string> = { pending: 'var(--orange)', verified: 'var(--green)', approved: 'var(--green)', rejected: 'var(--red)', open: 'var(--orange)', in_progress: 'var(--blue)', resolved: 'var(--green)', closed: 'var(--ink-muted)', low: 'var(--ink-muted)', medium: 'var(--blue)', high: 'var(--orange)', urgent: 'var(--red)' };
+const tint = (c: string, p = 14) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
+const Badge = ({ s }: { s: string }) => <span className="hr-tag" style={{ background: tint(COLOUR[s] ?? 'var(--ink-muted)'), color: COLOUR[s] ?? 'var(--ink-muted)' }}>{s.replace('_', ' ')}</span>;
+const day = (v: string) => fmtDate(v, '');
+const when = (v: string) => fmtDateTime(v, '');
 const CATEGORY: Record<string, string> = { personal: 'Personal', employment: 'Employment', it_declaration: 'IT declaration' };
 
 export default function HrDesk() {
@@ -79,86 +84,104 @@ export default function HrDesk() {
           <div><h1 className="page-title">HR desk</h1><p className="page-subtitle">Announcements, your documents, expense claims and help</p></div>
           {cur && <button className="btn-primary" onClick={cur[1]}>{cur[0]}</button>}
         </div>
-        <div style={{ display: 'flex', gap: 8, margin: '8px 0 12px', flexWrap: 'wrap' }} role="tablist">
+        <div className="hr-stats">
+          {[
+            { t: 'announcements' as Tab, icon: <Megaphone size={22} />, c: 'var(--blue)', v: announcements.length, l: 'Announcements' },
+            { t: 'documents' as Tab, icon: <FileText size={22} />, c: 'var(--purple)', v: documents.length, l: 'Documents', h: `${documents.filter((d) => d.status === 'pending').length} waiting for verification` },
+            { t: 'expenses' as Tab, icon: <Receipt size={22} />, c: 'var(--green)', v: expenses.filter((x) => x.status === 'pending').length, l: 'Expenses pending', h: `${expenses.filter((x) => x.status === 'pending').reduce((n, x) => n + Number(x.amount || 0), 0).toFixed(2)} in pending claims` },
+            { t: 'tickets' as Tab, icon: <LifeBuoy size={22} />, c: 'var(--orange)', v: tickets.filter((t) => t.status === 'open' || t.status === 'in_progress').length, l: 'Open help tickets' },
+          ].map((x) => (
+            <button key={x.l} type="button" className="card hr-stat" style={{ textAlign: 'left', cursor: 'pointer', font: 'inherit', outline: tab === x.t ? '2px solid var(--ink)' : undefined }} onClick={() => setTab(x.t)}>
+              <div className="hr-stat__icon" style={{ background: tint(x.c), color: x.c }}>{x.icon}</div>
+              <div className="hr-stat__value">{x.v}</div>
+              <div className="hr-stat__label">{x.l}</div>
+              {x.h && <div className="hr-stat__hint">{x.h}</div>}
+            </button>
+          ))}
+        </div>
+        <div className="hr-tabs" role="tablist">
           {([['announcements', 'Announcements'], ['documents', 'Documents'], ['expenses', 'Expenses'], ['tickets', 'Help desk']] as [Tab, string][]).map(([t, label]) => (
             <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'btn-primary' : 'btn-secondary'} onClick={() => setTab(t)}>{label}</button>
           ))}
         </div>
 
-        {tab === 'announcements' && (announcements.length ? announcements.map((a) => (
-          <article key={a.id} className="card" style={{ padding: 14, marginBottom: 10 }}>
-            <strong>{a.title}</strong> <small className="page-subtitle">{a.author_name ? `${a.author_name} · ` : ''}{when(a.created_at)}</small>
-            <p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>{a.content}</p>
-            {canManage && <div style={{ marginTop: 8 }}>
-              <button className="btn-secondary" onClick={() => setForm({ kind: 'announcement', id: a.id, title: a.title, content: a.content })}>Edit</button>{' '}
-              <button className="btn-secondary" disabled={busy} onClick={() => window.confirm('Delete this announcement?') && run(() => hrSelfApi.deleteAnnouncement(a.id), 'Announcement deleted')}>Delete</button>
-            </div>}
-          </article>
-        )) : <p className="page-subtitle">No announcements.</p>)}
+        <section className="card hr-section">
+          {tab === 'announcements' && (announcements.length ? <div className="hr-list">{announcements.map((a) => (
+            <article key={a.id} className="hr-item" style={{ alignItems: 'flex-start' }}>
+              <div className="hr-item__main">
+                <div className="hr-stat__icon" style={{ background: tint('var(--blue)'), color: 'var(--blue)', marginBottom: 0 }}><Megaphone size={18} /></div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="hr-item__title" style={{ marginTop: 0 }}>{a.title}</div>
+                  <div className="hr-item__meta">{a.author_name ? `${a.author_name} · ` : ''}{when(a.created_at)}</div>
+                  <p style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0', fontSize: 14 }}>{a.content}</p>
+                </div>
+              </div>
+              {canManage && <div className="hr-item__side">
+                <button className="btn-secondary" aria-label="Edit" title="Edit" onClick={() => setForm({ kind: 'announcement', id: a.id, title: a.title, content: a.content })}><Pencil size={14} /></button>
+                <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={() => window.confirm('Delete this announcement?') && run(() => hrSelfApi.deleteAnnouncement(a.id), 'Announcement deleted')}><Trash2 size={14} /></button>
+              </div>}
+            </article>
+          ))}</div> : <p className="hr-empty">No announcements.</p>)}
 
-        {tab === 'documents' && (
-          <table className="data-table">
-            <thead><tr>{canManage && <th>Person</th>}<th>Type</th><th>Category</th><th>File</th><th>Status</th><th>Uploaded</th><th /></tr></thead>
-            <tbody>
-              {documents.map((d) => (
-                <tr key={d.id}>
-                  {canManage && <td>{d.user_name}</td>}<td>{d.document_type}</td><td>{CATEGORY[d.category] ?? d.category}</td>
-                  <td>{d.has_file ? <button className="btn-secondary" onClick={() => get(`documents/${d.id}/file`, d.filename)}>{d.filename}</button> : <small>{d.filename} (file not brought over)</small>}</td>
-                  <td><Badge s={d.status} />{d.verified_by_name && <small> by {d.verified_by_name}</small>}</td><td>{when(d.uploaded_at)}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    {mayActOn(d.user_role) && d.status === 'pending' && <button className="btn-secondary" disabled={busy} onClick={() => run(() => hrSelfApi.updateDocument(d.id, { status: 'verified' }), 'Document verified')}>Verify</button>}{' '}
-                    {(mayActOn(d.user_role) || (d.user_id === user?.id && d.status !== 'verified')) &&
-                      <button className="btn-secondary" disabled={busy} onClick={() => window.confirm(`Delete ${d.filename}?`) && run(() => hrSelfApi.deleteDocument(d.id), 'Document deleted')}>Delete</button>}
-                  </td>
-                </tr>
-              ))}
-              {!documents.length && <tr><td colSpan={7} className="page-subtitle">No documents.</td></tr>}
-            </tbody>
-          </table>
-        )}
+          {tab === 'documents' && (documents.length ? <div className="hr-list">{documents.map((d) => (
+            <div key={d.id} className="hr-item">
+              <div className="hr-item__main">
+                <div className="hr-stat__icon" style={{ background: tint('var(--purple)'), color: 'var(--purple)', marginBottom: 0 }}><FileText size={18} /></div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="hr-item__title" style={{ marginTop: 0 }}>{d.document_type}{canManage && d.user_name ? ` · ${d.user_name}` : ''}</div>
+                  <div className="hr-item__meta"><span>{CATEGORY[d.category] ?? d.category}</span><span>{d.filename}{!d.has_file && ' (file not brought over)'}</span><span>Uploaded {day(d.uploaded_at)}</span></div>
+                </div>
+              </div>
+              <div className="hr-item__side">
+                <Badge s={d.status} />{d.verified_by_name && <small className="hr-item__meta">by {d.verified_by_name}</small>}
+                {d.has_file && <button className="btn-secondary" aria-label="Download" title="Download" onClick={() => get(`documents/${d.id}/file`, d.filename)}><Download size={14} /></button>}
+                {mayActOn(d.user_role) && d.status === 'pending' && <button className="btn-secondary" disabled={busy} onClick={() => run(() => hrSelfApi.updateDocument(d.id, { status: 'verified' }), 'Document verified')}>Verify</button>}
+                {(mayActOn(d.user_role) || (d.user_id === user?.id && d.status !== 'verified')) &&
+                  <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={() => window.confirm(`Delete ${d.filename}?`) && run(() => hrSelfApi.deleteDocument(d.id), 'Document deleted')}><Trash2 size={14} /></button>}
+              </div>
+            </div>
+          ))}</div> : <p className="hr-empty">No documents.</p>)}
 
-        {tab === 'expenses' && (
-          <table className="data-table">
-            <thead><tr>{isAdmin && <th>Person</th>}<th>Date</th><th>Title</th><th>Amount</th><th>Receipt</th><th>Status</th><th /></tr></thead>
-            <tbody>
-              {expenses.map((x) => (
-                <tr key={x.id}>
-                  {isAdmin && <td>{x.user_name}</td>}<td>{x.date}</td><td>{x.title}</td><td>{x.amount.toFixed(2)}</td>
-                  <td>{x.has_file ? <button className="btn-secondary" onClick={() => get(`expenses/${x.id}/file`, x.filename ?? 'receipt')}>View</button> : '—'}</td>
-                  <td><Badge s={x.status} /></td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    {isAdmin && x.status === 'pending' && <><button className="btn-secondary" disabled={busy} onClick={() => run(() => hrSelfApi.decideExpense(x.id, 'approved'), 'Approved')}>Approve</button>{' '}
-                      <button className="btn-secondary" disabled={busy} onClick={() => run(() => hrSelfApi.decideExpense(x.id, 'rejected'), 'Rejected')}>Reject</button>{' '}</>}
-                    {(isAdmin || (x.user_id === user?.id && x.status !== 'approved')) &&
-                      <button className="btn-secondary" disabled={busy} onClick={() => window.confirm('Delete this expense claim?') && run(() => hrSelfApi.deleteExpense(x.id), 'Expense deleted')}>Delete</button>}
-                  </td>
-                </tr>
-              ))}
-              {!expenses.length && <tr><td colSpan={7} className="page-subtitle">No expense claims.</td></tr>}
-            </tbody>
-          </table>
-        )}
+          {tab === 'expenses' && (expenses.length ? <div className="hr-list">{expenses.map((x) => (
+            <div key={x.id} className="hr-item">
+              <div className="hr-item__main">
+                <div className="hr-item__box"><b style={{ fontSize: 17 }}>{x.amount.toFixed(2)}</b><small>Amount</small></div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="hr-item__title">{x.title}{isAdmin && x.user_name ? ` · ${x.user_name}` : ''}</div>
+                  <div className="hr-item__meta"><span>{day(x.date)}</span></div>
+                </div>
+              </div>
+              <div className="hr-item__side">
+                <Badge s={x.status} />
+                {x.has_file && <button className="btn-secondary" onClick={() => get(`expenses/${x.id}/file`, x.filename ?? 'receipt')}>Receipt</button>}
+                {isAdmin && x.status === 'pending' && <><button className="btn-secondary" disabled={busy} onClick={() => run(() => hrSelfApi.decideExpense(x.id, 'approved'), 'Approved')}>Approve</button>
+                  <button className="btn-secondary" disabled={busy} onClick={() => run(() => hrSelfApi.decideExpense(x.id, 'rejected'), 'Rejected')}>Reject</button></>}
+                {(isAdmin || (x.user_id === user?.id && x.status !== 'approved')) &&
+                  <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={() => window.confirm('Delete this expense claim?') && run(() => hrSelfApi.deleteExpense(x.id), 'Expense deleted')}><Trash2 size={14} /></button>}
+              </div>
+            </div>
+          ))}</div> : <p className="hr-empty">No expense claims.</p>)}
 
-        {tab === 'tickets' && (
-          <table className="data-table">
-            <thead><tr>{canManage && <th>From</th>}<th>Subject</th><th>Priority</th><th>Status</th><th>Raised</th><th /></tr></thead>
-            <tbody>
-              {tickets.map((t) => (
-                <tr key={t.id}>
-                  {canManage && <td>{t.user_name}</td>}<td>{t.subject}</td><td>{t.priority}</td><td><Badge s={t.status} /></td><td>{when(t.created_at)}</td>
-                  <td style={{ whiteSpace: 'nowrap' }}>
-                    <button className="btn-secondary" onClick={() => openThread(t)}>Open</button>{' '}
-                    {canManage && <select className="form-input" style={{ width: 'auto', display: 'inline-block' }} value={t.status} aria-label="Status"
-                      onChange={(e) => run(() => hrSelfApi.setTicketStatus(t.id, e.target.value), 'Status updated')}>
-                      {['open', 'in_progress', 'resolved', 'closed'].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</select>}{' '}
-                    {isAdmin && <button className="btn-secondary" disabled={busy} onClick={() => window.confirm('Delete this ticket and its messages?') && run(() => hrSelfApi.deleteTicket(t.id), 'Ticket deleted')}>Delete</button>}
-                  </td>
-                </tr>
-              ))}
-              {!tickets.length && <tr><td colSpan={6} className="page-subtitle">No tickets.</td></tr>}
-            </tbody>
-          </table>
-        )}
+          {tab === 'tickets' && (tickets.length ? <div className="hr-list">{tickets.map((t) => (
+            <div key={t.id} className="hr-item">
+              <div className="hr-item__main">
+                <div className="hr-stat__icon" style={{ background: tint(COLOUR[t.priority] ?? 'var(--orange)'), color: COLOUR[t.priority] ?? 'var(--orange)', marginBottom: 0 }}><LifeBuoy size={18} /></div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="hr-tags"><Badge s={t.priority} /></div>
+                  <div className="hr-item__title">{t.subject}</div>
+                  <div className="hr-item__meta">{canManage && t.user_name ? <span>From {t.user_name}</span> : null}<span>Raised {day(t.created_at)}</span></div>
+                </div>
+              </div>
+              <div className="hr-item__side">
+                {canManage ? <select className="form-input" style={{ width: 'auto' }} value={t.status} aria-label="Status"
+                  onChange={(e) => run(() => hrSelfApi.setTicketStatus(t.id, e.target.value), 'Status updated')}>
+                  {['open', 'in_progress', 'resolved', 'closed'].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</select> : <Badge s={t.status} />}
+                <button className="btn-secondary" onClick={() => openThread(t)}>Open</button>
+                {isAdmin && <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={() => window.confirm('Delete this ticket and its messages?') && run(() => hrSelfApi.deleteTicket(t.id), 'Ticket deleted')}><Trash2 size={14} /></button>}
+              </div>
+            </div>
+          ))}</div> : <p className="hr-empty">No tickets.</p>)}
+        </section>
       </div>
 
       {thread && (

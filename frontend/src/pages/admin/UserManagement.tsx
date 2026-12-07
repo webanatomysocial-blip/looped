@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
-import { UserPlus, Edit2, Trash2, Shield, Plus, X, Tag, Contact, UserX, UserCheck } from 'lucide-react';
+import { UserPlus, Edit2, Trash2, Shield, Plus, X, Tag, Contact, UserX, UserCheck, Users as UsersIcon, Briefcase, Search } from 'lucide-react';
 import Layout from '../../components/Layout/Layout';
 
 import Avatar from '../../components/UI/Avatar';
@@ -11,6 +11,7 @@ import { usersApi, categoriesApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { User, Role, EmployeeCategory } from '../../types';
 import '../../css/admin/UserManagement.css';
+import '../../css/pages/Hr.css';
 
 const ROLE_OPTIONS: Role[] = ['admin', 'manager', 'employee', 'client'];
 const defaultForm = { name: '', email: '', password: '', role: 'employee' as Role, company_name: '', category_ids: [] as number[], pod: '' as 'pod1' | 'pod2' | '', monthly_salary: '', send_welcome_email: false };
@@ -46,6 +47,7 @@ export default function UserManagement() {
   const [form, setForm]           = useState(defaultForm);
   const [error, setError]         = useState('');
   const [filterRole, setFilterRole] = useState<string>('all');
+  const [search, setSearch] = useState('');
   const [hrUser, setHrUser] = useState<User | null>(null);
   const [pagePerms, setPagePerms] = useState<string[]>([]);
   const [showPagePerms, setShowPagePerms] = useState(true);
@@ -198,7 +200,11 @@ export default function UserManagement() {
     loadCats();
   };
 
-  const filtered = filterRole === 'all' ? users : users.filter((u) => u.role === filterRole);
+  const q = search.trim().toLowerCase();
+  const filtered = (filterRole === 'all' ? users : users.filter((u) => u.role === filterRole))
+    .filter((u) => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
+  const tint = (c: string) => `color-mix(in srgb, ${c} 14%, transparent)`;
+  const active = users.filter((u) => !(u as any).deactivated_at);
 
   return (
     <Layout>
@@ -227,6 +233,29 @@ export default function UserManagement() {
               <UserPlus size={14} /> Add User{filterRole !== 'all' ? ` (${filterRole})` : ''}
             </button>
           </div>
+        </div>
+
+        <div className="hr-stats">
+          {[
+            { icon: <UsersIcon size={22} />, c: 'var(--blue)', v: active.filter((u) => u.role !== 'client').length, l: 'Active staff' },
+            { icon: <Shield size={22} />, c: 'var(--orange)', v: active.filter((u) => u.role === 'admin').length, l: 'Admins' },
+            { icon: <Briefcase size={22} />, c: 'var(--purple)', v: active.filter((u) => u.role === 'manager').length, l: 'Managers' },
+            { icon: <UserX size={22} />, c: 'var(--red)', v: users.length - active.length, l: 'Deactivated' },
+          ].map((x) => (
+            <div key={x.l} className="card hr-stat">
+              <div className="hr-stat__icon" style={{ background: tint(x.c), color: x.c }}>{x.icon}</div>
+              <div className="hr-stat__value">{loading ? '—' : x.v}</div>
+              <div className="hr-stat__label">{x.l}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className="card hr-section" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', padding: 16 }}>
+          <div style={{ position: 'relative', flex: '1 1 260px' }}>
+            <Search size={14} style={{ position: 'absolute', left: 12, top: '50%', transform: 'translateY(-50%)', color: 'var(--ink-muted)' }} />
+            <input className="form-input" style={{ paddingLeft: 34, width: '100%' }} placeholder="Search by name or email…" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search people" />
+          </div>
+          {(search || filterRole !== 'all') && <button className="btn-secondary" onClick={() => { setSearch(''); setFilterRole('all'); }}>Reset filters</button>}
         </div>
 
         {/* Category management panel */}
@@ -264,6 +293,9 @@ export default function UserManagement() {
 
         {loading && <p className="page-subtitle">Loading…</p>}
 
+        <section className="card hr-section">
+        <div className="hr-section__head"><h3><UsersIcon size={18} /> People <span className="hr-tag" style={{ background: tint('var(--blue)'), color: 'var(--blue)' }}>{filtered.length}</span></h3></div>
+        {!loading && !filtered.length && <p className="hr-empty">No one matches these filters.</p>}
         <div className="users-grid">
           {filtered.map((u) => (
             <div key={u.id} className="user-card">
@@ -312,6 +344,7 @@ export default function UserManagement() {
           ))}
 
         </div>
+        </section>
       </div>
 
       {showModal && (

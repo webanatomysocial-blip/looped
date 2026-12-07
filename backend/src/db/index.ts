@@ -798,8 +798,9 @@ async function createSchema(): Promise<void> {
       .select('ts.id as session_id', 'ts.task_id', 'ts.user_id', 'ts.started_at', 'ts.ended_at', 't.project_id');
 
     for (const s of completedSessions) {
-      const startMs = Number(s.started_at);
-      const endMs = Number(s.ended_at);
+      const startMs = toMs(s.started_at);
+      const endMs = toMs(s.ended_at);
+      if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) continue;
       const hours = Math.round((endMs - startMs) / 36000) / 100;
       if (hours < 0.01) continue;
       const logDate = new Date(startMs).toISOString().slice(0, 10);
@@ -2023,4 +2024,11 @@ async function migrateLegacyAdsCampaigns(db: Knex): Promise<void> {
       }
     });
   }
+}
+
+// SQLite returns stored Dates as epoch ms; MySQL (dateStrings) returns 'YYYY-MM-DD HH:MM:SS' in the server's local time, as mysql2 wrote it.
+export function toMs(v: unknown): number {
+  if (typeof v === 'number') return v;
+  if (typeof v === 'string' && /^\d+$/.test(v)) return Number(v);
+  return new Date(v as any).getTime();
 }

@@ -1,6 +1,7 @@
 // Recruitment dashboard for admins and managers: overview, job openings, applications (review, interview, evaluation,
 // scheduling), the common HR question bank and settings. What each person may approve is decided by the server;
 // the buttons shown follow its answer ("can").
+import { fmtDateTime } from '../utils/date';
 import { fmtDay } from './Careers';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Layout from '../components/Layout/Layout';
@@ -127,7 +128,7 @@ function Recording({ parts }: { parts: { segment: number; url: string; audio_url
     </div>
   );
 }
-const dt = (v: any) => (v ? new Date(typeof v === 'number' || /^\d+$/.test(String(v)) ? Number(v) : String(v).includes('T') || String(v).includes('Z') ? v : String(v).replace(' ', 'T') + 'Z').toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
+const dt = (v: any) => fmtDateTime(v);   // the app's one date format
 const tone = (s: string) => (s === 'selected' || s === 'prelim_approved' ? 'good' : s === 'rejected' || s === 'withdrawn' ? 'bad' : ['admin_review', 'interview_admin_review'].includes(s) ? 'warn' : 'info');
 // The hiring steps, in order. "Needs action" collects everything someone has to do now.
 // Order = the candidate's journey: apply → take video interview → interview reviewed → final interview → outcome

@@ -6,7 +6,7 @@ import {
   RiGroupLine, RiAlarmWarningLine, RiUserVoiceLine, RiSettings4Line, RiLogoutBoxRLine,
   RiMagicLine, RiLayoutGridLine, RiCloseLine, RiSearchEyeLine,
   RiHeartPulseLine, RiFileCheckLine, RiMegaphoneLine, RiLightbulbFlashLine,
-  RiMailAddLine, RiMapPin2Line, RiTicket2Line, RiRobot2Line, RiCalendarLine, RiTimeLine, RiUserSearchLine, RiCalendarEventLine, RiFingerprintLine, RiSuitcaseLine, RiCustomerService2Line,
+  RiMailAddLine, RiMapPin2Line, RiTicket2Line, RiRobot2Line, RiCalendarLine, RiTimeLine, RiUserSearchLine, RiCalendarEventLine, RiFingerprintLine, RiSuitcaseLine, RiCustomerService2Line, RiMoneyRupeeCircleLine,
 } from 'react-icons/ri';
 import { useAuth } from '../../contexts/AuthContext';
 import { notificationsApi, messagesApi } from '../../services/api';
@@ -48,6 +48,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/attendance',         icon: RiFingerprintLine, label: 'Attendance' },
       { to: '/leave',              icon: RiSuitcaseLine,   label: 'Leave' },
       { to: '/hr-desk',            icon: RiCustomerService2Line, label: 'HR desk' },
+      { to: '/payroll',            icon: RiMoneyRupeeCircleLine, label: 'Payroll' },
       { to: '/holidays',           icon: RiCalendarEventLine, label: 'Holidays' },
     ],
   },
@@ -77,6 +78,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/attendance',         icon: RiFingerprintLine, label: 'Attendance' },
       { to: '/leave',              icon: RiSuitcaseLine,   label: 'Leave' },
       { to: '/hr-desk',            icon: RiCustomerService2Line, label: 'HR desk' },
+      { to: '/payroll',            icon: RiMoneyRupeeCircleLine, label: 'Payroll' },
       { to: '/holidays',           icon: RiCalendarEventLine, label: 'Holidays' },
     ],
   },
@@ -99,6 +101,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/attendance',         icon: RiFingerprintLine, label: 'Attendance' },
       { to: '/leave',              icon: RiSuitcaseLine,   label: 'Leave' },
       { to: '/hr-desk',            icon: RiCustomerService2Line, label: 'HR desk' },
+      { to: '/payroll',            icon: RiMoneyRupeeCircleLine, label: 'Payroll' },
       { to: '/holidays',           icon: RiCalendarEventLine, label: 'Holidays' },
     ],
   },
@@ -181,6 +184,7 @@ export default function Sidebar() {
     { to: '/attendance',         icon: RiFingerprintLine,    label: 'Attendance',     section: 'more' },
     { to: '/leave',              icon: RiSuitcaseLine,       label: 'Leave',          section: 'more' },
     { to: '/hr-desk',            icon: RiCustomerService2Line, label: 'HR desk',      section: 'more' },
+    { to: '/payroll',            icon: RiMoneyRupeeCircleLine, label: 'Payroll',      section: 'more' },
     { to: '/holidays',           icon: RiCalendarEventLine,  label: 'Holidays',       section: 'more' },
   ];
 
@@ -190,7 +194,7 @@ export default function Sidebar() {
   if (perms && user.role !== 'admin' && user.role !== 'client') {
     // Use master list filtered by saved permissions
     // Managers always get Users, the AI Assistant and Recruitment, whatever pages were saved for them
-    const allowed = MASTER_NAV.filter(n => perms.includes(n.to) || n.to === '/my-interviews' || n.to === '/holidays' || n.to === '/attendance' || n.to === '/leave' || n.to === '/hr-desk' ||   /* holidays, attendance, leave and the HR desk are for all staff, as in HRMS */ (user.role === 'manager' && (n.to === '/admin/users' || n.to === '/admin/assistant' || n.to === '/recruitment' || n.to === '/escalations')));
+    const allowed = MASTER_NAV.filter(n => perms.includes(n.to) || n.to === '/my-interviews' || n.to === '/holidays' || n.to === '/attendance' || n.to === '/leave' || n.to === '/hr-desk' || n.to === '/payroll' ||   /* holidays, attendance, leave and the HR desk are for all staff, as in HRMS */ (user.role === 'manager' && (n.to === '/admin/users' || n.to === '/admin/assistant' || n.to === '/recruitment' || n.to === '/escalations')));
     top  = allowed.filter(n => n.section === 'top');
     more = allowed.filter(n => n.section === 'more');
   } else {

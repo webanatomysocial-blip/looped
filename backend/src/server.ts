@@ -131,6 +131,7 @@ app.use('/api/hr-masters', require('./hr/masters').default);
 app.use('/api/hr-attendance', require('./hr/attendance').default);
 app.use('/api/hr-leave', require('./hr/leave').default);
 app.use('/api/hr-self', require('./hr/selfService').default);
+app.use('/api/hr-payroll', require('./hr/payroll').default);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/projects', projectRoutes);
@@ -285,6 +286,7 @@ initDB()
     await startAssistantServices();
     startEmailScheduler();
     startRecurringTaskScheduler();
+    // Clock-in reminder (hr/clockReminder.ts) is built but switched off on request (7 Dec): not started here
     // Recruitment recordings past the retention period are deleted, once a day
     const purge = () => require('./services/recruitment').purgeOldRecordings(getDB()).catch(() => console.error('[recruitment] retention clean-up failed'));
     purge(); setInterval(purge, 24 * 3600_000).unref();
