@@ -1360,7 +1360,7 @@ export default function Tasks() {
                       // Own pod (and pod-less) projects first; other pods stay folded until asked for
                       const myPod = user?.pod;
                       const isOther = (p: any) => !!myPod && !!p.pod && p.pod !== myPod;
-                      const mine = pickerProjects.filter(p => !isOther(p));
+                      const mine = pickerProjects.filter(p => !isOther(p)).sort((a: any, b: any) => Number(!!b.is_adhoc) - Number(!!a.is_adhoc)); // Adhoc first
                       const otherPods = [...new Set(pickerProjects.filter(isOther).map((p: any) => p.pod as string))];
                       const selectedIsOther = pickerProjects.some(p => String(p.id) === String(form.project_id) && isOther(p));
                       return (
