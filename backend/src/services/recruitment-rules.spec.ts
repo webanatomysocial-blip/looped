@@ -277,3 +277,29 @@ test('video evaluators: only assigned staff see the candidate and rate it; the r
   await V.setEvaluators(d, admin, a.id, []);
   assert.equal((await V.myVideoReviews(d, eva)).length, 0, 'removed evaluators lose access');
 });
+
+test('evaluator notices: a private WhatsApp on assignment, reminders after 4 and 10 working hours once the recording is in, none after rating', async () => {
+  const N = await import('./assignmentNotices');
+  const V = await import('./videoEvaluators');
+  const d = getDB();
+  await N.ensureOutboxSchema(d);
+  const [u] = await d('users').insert({ name: 'Ravi Rater', email: 'ravi@x.test', password_hash: 'x', role: 'employee' });
+  await d('assistant_identities').insert({ user_id: u, channel: 'whatsapp', external_sender_id: '919812345678', status: 'active' }).catch(() => undefined);
+  const { ref } = await apply(jobA, 'eval-remind@x.test', '9444444444');
+  const a = await app(ref);
+  await V.setEvaluators(d, mgr, a.id, [u]);
+  const mon10 = new Date('2030-11-25T10:00:00+05:30');   // a Monday
+  await d('rec_video_evaluators').where({ application_id: a.id }).update({ created_at: mon10 });
+  await d('rec_interviews').insert({ application_id: a.id, status: 'submitted', consent_at: mon10, consent_version: 'v1', seconds_per_question: 120, started_at: mon10, submitted_at: mon10, segments: '[]' });
+  const keys = async () => (await d('whatsapp_outbox').where('event_key', 'like', `veval:%:${a.id}:${u}`).pluck('event_key')).sort();
+  await N.enqueueEvaluatorNotices(d, new Date('2030-11-25T11:00:00+05:30'));
+  const linked = !!(await d('assistant_identities').where({ user_id: u }).first());
+  if (linked) assert.deepEqual(await keys(), [`veval:0:${a.id}:${u}`], 'assignment message only');
+  await N.enqueueEvaluatorNotices(d, new Date('2030-11-25T14:30:00+05:30'));   // 4.5 working hours
+  assert.ok(await d('notifications').where({ user_id: u }).where('message', 'like', 'Reminder 1:%').first(), 'Loop reminder 1');
+  await N.enqueueEvaluatorNotices(d, new Date('2030-11-25T23:00:00+05:30'));   // night: nothing new
+  assert.ok(!(await d('notifications').where({ user_id: u }).where('message', 'like', 'Reminder 2:%').first()));
+  await V.submitVideoEvaluation(d, { id: Number(u), role: 'employee', name: 'Ravi Rater' } as R.Actor, a.id, { overall: 3, comments: 'ok' });
+  await N.enqueueEvaluatorNotices(d, new Date('2030-11-26T18:00:00+05:30'));
+  assert.ok(!(await d('notifications').where({ user_id: u }).where('message', 'like', 'Reminder 2:%').first()), 'none after rating');
+});

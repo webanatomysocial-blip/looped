@@ -6,7 +6,7 @@ import { Knex } from 'knex';
 import { inWorkHours, workMinutesBetween, WORK_END } from '../utils/workHours';
 import { renderCard, Card } from './reportCard';
 import { loadNotificationGroup } from '../assistant/settingsStore';
-import { getDB } from '../db';
+import { getDB, createNotification } from '../db';
 import { compose, heading, field, bold, clean, italic, priority, dateTime, plural, ICON } from './waMessage';
 
 export const NOTICE_MAX_ATTEMPTS = 5;
@@ -321,6 +321,9 @@ export async function processOutbox(db: Knex, sender: GroupSender, now: Date = n
       let pods: string[] = []; try { pods = JSON.parse(t?.crosspod_pods ?? '[]') ?? []; } catch { pods = []; }
       if (!t || t.status !== 'pending_approval' || !pods.includes(payload.pod)) { await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue; }
     }
+    if (row.kind === 'video_eval' && await evaluationDone(db, payload.evalApp, payload.evalUser)) {
+      await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue;
+    }
     if (row.kind === 'approval_reminder' && !(await approvalStillWaiting(db, payload.waiting))) {
       await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue;
     }
@@ -496,8 +499,10 @@ const CROSSPOD_SINCE = 'crosspod_since';
 const TURN_SINCE = 'turn_since';
 // Approval reminders (private at 5 minutes, group with admins at 10): their own start point too
 const APPROVAL_SINCE = 'approval_reminders_since';
+// Video-interview evaluators: only assignments made after this start point are messaged
+const EVAL_SINCE = 'video_eval_since';
 export async function markNoticesStart(db: Knex, now: Date = new Date()): Promise<void> {
-  for (const name of [SINCE, FOLLOWUP_SINCE, CROSSPOD_SINCE, TURN_SINCE, APPROVAL_SINCE]) {
+  for (const name of [SINCE, FOLLOWUP_SINCE, CROSSPOD_SINCE, TURN_SINCE, APPROVAL_SINCE, EVAL_SINCE]) {
     if (await db('assistant_settings').where({ name }).first('name').catch(() => null)) continue;
     await db('assistant_settings').insert({ name, value: String(now.getTime()), updated_at: now }).catch(() => undefined);
   }
@@ -1170,6 +1175,61 @@ export async function enqueueApprovalReminders(db: Knex, now: Date = new Date())
       const admins = adminIds.map((id) => ap.get(id)).filter((p): p is { name: string; mention: string | null } => !!p);
       const msg = buildApprovalReminder({ ...base, admins, minutes: APPROVAL_GROUP_MIN, toGroup: true });
       if (await insertRow(db, { event_key: `apprem:grp:${it.what}:${it.t.id}:${it.sinceMs}`, kind: 'approval_reminder', task_id: Number(it.t.id), now, payload: { ...msg, waiting } })) queued++;
+    }
+  }
+  return queued;
+}
+
+// ── Video-interview evaluators ──
+// Private WhatsApp message when someone is asked to evaluate a recorded interview, then reminders once the recording
+// is in and still not rated: after 4 and 10 working hours (9 am–7 pm, Mon–Fri). Each reminder also lands in Loop.
+export const EVAL_REMIND_AFTER_MIN = [4 * 60, 10 * 60];
+const CLOSED_APPS = ['selected', 'rejected', 'withdrawn'];
+async function evaluationDone(db: Knex, appId: number, userId: number): Promise<boolean> {
+  const a = await db('rec_applications').where({ id: appId }).first('status');
+  if (!a || CLOSED_APPS.includes(a.status)) return true;
+  if (!(await db('rec_video_evaluators').where({ application_id: appId, user_id: userId }).first('id'))) return true;   // removed
+  return !!(await db('rec_evaluations').where({ application_id: appId, reviewer_id: userId }).first('id'));
+}
+export function buildEvaluatorText(args: { name: string; candidate: string; ref: string; job: string; step: 0 | 1 | 2; submitted: boolean; link: string }) {
+  const hi = `Hi ${firstName(args.name)},`;
+  const head = args.step === 0 ? heading('🎥', 'Video interview to evaluate') : heading('⏰', `Reminder ${args.step}: video interview still to evaluate`);
+  const ask = args.step === 0
+    ? `${hi} you have been asked to evaluate this candidate's video interview. ${args.submitted ? 'The recording is ready.' : 'You will be reminded once the recording is in.'} Please watch it and give a 1–5 rating with a comment in Loop → My Interviews.`
+    : `${hi} this video interview is still waiting for your rating. Please watch it and send your evaluation in Loop → My Interviews.`;
+  const text = compose(head, `${ask}\n\n🔗 ${args.link}`, [field('Candidate', `${clean(args.candidate, 60)} (${clean(args.ref, 20)})`), args.job ? field('Role', clean(args.job)) : '']);
+  return { text, mentions: [] as string[], tags: [] as Tag[] };
+}
+export async function enqueueEvaluatorNotices(db: Knex, now: Date = new Date()): Promise<number> {
+  if (!(await db.schema.hasTable('rec_video_evaluators'))) return 0;
+  const start = await settingMs(db, EVAL_SINCE);
+  const nowMs = now.getTime();
+  const rows = await db('rec_video_evaluators as v').join('rec_applications as a', 'a.id', 'v.application_id').leftJoin('rec_jobs as j', 'j.id', 'a.job_id')
+    .leftJoin('rec_interviews as i', 'i.application_id', 'a.id').whereNotIn('a.status', CLOSED_APPS)
+    .whereNotExists(function (this: any) { this.select(db.raw('1')).from('rec_evaluations as e').whereRaw('e.application_id = v.application_id').whereRaw('e.reviewer_id = v.user_id'); })
+    .select('v.application_id', 'v.user_id', 'v.created_at as assigned_at', 'a.name as candidate', 'a.ref', 'j.title as job', 'i.submitted_at');
+  const site = (process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || '').split(',')[0].trim().replace(/\/+$/, '');
+  const link = `${site}/my-interviews`;
+  let queued = 0;
+  for (const r of rows) {
+    const assignedMs = toMs(r.assigned_at);
+    if (!Number.isFinite(assignedMs) || assignedMs < start) continue;
+    const people = await peopleFor(db, [Number(r.user_id)]);
+    const who = people.get(Number(r.user_id));
+    const submittedMs = r.submitted_at ? toMs(r.submitted_at) : NaN;
+    const base = { name: who?.name ?? 'there', candidate: String(r.candidate), ref: String(r.ref), job: r.job ? String(r.job) : '', submitted: Number.isFinite(submittedMs), link };
+    const payloadOf = (step: 0 | 1 | 2) => ({ ...buildEvaluatorText({ ...base, step }), to: who!.mention, evalApp: Number(r.application_id), evalUser: Number(r.user_id) });
+    if (who?.mention && await insertRow(db, { event_key: `veval:0:${r.application_id}:${r.user_id}`, kind: 'video_eval', task_id: 0, now, payload: payloadOf(0) })) queued++;
+    // Reminders count working time from when both the assignment and the recording exist
+    if (!Number.isFinite(submittedMs) || !inWorkHours(nowMs)) continue;
+    const late = workMinutesBetween(Math.max(assignedMs, submittedMs), nowMs);
+    for (const [n, after] of EVAL_REMIND_AFTER_MIN.entries()) {
+      if (late < after) break;
+      const step = (n + 1) as 1 | 2;
+      // In Loop (once per reminder: the message text names the step), and on WhatsApp when linked
+      const msg = `Reminder ${step}: please evaluate the video interview of ${r.candidate} (${r.ref}) in My Interviews.`;
+      if (!(await db('notifications').where({ user_id: r.user_id, message: msg }).first('id'))) await createNotification(Number(r.user_id), msg, 'info');
+      if (who?.mention && await insertRow(db, { event_key: `veval:${step}:${r.application_id}:${r.user_id}`, kind: 'video_eval', task_id: 0, now, payload: payloadOf(step) })) queued++;
     }
   }
   return queued;
