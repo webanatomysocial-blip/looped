@@ -436,3 +436,51 @@
 .rec-table--list .rec-pill--bad { background: #fef2f2; color: #b91c1c; }
 .rec-table--list .rec-next { font-weight: 500; font-size: 12.5px; }
 .rec-table--list .rec-next--warn, .rec-table--list .rec-next--good, .rec-table--list .rec-next--bad { font-weight: 600; }
+
+/* Live interview, meeting style (CareerInterview): the question fills the screen, the candidate's own video is a small tile */
+.ivm { position: fixed; inset: 0; z-index: 50; background: #202124; color: #e8eaed; font-family: inherit; display: flex; flex-direction: column; }
+.ivm-top { height: 64px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; }
+.ivm-brand { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 600; }
+.ivm-brand small { display: block; font-weight: 400; color: #9aa0a6; font-size: 12px; }
+.ivm-logo { width: 32px; height: 32px; border-radius: 9px; background: #fff; color: #202124; display: grid; place-items: center; font-weight: 800; font-size: 14px; }
+.ivm-rec { display: flex; align-items: center; gap: 8px; background: rgba(234,67,53,.14); color: #f28b82; padding: 6px 12px; border-radius: 99px; font-size: 12px; font-weight: 700; letter-spacing: .06em; }
+.ivm-rec i { width: 8px; height: 8px; border-radius: 50%; background: #ea4335; box-shadow: 0 0 0 4px rgba(234,67,53,.25); animation: ivm-pulse 1.6s ease-in-out infinite; }
+@keyframes ivm-pulse { 50% { opacity: .35; } }
+.ivm-stage { position: relative; flex: 1; margin: 0 28px; border-radius: 20px; background: radial-gradient(1200px 600px at 50% 30%, #2d2f33, #26282b); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 64px clamp(24px, 8vw, 120px); text-align: center; overflow: auto; }
+.ivm-dots { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
+.ivm-dots i { width: 28px; height: 4px; border-radius: 4px; background: #3c4043; }
+.ivm-dots i.done { background: #8ab4f8; } .ivm-dots i.now { background: #e8eaed; }
+.ivm-who { display: flex; align-items: center; gap: 10px; color: #9aa0a6; font-size: 14px; margin-bottom: 24px; }
+.ivm-av { width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, #8ab4f8, #6b8afd); display: grid; place-items: center; color: #202124; font-weight: 800; }
+.ivm-cat { background: rgba(138,180,248,.14); color: #8ab4f8; font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 99px; margin-bottom: 18px; }
+.ivm-q { font-size: clamp(22px, 2.4vw, 34px); line-height: 1.4; font-weight: 600; max-width: 900px; color: #fff; margin: 0; user-select: none; }
+.ivm-sub { color: #9aa0a6; font-size: 15px; margin-top: 14px; }
+.ivm-timer { margin-top: 36px; display: flex; align-items: center; gap: 14px; }
+.ivm-timer span { color: #9aa0a6; font-size: 13px; text-align: left; }
+.ivm-ring { --p: 100%; width: 64px; height: 64px; border-radius: 50%; background: conic-gradient(#8ab4f8 0 var(--p), #3c4043 var(--p) 100%); display: grid; place-items: center; }
+.ivm-ring b { width: 52px; height: 52px; border-radius: 50%; background: #2a2c2f; display: grid; place-items: center; font-size: 15px; font-variant-numeric: tabular-nums; }
+.ivm-timer--low .ivm-ring { background: conic-gradient(#f28b82 0 var(--p), #3c4043 var(--p) 100%); } .ivm-timer--low b { color: #f28b82; }
+.ivm-note { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); width: min(720px, 90%); display: flex; gap: 12px; align-items: center; background: #3c3a2a; color: #fde293; border-radius: 12px; padding: 10px 14px; font-size: 13px; text-align: left; }
+.ivm-note span { flex: 1; } .ivm-note--bad { background: #3f2a2a; color: #f6aea9; }
+.ivm-note button { border: 0; border-radius: 99px; padding: 6px 12px; background: rgba(255,255,255,.12); color: inherit; font-weight: 600; cursor: pointer; }
+.ivm-error { margin-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; color: #f6aea9; }
+.ivm-self { position: fixed; right: 52px; bottom: 120px; width: 248px; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; background: #3c4043; box-shadow: 0 12px 32px rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.08); transition: width .2s ease; z-index: 2; }
+.ivm-self video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+.ivm-self--small { width: 120px; }
+.ivm-self__name { position: absolute; left: 8px; bottom: 7px; font-size: 12px; background: rgba(0,0,0,.5); padding: 2px 8px; border-radius: 6px; }
+.ivm-self--small .ivm-self__name { display: none; }
+.ivm-self__size { position: absolute; right: 7px; top: 7px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(0,0,0,.5); color: #fff; cursor: pointer; font-size: 13px; }
+.ivm-bar { height: 96px; flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 28px; gap: 12px; }
+.ivm-meta, .ivm-status { width: 300px; color: #9aa0a6; font-size: 13px; } .ivm-meta b { color: #e8eaed; font-weight: 600; }
+.ivm-status { display: flex; justify-content: flex-end; align-items: center; gap: 6px; color: #81c995; font-size: 12px; } .ivm-status i { width: 7px; height: 7px; border-radius: 50%; background: #81c995; }
+.ivm-ctrls { display: flex; gap: 12px; align-items: center; }
+.ivm-c { height: 48px; min-width: 48px; border-radius: 24px; background: #3c4043; display: grid; place-items: center; font-size: 18px; color: #e8eaed; border: 0; cursor: default; }
+.ivm-c--btn { cursor: pointer; } .ivm-c--btn:hover { background: #4a4d51; }
+.ivm-next { height: 48px; border: 0; border-radius: 24px; background: #8ab4f8; color: #202124; font-weight: 700; font-size: 15px; padding: 0 26px; cursor: pointer; }
+.ivm-next:hover { background: #a1c2fa; }
+.ivm-next:focus-visible, .ivm-c--btn:focus-visible, .ivm-self__size:focus-visible, .ivm-note button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+@media (max-width: 760px) {
+  .ivm-top { padding: 0 16px; } .ivm-stage { margin: 0 12px; padding: 56px 18px; }
+  .ivm-meta, .ivm-status { display: none; } .ivm-bar { justify-content: center; }
+  .ivm-self { right: 20px; bottom: 108px; width: 132px; } .ivm-self--small { width: 84px; }
+}

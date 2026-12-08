@@ -88,6 +88,7 @@ export default function CareerInterview() {
     </div>
   ) : null;
   const [st, setSt] = useState<any>(null); const [error, setError] = useState('');
+  const [selfSmall, setSelfSmall] = useState(false);   // the corner self-view, shrunk by the candidate
   const [consent, setConsent] = useState(false);
   const [stream, setStream] = useState<MediaStream | null>(null); const [deviceError, setDeviceError] = useState('');
   const [phase, setPhase] = useState<'intro' | 'live' | 'finishing' | 'done'>('intro');
@@ -424,32 +425,50 @@ export default function CareerInterview() {
   );
 
   const total = st.question_count; const pos = Math.min(st.position, total);
+  const per = Number(st.seconds_per_question) || 1;
+  // Meeting-style screen: the question is the "other person" filling the screen; the candidate sees themselves only in a
+  // small corner tile (shrinkable, never hidden, so they can check they are in frame). The recording is the full camera.
   return (
-    <CareersShell wide>
-      <div className="rec-card rec-card--pad iv-live">
-        <div className="iv-progress" style={{ marginBottom: 14 }}><i style={{ width: `${(pos / total) * 100}%` }} /></div>
-        {warning && <div className={`iv-warn ${warning.level === 'final' ? 'iv-warn--final' : ''}`} role="alert" style={{ marginBottom: 12, display: 'flex', gap: 10, alignItems: 'flex-start' }}><span style={{ flex: 1 }}>{warning.message}</span><button type="button" className="btn-secondary" onClick={() => setWarning(null)}>I understand</button></div>}
-        {offline && <div className="iv-warn" style={{ marginBottom: 12 }}>You're offline. Keep this page open; the recording will upload when the connection returns.</div>}
-        <div className="iv-stage">
-          <div className="iv-cam"><video ref={video} autoPlay muted playsInline /><span className="iv-rec"><i />REC</span></div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {phase === 'live' && st.current ? (<>
-              <span className="rec-muted">Question {st.current.position + 1} of {total} · {st.current.category}</span>
-              <p className="iv-question">{st.current.text}</p>
-              <span className={`iv-timer ${left <= 15 ? 'iv-timer--low' : ''}`}>{fmt(left)}</span>
-              <div className="rec-actions">
-                <button className="btn-primary" onClick={next}>{st.current.position + 1 === total ? 'Finish' : 'Next question'}</button>
-                {!document.fullscreenElement && <button className="btn-secondary" onClick={() => document.documentElement.requestFullscreen?.().catch(() => undefined)}>Fullscreen</button>}
-              </div>
-            </>) : (<>
-              <p className="iv-question">Finishing up…</p>
-              <p className="careers-text">{pending > 0 ? `Uploading your recording (${pending} part${pending > 1 ? 's' : ''} left). Please keep this page open.` : 'Submitting your interview…'}</p>
-              {submitError && <><p className="rec-error">{submitError}</p><div><button className="btn-primary" onClick={finish}>Try again</button></div><HelpBox job={st.job} name={st.name} problem={submitError} /></>}
-            </>)}
-            {pending > 2 && phase === 'live' && <span className="rec-muted">Uploading… {pending} parts waiting</span>}
-          </div>
+    <div className="ivm">
+      <header className="ivm-top">
+        <div className="ivm-brand"><span className="ivm-logo">W</span><div>{st.job} interview<small>{st.name}</small></div></div>
+        <span className="ivm-rec"><i />REC</span>
+      </header>
+      <main className="ivm-stage">
+        <div className="ivm-dots" aria-label={`Question ${Math.min(pos + 1, total)} of ${total}`}>
+          {Array.from({ length: total }, (_, i) => <i key={i} className={i < pos ? 'done' : i === pos ? 'now' : ''} />)}
         </div>
+        {warning && <div className={`ivm-note ${warning.level === 'final' ? 'ivm-note--bad' : ''}`} role="alert"><span>{warning.message}</span><button type="button" onClick={() => setWarning(null)}>I understand</button></div>}
+        {offline && <div className="ivm-note">You're offline. Keep this page open; the recording will upload when the connection returns.</div>}
+        {phase === 'live' && st.current ? (<>
+          <div className="ivm-who"><span className="ivm-av">W</span>Web Anatomy is asking</div>
+          <span className="ivm-cat">Question {st.current.position + 1} of {total}{st.current.category ? ` · ${st.current.category}` : ''}</span>
+          <p className="ivm-q">{st.current.text}</p>
+          <div className={`ivm-timer ${left <= 15 ? 'ivm-timer--low' : ''}`}>
+            <div className="ivm-ring" style={{ ['--p' as any]: `${Math.max(0, Math.min(100, (left / per) * 100))}%` }}><b>{fmt(left)}</b></div>
+            <span>left for this answer<br />Moves on automatically</span>
+          </div>
+        </>) : (<>
+          <p className="ivm-q">Finishing up…</p>
+          <p className="ivm-sub">{pending > 0 ? `Uploading your recording (${pending} part${pending > 1 ? 's' : ''} left). Please keep this page open.` : 'Submitting your interview…'}</p>
+          {submitError && <div className="ivm-error"><p>{submitError}</p><button className="ivm-next" onClick={finish}>Try again</button><HelpBox job={st.job} name={st.name} problem={submitError} /></div>}
+        </>)}
+      </main>
+      <div className={`ivm-self ${selfSmall ? 'ivm-self--small' : ''}`}>
+        <video ref={video} autoPlay muted playsInline />
+        <span className="ivm-self__name">You</span>
+        <button type="button" className="ivm-self__size" onClick={() => setSelfSmall((v) => !v)} aria-label={selfSmall ? 'Make your video bigger' : 'Make your video smaller'} title={selfSmall ? 'Bigger' : 'Smaller'}>{selfSmall ? '⤢' : '⤡'}</button>
       </div>
-    </CareersShell>
+      <footer className="ivm-bar">
+        <div className="ivm-meta"><b>Answer out loud</b> · take your time{pending > 2 && phase === 'live' ? ` · uploading ${pending} parts` : ''}</div>
+        <div className="ivm-ctrls">
+          <span className="ivm-c" title="Microphone is on for the whole interview" aria-label="Microphone on">🎙</span>
+          <span className="ivm-c" title="Camera is on for the whole interview" aria-label="Camera on">📷</span>
+          {!document.fullscreenElement && <button type="button" className="ivm-c ivm-c--btn" title="Full screen" aria-label="Full screen" onClick={() => document.documentElement.requestFullscreen?.().catch(() => undefined)}>⛶</button>}
+          {phase === 'live' && st.current && <button type="button" className="ivm-next" onClick={next}>{st.current.position + 1 === total ? 'Finish interview' : 'Next question →'}</button>}
+        </div>
+        <div className="ivm-status"><i />Mic &amp; camera on</div>
+      </footer>
+    </div>
   );
 }
