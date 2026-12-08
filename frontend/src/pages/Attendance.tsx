@@ -6,7 +6,7 @@ import Layout from '../components/Layout/Layout';
 import Modal from '../components/UI/Modal';
 import { notify, confirmBox } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
-import { attendanceApi, hrMastersApi, leaveApi } from '../services/api';
+import { attendanceApi, hrMastersApi, leaveApi, usersApi } from '../services/api';
 import { position, useLiveHours } from '../components/UI/ClockCard';
 import '../css/admin/UserManagement.css';
 import '../css/pages/Attendance.css';
@@ -34,6 +34,9 @@ export default function Attendance() {
   const [today, setToday] = useState<any>(null);
   const [range, setRange] = useState({ from: iso(new Date(Date.now() - 30 * 86400000)), to: iso(new Date()) });
   const [days, setDays] = useState<any[] | null>(null);
+  const [person, setPerson] = useState('');   // managers/admins: one person's days
+  const [people, setPeople] = useState<any[]>([]);
+  useEffect(() => { if (canManage) usersApi.list().then((r) => setPeople((r.data as any[]).filter((u) => ['admin', 'manager', 'employee'].includes(u.role) && !u.deactivated_at).sort((a, b) => a.name.localeCompare(b.name)))).catch(() => {}); }, [canManage]);
   const [corrections, setCorrections] = useState<any[]>([]);
   const [wfh, setWfh] = useState<any[]>([]);
   const [busy, setBusy] = useState(false);
@@ -47,7 +50,7 @@ export default function Attendance() {
   const loadMonth = () => attendanceApi.days({ from: monthStart, to: todayIso }).then((r) => setMonthDays((r.data as any[]).filter((d) => !canManage || d.user_id === user?.id))).catch(() => setMonthDays([]));
 
   const loadToday = () => attendanceApi.today().then((r) => setToday(r.data)).catch(() => setToday(null));
-  const loadDays = () => attendanceApi.days(range).then((r) => setDays(r.data)).catch((e) => { setDays([]); notify(errText(e, 'Could not load attendance'), 'bad'); });
+  const loadDays = () => attendanceApi.days({ ...range, ...(person ? { user_id: person } : {}) } as any).then((r) => setDays(r.data)).catch((e) => { setDays([]); notify(errText(e, 'Could not load attendance'), 'bad'); });
   const loadRequests = () => {
     attendanceApi.corrections().then((r) => setCorrections(r.data)).catch(() => setCorrections([]));
     attendanceApi.wfh().then((r) => setWfh(r.data)).catch(() => setWfh([]));
@@ -57,7 +60,7 @@ export default function Attendance() {
     hrMastersApi.holidays().then((r) => setHolidays(r.data)).catch(() => setHolidays([]));
     leaveApi.requests().then((r) => setMyLeave((r.data as any[]).filter((l) => l.user_id === user?.id && l.status === 'approved'))).catch(() => setMyLeave([]));
   }, []);
-  useEffect(() => { loadDays(); }, [range.from, range.to]);
+  useEffect(() => { loadDays(); }, [range.from, range.to, person]);
 
   const run = async (fn: () => Promise<unknown>, ok: string) => {
     setBusy(true);
@@ -244,6 +247,11 @@ export default function Attendance() {
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0' }}>
               <input className="form-input" type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} aria-label="From" />
               <input className="form-input" type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} aria-label="To" />
+              {canManage && <select className="form-input" value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Person">
+                <option value="">Everyone</option>
+                {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>}
+              {canManage && <button className="btn-secondary" onClick={() => setForm({ kind: 'day', user_id: person, user_name: '', date: todayIso, status: 'present', first_clock_in: '09:30', last_clock_out: '', total_working_hours: '0', adding: true })}>Add attendance</button>}
             </div>
             {days === null ? <p className="page-subtitle">Loading…</p> : (
               <table className="data-table">
@@ -302,10 +310,18 @@ export default function Attendance() {
       </div>
 
       {form && (
-        <Modal title={form.kind === 'correction' ? 'Request an attendance correction' : form.kind === 'wfh' ? 'Request work from home' : `Edit attendance: ${form.user_name}, ${fmtDate(form.date)}`} onClose={() => setForm(null)} dismissible={false}>
+        <Modal title={form.kind === 'correction' ? 'Request an attendance correction' : form.kind === 'wfh' ? 'Request work from home' : form.adding ? 'Add attendance' : `Edit attendance: ${form.user_name}, ${fmtDate(form.date)}`} onClose={() => setForm(null)} dismissible={false}>
           {form.kind === 'correction' && <>{field('date', 'Date *', 'date')}{field('first_clock_in', 'Clock in', 'time')}{field('last_clock_out', 'Clock out', 'time')}</>}
           {form.kind === 'wfh' && <>{field('start_date', 'From *', 'date')}{field('end_date', 'To *', 'date')}</>}
           {form.kind === 'day' && <>
+            {form.adding && <>
+              <label className="form-label">Person *
+                <select className="form-input" value={form.user_id} onChange={(e) => set('user_id', e.target.value)}>
+                  <option value="">Choose…</option>
+                  {people.filter((u) => mayDecide(u.role)).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select></label>
+              {field('date', 'Date *', 'date')}
+            </>}
             <label className="form-label">Status
               <select className="form-input" value={form.status} onChange={(e) => set('status', e.target.value)}>
                 {['present', 'late', 'half_day', 'absent'].map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}

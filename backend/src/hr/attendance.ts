@@ -155,14 +155,14 @@ async function clock(req: AuthRequest, res: Response, type: 'in' | 'out') {
 router.post('/clock-in', clockLimiter, (req: AuthRequest, res) => clock(req, res, 'in'));
 router.post('/clock-out', clockLimiter, (req: AuthRequest, res) => clock(req, res, 'out'));
 
-// Daily summaries: admins and managers see everyone but admins (as HRMS), others only themselves
+// Daily summaries: admins see everyone, managers everyone but admins, others only themselves
 router.get('/days', async (req: AuthRequest, res: Response) => {
   const { from, to } = req.query as Record<string, string>;
   if ((from && !DATE_RE.test(from)) || (to && !DATE_RE.test(to))) { res.status(400).json({ error: 'Dates must be YYYY-MM-DD' }); return; }
   try {
     const q = getDB()('hr_attendance_daily as d').join('users as u', 'u.id', 'd.user_id').select('d.*', 'u.name as user_name', 'u.role as user_role').orderBy('d.date', 'desc').limit(1000);
     if (req.user!.role === 'employee') q.where('d.user_id', req.user!.id);
-    else { q.whereNot('u.role', 'admin'); if (req.query.user_id) q.where('d.user_id', Number(req.query.user_id)); }
+    else { if (req.user!.role !== 'admin') q.whereNot('u.role', 'admin'); if (req.query.user_id) q.where('d.user_id', Number(req.query.user_id)); }
     if (from) q.where('d.date', '>=', from); if (to) q.where('d.date', '<=', to);
     res.json((await q).map((d: any) => ({ ...d, date: ymd(d.date), total_working_hours: Number(d.total_working_hours), total_break_time: Number(d.total_break_time) })));
   } catch { res.status(500).json({ error: 'Failed to load attendance' }); }
