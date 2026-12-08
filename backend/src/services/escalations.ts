@@ -1,12 +1,17 @@
 // Escalations the WhatsApp bot raises against an employee (acceptance not given in time, or work 24h past its deadline).
-// Each is stored per employee and reviewed by a manager or admin: confirmed ones count against the employee, rejected ones don't.
+// Each is stored per employee and confirmed at once (counts against the employee). An admin can revoke one (stored as
+// 'rejected', with a reason): revoked ones don't count. A revoked one can be confirmed again.
 import { Knex } from 'knex';
 import { Actor, ServiceError } from './access';
 
 export type EscalationKind = 'acceptance' | 'delayed';
 
 export async function ensureEscalationSchema(db: Knex): Promise<void> {
-  if (await db.schema.hasTable('employee_escalations')) return;
+  if (await db.schema.hasTable('employee_escalations')) {
+    // Since 8 Dec 2026 escalations no longer wait for review: any still waiting are confirmed as they were raised
+    await db('employee_escalations').where({ status: 'pending' }).update({ status: 'confirmed', reviewed_by_name: 'Automatic', reviewed_at: new Date() });
+    return;
+  }
   await db.schema.createTable('employee_escalations', (t) => {
     t.increments('id').primary();
     t.integer('user_id').unsigned().notNullable().index();
@@ -30,7 +35,7 @@ export async function recordEscalation(db: Knex, a: { userIds: number[]; taskId:
   try {
     const task = await db('tasks').where({ id: a.taskId }).first('title');
     for (const uid of [...new Set(a.userIds.map(Number))].filter(Boolean)) {
-      await db('employee_escalations').insert({ user_id: uid, task_id: a.taskId, task_title: task?.title ?? null, kind: a.kind, reason: a.reason.slice(0, 500), event_key: a.eventKey.slice(0, 160), status: 'pending' })
+      await db('employee_escalations').insert({ user_id: uid, task_id: a.taskId, task_title: task?.title ?? null, kind: a.kind, reason: a.reason.slice(0, 500), event_key: a.eventKey.slice(0, 160), status: 'confirmed', reviewed_by_name: 'Automatic', reviewed_at: new Date() })
         .catch((e: any) => { if (!/unique|duplicate/i.test(String(e?.message))) throw e; });
     }
   } catch (e: any) { console.error('[escalations] could not record:', e?.message ?? e); }
@@ -63,13 +68,14 @@ export async function escalationCounts(db: Knex, actor: Actor) {
     .sort((a: any, b: any) => b.confirmed - a.confirmed || b.pending - a.pending);
 }
 
-// Confirm (counts against the employee) or reject (does not). Can be changed later, e.g. a mistaken reject.
+// Revoke (reject: no longer counts, admins only, reason required) or confirm again (undo a revoke).
 export async function reviewEscalation(db: Knex, actor: Actor & { name?: string }, id: number, decision: string, note?: string) {
   if (!['confirm', 'reject'].includes(decision)) throw new ServiceError(400, 'decision must be confirm or reject');
   const row = await scope(db, actor, db('employee_escalations as e').join('users as u', 'u.id', 'e.user_id').where('e.id', id).select('e.*').first());
   if (!row) throw new ServiceError(404, 'Escalation not found');
   if (Number(row.user_id) === Number(actor.id)) throw new ServiceError(403, 'You cannot review your own escalation');
-  if (decision === 'reject' && !String(note ?? '').trim()) throw new ServiceError(400, 'Please give a reason for rejecting it');
+  if (actor.role !== 'admin') throw new ServiceError(403, 'Only an admin can revoke or restore an escalation');
+  if (decision === 'reject' && !String(note ?? '').trim()) throw new ServiceError(400, 'Please give a reason for revoking it');
   await db('employee_escalations').where({ id }).update({
     status: decision === 'confirm' ? 'confirmed' : 'rejected', reviewed_by: actor.id, reviewed_by_name: actor.name ?? null,
     reviewed_at: new Date(), review_note: note ? String(note).slice(0, 500) : null,

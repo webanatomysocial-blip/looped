@@ -249,18 +249,22 @@ test('delayed work: step 1 crossed, step 2 warning at 4h, step 3 escalation at 2
   assert.deepEqual([...new Set(ok)], ['overdue3']);
 });
 
-test('escalations are stored against the employee, reviewed (confirm / reject with reason), and counted', async () => {
-  const { listEscalations, reviewEscalation, escalationCounts } = await import('./escalations');
+test('escalations are stored against the employee, confirmed at once, revocable only by an admin with a reason', async () => {
+  const { listEscalations, reviewEscalation, escalationCounts, ensureEscalationSchema } = await import('./escalations');
   const id = await task({ title: 'Escalate me', hours: 2 });
   const at = new Date(DEADLINE_MS + 24 * 3600_000 + MIN);
   await enqueueDeadlineAlerts(db(), at, 12);
   await enqueueDeadlineAlerts(db(), at, 12);
   const mgr = { id: U.mgr, role: 'manager', name: 'Mia' } as any;
-  const mine = (await listEscalations(db(), mgr, 'pending')).filter((r: any) => Number(r.task_id) === id);
-  assert.equal(mine.length, 1, 'one escalation, recorded once');
+  const admin = { id: U.admin ?? 999999, role: 'admin', name: 'Ada' } as any;
+  const mine = (await listEscalations(db(), mgr, 'confirmed')).filter((r: any) => Number(r.task_id) === id);
+  assert.equal(mine.length, 1, 'one escalation, recorded once, already confirmed');
   assert.equal(Number(mine[0].user_id), U.nit, 'against the person the work is with');
   assert.equal(mine[0].kind, 'delayed');
-  assert.equal((await db()('employee_escalations').where({ task_id: id })).length, 1);
+  assert.equal(mine[0].reviewed_by_name, 'Automatic');
+  let c = (await escalationCounts(db(), mgr)).find((x: any) => x.user_id === U.nit)!;
+  const base = c.confirmed; const baseRejected = c.rejected;
+  assert.ok(base >= 1, 'counts against the employee straight away');
 
   // Steps 1 and 2 are reminders, not escalations
   const early = await task({ title: 'Only warned', hours: 2 });
@@ -268,16 +272,19 @@ test('escalations are stored against the employee, reviewed (confirm / reject wi
   assert.equal((await db()('employee_escalations').where({ task_id: early })).length, 0);
 
   await assert.rejects(reviewEscalation(db(), { id: U.ravi, role: 'employee' } as any, mine[0].id, 'reject', 'x'), /Only managers and admins/);
-  await assert.rejects(reviewEscalation(db(), mgr, mine[0].id, 'reject', ''), /reason/);
-  await reviewEscalation(db(), mgr, mine[0].id, 'reject', 'Client delayed the inputs');
-  let c = (await escalationCounts(db(), mgr)).find((x: any) => x.user_id === U.nit)!;
-  assert.equal(c.confirmed, 0, 'a rejected escalation does not count');
-  assert.equal(c.rejected, 1);
-  await reviewEscalation(db(), mgr, mine[0].id, 'confirm');
+  await assert.rejects(reviewEscalation(db(), mgr, mine[0].id, 'reject', 'Client delayed the inputs'), /Only an admin/);
+  await assert.rejects(reviewEscalation(db(), admin, mine[0].id, 'reject', ''), /reason/);
+  await reviewEscalation(db(), admin, mine[0].id, 'reject', 'Client delayed the inputs');
   c = (await escalationCounts(db(), mgr)).find((x: any) => x.user_id === U.nit)!;
-  assert.equal(c.confirmed, 1, 'confirmed: counts against the employee');
-  const row = await db()('employee_escalations').where({ id: mine[0].id }).first();
-  assert.equal(row.reviewed_by_name, 'Mia');
+  assert.equal(c.confirmed, base - 1, 'a revoked escalation does not count');
+  assert.equal(c.rejected, baseRejected + 1);
+  await reviewEscalation(db(), admin, mine[0].id, 'confirm');
+  assert.equal((await db()('employee_escalations').where({ id: mine[0].id }).first()).reviewed_by_name, 'Ada');
+
+  // Old ones still waiting for review are confirmed when the app starts
+  const [old] = await db()('employee_escalations').insert({ user_id: U.nit, task_id: id, kind: 'acceptance', reason: 'old', event_key: 'old-pending', status: 'pending' });
+  await ensureEscalationSchema(db());
+  assert.equal((await db()('employee_escalations').where({ id: old }).first()).status, 'confirmed');
 
   // Another pod's manager sees none of it
   const [far] = await db()('users').insert({ name: 'Far', email: 'far@dl.test', password_hash: 'x', role: 'manager', pod: 'pod9' });

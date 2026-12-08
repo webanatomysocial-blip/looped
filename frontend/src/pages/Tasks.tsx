@@ -816,8 +816,14 @@ export default function Tasks() {
   }, [projectKey, loading]);
   const pickProject = (set: (v: number | 'all') => void, v: number | 'all') => { set(v); setPage(1); };
   // Employees on the tickets in view, A–Z, for the Employee filter
+  // Employees on the tickets in view, A–Z; with Pod 1 / Pod 2 picked, only that pod's people
+  const podOf = new Map(users.map((u: any) => [Number(u.id), String(u.pod ?? '').toLowerCase().replace(/\s+/g, '')]));
   const ticketEmployees = [...new Map(tasks.flatMap((t) => (t.assignees ?? []).filter((a: any) => a.assignee_role === 'employee').map((a: any) => [Number(a.user_id), String(a.name ?? 'Employee')] as [number, string]))).entries()]
+    .filter(([id]) => podTab === 'all' || podOf.get(id) === podTab)
     .sort((a, b) => a[1].localeCompare(b[1]));
+  const employeeKey = ticketEmployees.map(([id]) => id).join(',');
+  // A picked employee who is not in the chosen pod: back to My tickets
+  useEffect(() => { if (typeof employeeFilter === 'number' && !ticketEmployees.some(([id]) => id === employeeFilter)) setEmployeeFilter('mine'); }, [employeeKey]);
   // Every filter but the status tab: the tabs count from this, so each tab shows what clicking it would list
   const otherFilters = (t: any) => {
     // Mine: on the ticket in any role (assignee, reviewer, manager) or created it
