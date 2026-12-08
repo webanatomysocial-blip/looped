@@ -3,6 +3,7 @@
 // Nothing here changes an assignment. A failure to queue or send never rolls back or blocks the assignment.
 import { recordEscalation } from './escalations';
 import { Knex } from 'knex';
+import { inWorkHours, workMinutesBetween, WORK_END } from '../utils/workHours';
 import { renderCard, Card } from './reportCard';
 import { loadNotificationGroup } from '../assistant/settingsStore';
 import { getDB } from '../db';
@@ -562,11 +563,11 @@ export function deadlineAlertPercent(env: NodeJS.ProcessEnv = process.env): numb
   return Number.isFinite(n) && n >= 1 && n <= 50 ? n : 12;
 }
 
-// The deadline instant from the stored date and time, in Asia/Kolkata. With no time set, the end of that day is used.
+// The deadline instant from the stored date and time, in Asia/Kolkata. With no time set, the end of that work day (7 pm).
 export function deadlineInstant(dueDate: string, dueTime: string | null): number | null {
   const d = String(dueDate).slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
-  const t = dueTime && /^\d{2}:\d{2}$/.test(String(dueTime)) ? String(dueTime) : '23:59';
+  const t = dueTime && /^\d{2}:\d{2}$/.test(String(dueTime)) ? String(dueTime) : WORK_END;
   const ms = Date.parse(`${d}T${t}:00${DEADLINE_TZ_OFFSET}`);
   return Number.isFinite(ms) ? ms : null;
 }
@@ -597,11 +598,12 @@ export function buildDeadlineText(args: {
   return { text, mentions: mentionsOf(args.people), tags: tagsOf(args.people), ...pic };
 }
 
-// Delayed work is followed up in three steps: 1 deadline crossed, 2 warning, 3 escalation
+// Delayed work is followed up in three steps: 1 deadline crossed, 2 warning, 3 escalation.
+// afterMin counts working minutes only (9 am–7 pm India time): 4 working hours, then one full working day.
 export const OVERDUE_STEPS = [
   { level: 1, afterMin: 0, key: 'overdue' },
   { level: 2, afterMin: 4 * 60, key: 'overdue2' },
-  { level: 3, afterMin: 24 * 60, key: 'overdue3' },
+  { level: 3, afterMin: 10 * 60, key: 'overdue3' },
 ] as const;
 export function buildOverdueText(args: {
   title: string; project: string; dueLabel: string; minutesLate: number; status: string | null;
@@ -611,7 +613,8 @@ export function buildOverdueText(args: {
 }): { text: string; mentions: string[]; tags: Tag[]; card: Card; caption: string } {
   const level = args.level ?? 1;
   const leads = (args.leads ?? []).filter((p, i, a) => a.findIndex((q) => q.name === p.name) === i);
-  const late = args.minutesLate >= 120 ? `about ${plural(Math.round(args.minutesLate / 60), 'hour')}` : plural(args.minutesLate, 'minute');
+  // minutesLate is working time: "about 5 working hours"
+  const late = args.minutesLate >= 120 ? `about ${plural(Math.round(args.minutesLate / 60), 'working hour')}` : plural(args.minutesLate, 'working minute');
   const who = names(args.people);
   const copy = {
     1: { icon: '🚨', title: 'Deadline crossed',
@@ -648,6 +651,8 @@ const OVERDUE_LOOKBACK_HOURS = 24;   // a step that fell due longer ago than thi
 // instant, so neither repeats across passes, retries or restarts; a changed deadline is a new deadline with its own alerts.
 export async function enqueueDeadlineAlerts(db: Knex, now: Date = new Date(), percent = deadlineAlertPercent()): Promise<number> {
   if (!notificationGroupJid()) return 0;
+  // Nothing about deadlines is sent outside 9 am–7 pm: the delay clock is paused then and resumes next morning
+  if (!inWorkHours(now.getTime())) return 0;
   const start = await noticesSince(db);
   const nowMs = now.getTime();
   const tasks = await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id')
@@ -669,7 +674,7 @@ export async function enqueueDeadlineAlerts(db: Knex, now: Date = new Date(), pe
       && deadlineMs - (est * 3_600_000 * percent) / 100 >= start;
     // Crossed: the deadline passed after the start point, recently, and the task is still open
     // Only the latest step reached is sent (after an outage nobody gets steps 1-3 at once)
-    const lateMin = (nowMs - deadlineMs) / 60_000;
+    const lateMin = workMinutesBetween(deadlineMs, nowMs);
     const step = deadlineMs <= nowMs && deadlineMs >= start ? [...OVERDUE_STEPS].reverse().find((st) => lateMin >= st.afterMin) : undefined;
     const crossed = !!step && lateMin - step.afterMin <= OVERDUE_LOOKBACK_HOURS * 60;
     if (!approaching && !crossed) continue;
@@ -695,17 +700,17 @@ export async function enqueueDeadlineAlerts(db: Knex, now: Date = new Date(), pe
       if (!p.mention) continue;
       const me = [{ name: p.name, mention: null }];
       const built = crossed
-        ? buildOverdueText({ title: String(t.title), project, dueLabel: due, minutesLate: Math.max(1, Math.floor((nowMs - deadlineMs) / 60_000)), status: statusLabel(t, []) || null, people: me, level: step!.level })
+        ? buildOverdueText({ title: String(t.title), project, dueLabel: due, minutesLate: Math.max(1, lateMin), status: statusLabel(t, []) || null, people: me, level: step!.level })
         : buildDeadlineText({ title: String(t.title), project, dueLabel: due, minutesLeft: Math.max(1, Math.ceil((deadlineMs - nowMs) / 60_000)), people: me });
       if (await insertRow(db, { event_key: `${eventKey}:${p.mention.split('@')[0].slice(-12)}`, kind: 'deadline', task_id: Number(t.id), now, payload: { ...built, taskId: Number(t.id), to: p.mention } })) queued++;
     }
     // A crossed deadline is also posted in the group, tagging the people on it, their managers and the admins
     if (crossed) {
       const { managers, admins } = await leadsFor(db, Number(t.id), people.map((p: any) => Number(p.user_id)));
-      const built = buildOverdueText({ title: String(t.title), project, dueLabel: due, minutesLate: Math.max(1, Math.floor((nowMs - deadlineMs) / 60_000)), status: statusLabel(t, []) || null, people: list, leads: [...managers, ...admins], level: step!.level });
+      const built = buildOverdueText({ title: String(t.title), project, dueLabel: due, minutesLate: Math.max(1, lateMin), status: statusLabel(t, []) || null, people: list, leads: [...managers, ...admins], level: step!.level });
       if (await insertRow(db, { event_key: `${eventKey}:group`, kind: 'deadline', task_id: Number(t.id), now, payload: { ...built, taskId: Number(t.id) } })) {
         queued++;
-        if (step!.level === 3) await recordEscalation(db, { userIds: people.map((p: any) => Number(p.user_id)), taskId: Number(t.id), kind: 'delayed', reason: `Still not closed about ${Math.round((nowMs - deadlineMs) / 3_600_000)} hours after the deadline (due ${due})`, eventKey: `${eventKey}:group` });
+        if (step!.level === 3) await recordEscalation(db, { userIds: people.map((p: any) => Number(p.user_id)), taskId: Number(t.id), kind: 'delayed', reason: `Still not closed about ${Math.round(lateMin / 60)} working hours after the deadline (due ${due})`, eventKey: `${eventKey}:group` });
       }
     }
   }

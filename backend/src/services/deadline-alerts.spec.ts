@@ -79,7 +79,7 @@ test('threshold calculation scales with the allotted duration', () => {
 
 test('timezone: the stored date and time are read as Asia/Kolkata, and a missing time means end of day', () => {
   assert.equal(deadlineInstant('2030-11-20', '10:00'), DEADLINE_MS);
-  assert.equal(deadlineInstant('2030-11-20', null), Date.parse('2030-11-20T23:59:00+05:30'));
+  assert.equal(deadlineInstant('2030-11-20', null), Date.parse('2030-11-20T19:00:00+05:30'));
   assert.equal(deadlineInstant('not-a-date', '10:00'), null);
 });
 
@@ -209,7 +209,7 @@ test('deadline crossed: one alert once the deadline passes on an open task; none
   assert.deepEqual(rows.map((r: any) => Number(r.task_id)).sort(), [open, noEstimate].sort(), 'open tasks only, once each, estimate not needed');
   const p = JSON.parse(rows.find((r: any) => Number(r.task_id) === open).payload);
   const f = Object.fromEntries(p.card.fields.map((x: any) => [x.label, x.value]));
-  assert.equal(f['Overdue by'], '25 minutes');
+  assert.equal(f['Overdue by'], '25 working minutes');
   assert.equal(f['Was due'], '20 Nov, 10:00 am (IST)');
   assert.match(p.caption, /^🚨 \*Deadline crossed\*\n\n👉 /);
   const late = await task({ title: 'Crossed long ago', hours: 2 });

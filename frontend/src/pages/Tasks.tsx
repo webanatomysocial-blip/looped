@@ -1448,7 +1448,7 @@ export default function Tasks() {
                   </div>
                   <div className="drawer-info-field">
                     <div className="drawer-info-label">Due time</div>
-                    <input type="time" className="form-input" style={{ fontSize: 12 }} value={form.due_time} onChange={(e) => setForm({ ...form, due_time: e.target.value })} />
+                    <input type="time" min="09:00" max="19:00" title="Between 9:00 am and 7:00 pm" className="form-input" style={{ fontSize: 12 }} value={form.due_time} onChange={(e) => setForm({ ...form, due_time: e.target.value })} />
                   </div>
                   <div className="drawer-info-field">
                     <div className="drawer-info-label">Est. time</div>
@@ -1959,7 +1959,7 @@ export default function Tasks() {
                   </div>
                   <div className="drawer-info-field">
                     <div className="drawer-info-label">Due time</div>
-                    <input type="time" className="form-input" style={{ fontSize: 12 }} value={editForm.due_time} onChange={(e) => setEditForm({ ...editForm, due_time: e.target.value })} />
+                    <input type="time" min="09:00" max="19:00" title="Between 9:00 am and 7:00 pm" className="form-input" style={{ fontSize: 12 }} value={editForm.due_time} onChange={(e) => setEditForm({ ...editForm, due_time: e.target.value })} />
                   </div>
                   <div className="drawer-info-field" style={{ gridColumn: '1 / -1' }}>
                     <div className="drawer-info-label">Estimated time (Capacity hours)</div>
