@@ -2,6 +2,7 @@
 // chunks uploaded in order (retried until they arrive). One question at a time with a timer. Activity such as leaving
 // the tab or exiting fullscreen is logged for the reviewers: it is an indicator, never an automatic decision.
 import { useEffect, useRef, useState } from 'react';
+import { Mic, Video, Maximize } from 'lucide-react';
 import { useLocation, useParams } from 'react-router-dom';
 import { careersApi } from '../services/api';
 import { CareersShell, CareersProblem } from './Careers';
@@ -462,12 +463,11 @@ export default function CareerInterview() {
       <footer className="ivm-bar">
         <div className="ivm-meta"><b>Answer out loud</b> · take your time{pending > 2 && phase === 'live' ? ` · uploading ${pending} parts` : ''}</div>
         <div className="ivm-ctrls">
-          <span className="ivm-c" title="Microphone is on for the whole interview" aria-label="Microphone on">🎙</span>
-          <span className="ivm-c" title="Camera is on for the whole interview" aria-label="Camera on">📷</span>
-          {!document.fullscreenElement && <button type="button" className="ivm-c ivm-c--btn" title="Full screen" aria-label="Full screen" onClick={() => document.documentElement.requestFullscreen?.().catch(() => undefined)}>⛶</button>}
+          <span className="ivm-live" title="Your microphone and camera stay on for the whole interview"><Mic size={15} /><Video size={15} />Recording</span>
+          {!document.fullscreenElement && <button type="button" className="ivm-c ivm-c--btn" title="Full screen" aria-label="Full screen" onClick={() => document.documentElement.requestFullscreen?.().catch(() => undefined)}><Maximize size={18} /></button>}
           {phase === 'live' && st.current && <button type="button" className="ivm-next" onClick={next}>{st.current.position + 1 === total ? 'Finish interview' : 'Next question →'}</button>}
         </div>
-        <div className="ivm-status"><i />Mic &amp; camera on</div>
+        <div className="ivm-status" />
       </footer>
     </div>
   );

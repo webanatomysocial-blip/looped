@@ -484,3 +484,6 @@
   .ivm-meta, .ivm-status { display: none; } .ivm-bar { justify-content: center; }
   .ivm-self { right: 20px; bottom: 108px; width: 132px; } .ivm-self--small { width: 84px; }
 }
+/* Status only (not a switch): mic and camera stay on for the whole recorded interview */
+.ivm-live { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 18px; background: rgba(129,201,149,.12); color: #81c995; font-size: 13px; font-weight: 600; cursor: default; user-select: none; }
+.ivm-live svg { flex: none; }
