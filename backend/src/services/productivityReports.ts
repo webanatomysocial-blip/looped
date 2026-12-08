@@ -89,13 +89,16 @@ export interface TaskLine { id: number; title: string; project: string; priority
 // nowMs is the moment the tasks are judged at: a task completed after it still counts as open, and overdue means its
 // deadline had passed by then. Reports pass their scheduled time, so a late run sees the same picture as an on-time one.
 export async function employeeTasks(db: Knex, nowMs: number, projectIds: number[] | null = null, employeeIds: number[] | null = null): Promise<{ employees: { id: number; name: string }[]; tasks: Map<number, TaskLine[]> }> {
-  const empQuery = db('users').where({ role: 'employee' }).orderBy('name');
+  // A pod's people (employeeIds given) include its managers; "everyone" (null) stays employees only
+  const empQuery = db('users').whereIn('role', employeeIds ? ['employee', 'manager'] : ['employee']).whereNull('deactivated_at').orderBy('name');
   if (employeeIds) empQuery.whereIn('id', employeeIds);
   const employees = (await empQuery.select('id', 'name')).map((u: any) => ({ id: Number(u.id), name: String(u.name) }));
   const rowsQuery = db('task_assignees as ta').join('tasks as t', 't.id', 'ta.task_id').leftJoin('projects as p', 'p.id', 't.project_id');
   if (projectIds) rowsQuery.whereIn('t.project_id', projectIds);
   const rows = await rowsQuery
-    .where('ta.assignee_role', 'employee')
+    // Work assigned to the person, or a ticket stage where a manager reviews (their turn). Being a task's supervising
+    // manager (manager row, no stage) is not their own work.
+    .where((q: any) => q.where('ta.assignee_role', 'employee').orWhere((m: any) => m.where('ta.assignee_role', 'manager').whereNotNull('ta.stage_idx').whereNotNull('t.ticket_type_id')))
     .where((q: any) => q.whereNull('ta.skipped').orWhere('ta.skipped', 0))
     .where((q: any) => q.whereNull('ta.acceptance_status').orWhereNot('ta.acceptance_status', 'declined'))
     .whereNot('t.status', 'cancelled')
@@ -208,7 +211,7 @@ export async function eveningReport(db: Knex, now: Date, pod: Pod | null = null)
 // A pod and its employees, from users.pod in Loop. Employees with no pod get their own report so nobody is left out.
 export interface Pod { key: string; label: string; ids: number[] }
 export async function employeePods(db: Knex): Promise<Pod[]> {
-  const rows = await db('users').where({ role: 'employee' }).select('id', 'pod');
+  const rows = await db('users').whereIn('role', ['employee', 'manager']).whereNull('deactivated_at').select('id', 'role', 'pod');
   const by = new Map<string, number[]>();
   for (const r of rows) { const k = r.pod ? String(r.pod).trim().toLowerCase() : ''; by.set(k, [...(by.get(k) ?? []), Number(r.id)]); }
   const label = (k: string) => (k ? k.replace(/^pod\s*/i, 'POD ').toUpperCase().replace(/^POD (\S)/, 'POD $1') : 'No pod');

@@ -315,6 +315,9 @@ export async function processOutbox(db: Knex, sender: GroupSender, now: Date = n
       let pods: string[] = []; try { pods = JSON.parse(t?.crosspod_pods ?? '[]') ?? []; } catch { pods = []; }
       if (!t || t.status !== 'pending_approval' || !pods.includes(payload.pod)) { await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue; }
     }
+    if (row.kind === 'approval_reminder' && !(await approvalStillWaiting(db, payload.waiting))) {
+      await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue;
+    }
     if (row.kind === 'reminder' && payload.ticketId) {
       // A ticket reminder is sent only while the same person still has not accepted the stage
       if (!(await stillWaiting(db, payload))) { await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue; }
@@ -485,8 +488,10 @@ const FOLLOWUP_SINCE = 'followups_since';
 const CROSSPOD_SINCE = 'crosspod_since';
 // "Your turn" messages when a ticket moves on: their own start point too (no messages about earlier hand-overs)
 const TURN_SINCE = 'turn_since';
+// Approval reminders (private at 5 minutes, group with admins at 10): their own start point too
+const APPROVAL_SINCE = 'approval_reminders_since';
 export async function markNoticesStart(db: Knex, now: Date = new Date()): Promise<void> {
-  for (const name of [SINCE, FOLLOWUP_SINCE, CROSSPOD_SINCE, TURN_SINCE]) {
+  for (const name of [SINCE, FOLLOWUP_SINCE, CROSSPOD_SINCE, TURN_SINCE, APPROVAL_SINCE]) {
     if (await db('assistant_settings').where({ name }).first('name').catch(() => null)) continue;
     await db('assistant_settings').insert({ name, value: String(now.getTime()), updated_at: now }).catch(() => undefined);
   }
@@ -1081,6 +1086,86 @@ export async function enqueueInterviewNotices(db: Knex, now: Date = new Date()):
       const people = missing.filter((u) => ppl.has(u)).map((u) => ppl.get(u)!);
       if (people.length && await insertRow(db, { event_key: key('group'), kind: 'interview', task_id: 0, now,
         payload: { ...buildInterviewText('group', { ...base, people }), iv: { scheduleId: Number(s.id), startMs, userIds: missing, after: true } } })) queued++;
+    }
+  }
+  return queued;
+}
+
+
+// ── Approvals waiting on a manager ──
+// A ticket or task waiting for a manager's approval (created by an employee, or work from another pod) or at a manager's
+// review stage. 5 minutes later the manager gets a private reminder; at 10 minutes, if it still waits, the group is told,
+// tagging the manager and the admins. Once each per wait; nothing is sent once it has been decided.
+export const APPROVAL_DM_MIN = 5;
+export const APPROVAL_GROUP_MIN = 10;
+const APPROVAL_WINDOW_MIN = 24 * 60;   // older waits are not chased again (e.g. after a long WhatsApp outage)
+type Waiting = { taskId: number; what: 'approval' | 'review'; sinceMs: number };
+
+async function approvalStillWaiting(db: Knex, w: Waiting | undefined): Promise<boolean> {
+  if (!w) return false;
+  const t = await db('tasks').where({ id: w.taskId }).first('status', 'xlr8_status');
+  if (!t) return false;
+  return w.what === 'approval' ? t.status === 'pending_approval' : t.xlr8_status === 'pending_manager' && !['completed', 'cancelled'].includes(t.status);
+}
+
+async function podManagerIds(db: Knex, pods: string[]): Promise<number[]> {
+  const keys = pods.map((p) => String(p).trim().toLowerCase()).filter(Boolean);
+  if (!keys.length) return [];
+  return (await db('users').where({ role: 'manager' }).whereNull('deactivated_at').whereIn(db.raw('LOWER(TRIM(pod))') as any, keys).pluck('id')).map(Number);
+}
+
+export function buildApprovalReminder(args: { title: string; project: string; what: 'approval' | 'review'; minutes: number; link: string | null; approvers: { name: string; mention: string | null }[]; admins?: { name: string; mention: string | null }[]; toGroup: boolean }) {
+  const kindText = args.what === 'approval' ? 'waiting for approval' : 'waiting for your review';
+  const head = heading('⏳', args.toGroup ? `Still ${args.what === 'approval' ? 'waiting for approval' : 'waiting for review'} (${args.minutes} min)` : `Reminder: ${kindText}`);
+  const ask = args.toGroup
+    ? `${names(args.approvers)}, this has been waiting ${args.minutes} minutes. Please ${args.what === 'approval' ? 'approve or reject it' : 'review it'} in Loop.${args.admins?.length ? `\n\nFor your attention: ${names(args.admins)}` : ''}`
+    : `Hi ${firstName(args.approvers[0]?.name ?? 'there')}, this has been ${kindText} for ${args.minutes} minutes. Please ${args.what === 'approval' ? 'approve or reject it' : 'review it'} in Loop.`;
+  const people = [...args.approvers, ...(args.admins ?? [])];
+  const text = compose(head, ask + (args.link ? `\n\n🔗 ${args.link}` : ''), [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '']);
+  return args.toGroup ? { text, mentions: mentionsOf(people), tags: tagsOf(people) } : { text, mentions: [] as string[], tags: [] as Tag[] };
+}
+
+export async function enqueueApprovalReminders(db: Knex, now: Date = new Date()): Promise<number> {
+  const start = await settingMs(db, APPROVAL_SINCE);
+  const nowMs = now.getTime();
+  const items: { t: any; what: 'approval' | 'review'; sinceMs: number; approverIds: number[]; crossPod: boolean }[] = [];
+  // Waiting for approval: the pods named on cross-pod work, else the managers of the project's pod
+  for (const t of await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id').where('t.status', 'pending_approval')
+    .select('t.id', 't.title', 't.created_at', 't.ticket_type_id', 't.crosspod_pods', 'p.name as project_name', 'p.pod as project_pod')) {
+    let pods: string[] = []; try { pods = JSON.parse(t.crosspod_pods ?? '[]') ?? []; } catch { pods = []; }
+    const log = t.ticket_type_id ? await db('xlr8_ticket_log').where({ task_id: t.id }).whereIn('action', ['crosspod_requested', 'created']).orderBy('id', 'desc').first('created_at').catch(() => null) : null;
+    items.push({ t, what: 'approval', sinceMs: toMs(log?.created_at ?? t.created_at), approverIds: await podManagerIds(db, pods.length ? pods : [t.project_pod]), crossPod: pods.length > 0 });
+  }
+  // At a manager's review stage: the manager named on the stage, else the project's pod managers
+  for (const t of await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id').where('t.xlr8_status', 'pending_manager').whereNotIn('t.status', ['completed', 'cancelled', 'pending_approval', 'draft'])
+    .select('t.id', 't.title', 't.created_at', 't.xlr8_assignee_id', 'p.name as project_name', 'p.pod as project_pod')) {
+    const log = await db('xlr8_ticket_log').where({ task_id: t.id, to_state: 'pending_manager' }).orderBy('id', 'desc').first('created_at').catch(() => null);
+    const assignee = t.xlr8_assignee_id ? await db('users').where({ id: t.xlr8_assignee_id, role: 'manager' }).first('id') : null;
+    items.push({ t, what: 'review', sinceMs: toMs(log?.created_at ?? t.created_at), approverIds: assignee ? [Number(assignee.id)] : await podManagerIds(db, [t.project_pod]), crossPod: false });
+  }
+  let queued = 0;
+  for (const it of items) {
+    if (!Number.isFinite(it.sinceMs) || it.sinceMs < start || !it.approverIds.length) continue;
+    const mins = (nowMs - it.sinceMs) / 60_000;
+    if (mins < APPROVAL_DM_MIN || mins > APPROVAL_WINDOW_MIN) continue;
+    const waiting: Waiting = { taskId: Number(it.t.id), what: it.what, sinceMs: it.sinceMs };
+    const ppl = await peopleFor(db, it.approverIds);
+    const approvers = it.approverIds.map((id) => ppl.get(id)).filter((p): p is { name: string; mention: string | null } => !!p);
+    const base = { title: String(it.t.title), project: it.t.project_name ? String(it.t.project_name) : '', what: it.what, link: await shareLink(db, Number(it.t.id)), approvers };
+    // Private reminder at 5 minutes (cross-pod approvals already have their own private reminders)
+    if (!it.crossPod) for (const id of it.approverIds) {
+      const who = ppl.get(id);
+      if (!who?.mention) continue;
+      const msg = buildApprovalReminder({ ...base, approvers: [who], minutes: APPROVAL_DM_MIN, toGroup: false });
+      if (await insertRow(db, { event_key: `apprem:dm:${it.what}:${it.t.id}:${it.sinceMs}:${id}`, kind: 'approval_reminder', task_id: Number(it.t.id), now, payload: { ...msg, to: who.mention, waiting } })) queued++;
+    }
+    // Group at 10 minutes, tagging the approvers and the admins
+    if (mins >= APPROVAL_GROUP_MIN) {
+      const adminIds = (await db('users').where({ role: 'admin' }).whereNull('deactivated_at').pluck('id')).map(Number);
+      const ap = await peopleFor(db, adminIds);
+      const admins = adminIds.map((id) => ap.get(id)).filter((p): p is { name: string; mention: string | null } => !!p);
+      const msg = buildApprovalReminder({ ...base, admins, minutes: APPROVAL_GROUP_MIN, toGroup: true });
+      if (await insertRow(db, { event_key: `apprem:grp:${it.what}:${it.t.id}:${it.sinceMs}`, kind: 'approval_reminder', task_id: Number(it.t.id), now, payload: { ...msg, waiting } })) queued++;
     }
   }
   return queued;

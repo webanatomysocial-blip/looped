@@ -354,3 +354,47 @@ test('morning roll call: in time by 9:15, late after (or not in yet), leave left
   assert.equal((await morningAttendance(d, p1, day)).text, '', 'no roll call on a holiday');
   await d('users').where({ id: sam }).del();
 });
+
+test('pod reports include the pod\'s managers: their own work and review stages count, supervising a task does not', async () => {
+  const { employeePods, morningReport } = await import('./productivityReports');
+  const d = db();
+  const [own] = await d('tasks').insert({ title: 'Mia own work', project_id: U.P, created_by: U.mgr, status: 'pending', priority: 'medium', due_date: '2026-11-10', due_time: '10:00' });
+  await d('task_assignees').insert({ task_id: own, user_id: U.mgr, assignee_role: 'employee', acceptance_status: 'accepted', assigned_at: ist('2026-11-09T10:00:00') });
+  const [sup] = await d('tasks').insert({ title: 'Mia supervises', project_id: U.P, created_by: U.mgr, status: 'pending', priority: 'medium', due_date: '2026-11-10' });
+  await d('task_assignees').insert({ task_id: sup, user_id: U.mgr, assignee_role: 'manager', acceptance_status: 'accepted', assigned_at: ist('2026-11-09T10:00:00') });
+  const p1 = (await employeePods(d)).find((p) => p.key === 'pod1')!;
+  assert.ok(p1.ids.includes(U.mgr), 'the manager is in their pod');
+  const r = await morningReport(d, ist('2026-12-01T09:16:00'), p1);
+  const mia = r.card.rows.find((x) => x.name === 'Mia');
+  assert.ok(mia, 'the manager has a row in the report');
+  assert.equal(mia!.values[2], 1, 'one overdue: their own work, not the task they supervise');
+  await d('task_assignees').whereIn('task_id', [own, sup]).del(); await d('tasks').whereIn('id', [own, sup]).del();
+});
+
+test('approvals waiting on a manager: private reminder at 5 minutes, group with the manager and admins at 10, nothing once decided', async () => {
+  const { enqueueApprovalReminders, processOutbox } = await import('./assignmentNotices');
+  const d = db();
+  await d('whatsapp_outbox').del();
+  const [adm] = await d('users').insert({ name: 'Ada Admin', email: 'ada@rep.test', password_hash: 'x', role: 'admin' });
+  const link = (uid: number, lid: string) => d('assistant_identities').insert({ user_id: uid, channel: 'whatsapp', external_sender_id: `lid:${lid}`, status: 'active', active_sender_key: `whatsapp:lid:${lid}`, active_user_key: `${uid}:whatsapp`, linked_via: 'admin', verified_at: new Date() });
+  await link(U.mgr, '9100000881'); await link(Number(adm), '9100000882');
+  const created = ist('2026-12-02T10:00:00');
+  const [tid] = await d('tasks').insert({ title: 'Needs approval', project_id: U.P, created_by: U.nit, status: 'pending_approval', priority: 'medium', created_at: created });
+  const at = (min: number) => new Date(created.getTime() + min * 60_000);
+  assert.equal(await enqueueApprovalReminders(d, at(4)), 0, 'nothing before 5 minutes');
+  assert.equal(await enqueueApprovalReminders(d, at(6)), 1, 'private reminder to the pod manager');
+  const dm = await d('whatsapp_outbox').where({ kind: 'approval_reminder' }).first();
+  assert.equal(JSON.parse(dm.payload).to, '9100000881@lid');
+  assert.equal(await enqueueApprovalReminders(d, at(8)), 0, 'once');
+  assert.equal(await enqueueApprovalReminders(d, at(11)), 1, 'group message at 10 minutes');
+  const grp = JSON.parse((await d('whatsapp_outbox').where({ kind: 'approval_reminder' }).orderBy('id', 'desc').first()).payload);
+  assert.ok(!grp.to, 'to the group');
+  assert.deepEqual(grp.mentions.sort(), ['9100000881@lid', '9100000882@lid'], 'the manager and the admin are tagged');
+  // Decided before it went out: cancelled, not sent
+  await d('tasks').where({ id: tid }).update({ status: 'todo' });
+  const sent: string[] = [];
+  await processOutbox(d, { isConnected: () => true, sendGroup: async (dest: string) => { sent.push(dest); return true; } } as any, at(11));
+  assert.equal(sent.length, 0);
+  assert.equal((await d('whatsapp_outbox').where({ kind: 'approval_reminder', status: 'cancelled' })).length, 2);
+  await d('assistant_identities').whereIn('user_id', [U.mgr, Number(adm)]).del(); await d('users').where({ id: adm }).del(); await d('tasks').where({ id: tid }).del();
+});
