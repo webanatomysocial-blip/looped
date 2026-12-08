@@ -1,20 +1,32 @@
 // Display stage for a task: Waiting → Accepted → Working → Submitted → Approved, or Rework after a rejection.
-// Labels only — the stored task statuses are unchanged. Pending Approval, Draft and Delayed keep their names.
+// Labels only — the stored task statuses are unchanged. Same words everywhere: Pending, Working, In review, Rework, Overdue, Completed.
 export type TaskStage = 'pending_approval' | 'draft' | 'rejected' | 'waiting' | 'accepted' | 'working' | 'submitted' | 'rework' | 'overdue' | 'approved';
 
 export const TASK_STAGE_LABELS: Record<TaskStage | 'all', string> = {
   all: 'All',
-  pending_approval: 'Pending Approval',
+  pending_approval: 'Awaiting approval',
   draft: 'Draft',
-  rejected: 'Rejected',
-  waiting: 'Waiting',
+  rejected: 'Request rejected',
+  waiting: 'Not accepted',
   accepted: 'Accepted',
   working: 'Working',
-  submitted: 'Submitted',
+  submitted: 'In review',
   rework: 'Rework',
-  overdue: 'Delayed',
-  approved: 'Approved',
+  overdue: 'Overdue',
+  approved: 'Completed',
 };
+
+// The ticket tabs, in the order a ticket moves. Same words as the dashboard and the WhatsApp reports; the row badge
+// keeps the finer detail (e.g. "Not accepted" vs "Accepted" inside Pending).
+export const TASK_TABS: { key: string; label: string; stages: TaskStage[] }[] = [
+  { key: 'requests', label: 'Requests', stages: ['pending_approval', 'draft', 'rejected'] },
+  { key: 'pending', label: 'Pending', stages: ['waiting', 'accepted'] },
+  { key: 'working', label: 'Working', stages: ['working'] },
+  { key: 'in_review', label: 'In review', stages: ['submitted'] },
+  { key: 'rework', label: 'Rework', stages: ['rework'] },
+  { key: 'overdue', label: 'Overdue', stages: ['overdue'] },
+  { key: 'completed', label: 'Completed', stages: ['approved'] },
+];
 
 // Reuse the existing badge colours
 export const TASK_STAGE_BADGE: Record<TaskStage, string> = {

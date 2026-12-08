@@ -231,12 +231,12 @@ export async function queueAssignmentNotice(db: Knex, args: {
 }
 
 // The status as the Loop app shows it (same labels), from the saved task: never a fixed text
-const TASK_STATUS: Record<string, string> = { todo: 'Waiting', in_progress: 'Working', in_review: 'Submitted', on_hold: 'On hold', completed: 'Approved', draft: 'Draft', overdue: 'Delayed', pending_approval: 'Pending Approval', changes_requested: 'Changes requested' };
-const TICKET_STATUS: Record<string, string> = { pending_manager: 'Needs Manager', pending_assignee: 'Waiting', in_progress: 'Working', pending_admin: 'Admin Review', pending_client: 'Client Review', completed: 'Approved', pending_crosspod: 'Awaiting Approval', needs_reassignment: 'Needs Reassignment', pending_approval: 'Pending Approval' };
+const TASK_STATUS: Record<string, string> = { todo: 'Pending', in_progress: 'Working', in_review: 'In review', on_hold: 'On hold', completed: 'Completed', draft: 'Draft', overdue: 'Overdue', pending_approval: 'Awaiting approval', changes_requested: 'Changes requested' };
+const TICKET_STATUS: Record<string, string> = { pending_manager: 'Needs Manager', pending_assignee: 'Pending', in_progress: 'Working', pending_admin: 'Admin Review', pending_client: 'Client Review', completed: 'Completed', pending_crosspod: 'Awaiting Approval', needs_reassignment: 'Needs Reassignment', pending_approval: 'Awaiting approval' };
 export function statusLabel(t: { status?: string | null; ticket_type_id?: unknown; xlr8_status?: string | null }, names: string[]): string {
   const raw = t.ticket_type_id ? String(t.xlr8_status ?? '') : String(t.status ?? '');
   const label = (t.ticket_type_id ? TICKET_STATUS : TASK_STATUS)[raw] ?? raw.replace(/_/g, ' ');
-  return label === 'Waiting' && names.length ? `Waiting for ${names.join(', ')} to accept` : label;
+  return label === 'Pending' && names.length ? `Waiting for ${names.join(', ')} to accept` : label;
 }
 
 // "21 Nov, 5:30 pm (IST)" when a time is saved, "21 Nov" when only a date is: never a made-up time

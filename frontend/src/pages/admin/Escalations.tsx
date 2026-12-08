@@ -8,7 +8,7 @@ import TaskViewDrawer from '../../components/UI/TaskViewDrawer';
 
 const when = (v: any) => { const d = /^\d+$/.test(String(v)) ? new Date(Number(v)) : new Date(String(v).includes('T') || String(v).endsWith('Z') ? v : String(v).replace(' ', 'T') + 'Z'); const p = (n: number) => String(n).padStart(2, '0'); return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 const STATUS: Record<string, [string, string]> = { pending: ['To review', '#b45309'], confirmed: ['Confirmed', '#b52028'], rejected: ['Rejected', '#64748b'] };
-const KIND: Record<string, string> = { acceptance: 'Not accepted in time', delayed: 'Delayed work' };
+const KIND: Record<string, string> = { acceptance: 'Not accepted in time', delayed: 'Overdue work' };
 
 export default function Escalations() {
   const [tab, setTab] = useState<'pending' | 'confirmed' | 'rejected' | ''>('pending');

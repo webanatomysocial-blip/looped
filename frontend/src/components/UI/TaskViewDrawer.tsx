@@ -431,7 +431,7 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
                       const done = d.status === 'completed';
                       return (
                         <button key={d.id} type="button" onClick={() => setTaskId(Number(d.id))} aria-current={on ? 'true' : undefined}
-                          title={done ? 'Completed' : d.status === 'overdue' ? 'Delayed' : 'Open'}
+                          title={done ? 'Completed' : d.status === 'overdue' ? 'Overdue' : 'Open'}
                           style={{ fontSize: 12, fontWeight: 600, padding: '4px 10px', borderRadius: 99, cursor: 'pointer',
                             border: `1px solid ${on ? 'var(--ink)' : 'var(--sand-border)'}`, background: on ? 'var(--ink)' : '#fff',
                             color: on ? '#fff' : done ? '#257a50' : 'var(--ink)' }}>

@@ -14,8 +14,8 @@ const STATUS_BAR_COLOR: Record<string, string> = {
 };
 
 const STATUS_LABEL: Record<string, string> = {
-  todo: 'Waiting / Accepted', in_progress: 'Working', in_review: 'Submitted',
-  overdue: 'Overdue', completed: 'Approved',
+  todo: 'Pending', in_progress: 'Working', in_review: 'In review',
+  overdue: 'Overdue', completed: 'Completed',
 };
 
 const STAT_VARIANT = ['yellow', 'green', 'blue', 'green', 'orange', 'purple'];

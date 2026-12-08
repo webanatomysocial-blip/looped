@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import SendBackStagePicker from '../components/UI/SendBackStagePicker';
-import { taskStage, TASK_STAGE_LABELS, TASK_STAGE_BADGE } from '../utils/taskStatus';
+import { taskStage, TASK_STAGE_LABELS, TASK_STAGE_BADGE, TASK_TABS } from '../utils/taskStatus';
 import { fmtDateTime, toDate } from '../utils/date';
 import { useLocation, useNavigate } from 'react-router-dom';
 
@@ -110,7 +110,8 @@ export default function Tasks() {
   const [approvalTitle, setApprovalTitle]       = useState('');
   const [filterStatus, setFilterStatus]         = useState('all');
   const [clientFilter, setClientFilter]         = useState<number | 'all'>('all');
-  const [employeeFilter, setEmployeeFilter]     = useState<number | 'all'>('all');   // admins/managers: one employee's tickets (view only)
+  // Admins/managers open on their own tickets; they can switch to everyone or one employee (view only)
+  const [employeeFilter, setEmployeeFilter]     = useState<number | 'all' | 'mine'>('mine');
   const [openGroups, setOpenGroups]             = useState<Set<number>>(new Set());
   const [editTask, setEditTask]                 = useState<Task | null>(null);
   const [editTab, setEditTab]                   = useState<'edit' | 'history'>('edit');
@@ -786,8 +787,8 @@ export default function Tasks() {
   }, [tasks, location.state]);
   const [previewUser, setPreviewUser] = useState<{ name: string; role?: string; avatar_url: string } | null>(null);
 
-  const statuses = ['all', 'pending_approval', 'draft', 'rejected', 'waiting', 'accepted', 'working', 'submitted', 'rework', 'overdue', 'approved',
-    ...((user?.role === 'admin' || user?.role === 'manager') ? ['deleted'] : [])];
+  const statuses = ['all', ...TASK_TABS.map((t) => t.key), ...((user?.role === 'admin' || user?.role === 'manager') ? ['deleted'] : [])];
+  const tabOf = (key: string) => TASK_TABS.find((t) => t.key === key);
   // Deleted tab: tickets in the recycle bin, with Restore (and Delete forever for admins)
   const [deletedRows, setDeletedRows] = useState<any[] | null>(null);
   const loadDeleted = () => tasksApi.listDeleted().then(r => setDeletedRows(r.data)).catch(() => setDeletedRows([]));
@@ -817,15 +818,20 @@ export default function Tasks() {
   // Employees on the tickets in view, A–Z, for the Employee filter
   const ticketEmployees = [...new Map(tasks.flatMap((t) => (t.assignees ?? []).filter((a: any) => a.assignee_role === 'employee').map((a: any) => [Number(a.user_id), String(a.name ?? 'Employee')] as [number, string]))).entries()]
     .sort((a, b) => a[1].localeCompare(b[1]));
-  const beforeProject = tasks.filter((t) => {
-    if (filterStatus !== 'all' && taskStage(t) !== filterStatus) return false;
-    if (employeeFilter !== 'all' && !(t.assignees ?? []).some((a: any) => Number(a.user_id) === employeeFilter && a.assignee_role === 'employee')) return false;
+  // Every filter but the status tab: the tabs count from this, so each tab shows what clicking it would list
+  const otherFilters = (t: any) => {
+    // Mine: on the ticket in any role (assignee, reviewer, manager) or created it
+    if (employeeFilter === 'mine' && user?.role !== 'employee' && !(Number(t.created_by) === user?.id || (t.assignees ?? []).some((a: any) => Number(a.user_id) === user?.id))) return false;
+    if (typeof employeeFilter === 'number' && !(t.assignees ?? []).some((a: any) => Number(a.user_id) === employeeFilter && a.assignee_role === 'employee')) return false;
     if (dateBounds) {
       const created = t.created_at ? ymd(toDate(t.created_at) ?? new Date(NaN)) : '';
       if (!created || created.startsWith('NaN') || created < dateBounds[0] || created > dateBounds[1]) return false;
     }
-    return true;
-  });
+    return activeProject === 'all' || pidOf(t) === activeProject;
+  };
+  const inTab = (t: any, key: string) => key === 'all' || !!tabOf(key)?.stages.includes(taskStage(t));
+  const tabCount = (key: string) => tasks.filter((t) => otherFilters(t) && inTab(t, key)).length;
+  const beforeProject = tasks.filter((t) => inTab(t, filterStatus) && otherFilters(t));
   const filtered = activeProject === 'all' ? beforeProject : beforeProject.filter((t) => pidOf(t) === activeProject);
   // No client picked: one row per project, expandable to its tickets; pages count projects, not tickets
   const groupedView = clientFilter === 'all';
@@ -1033,7 +1039,7 @@ export default function Tasks() {
                           padding: '3px 10px', borderRadius: 99,
                           background: 'rgba(155,89,182,0.12)', color: 'var(--purple)',
                           border: '1px solid rgba(155,89,182,0.22)', whiteSpace: 'nowrap',
-                        }}>Submitted</span>
+                        }}>In review</span>
                       )}
                       {/* Timer controls — regular accepted tasks OR XLR8 in_progress tickets */}
                       {(user?.role === 'employee' || !!task.ticket_type_id) && task.status !== 'completed' &&
@@ -1188,7 +1194,8 @@ export default function Tasks() {
               <div className="filter-bar">
                 {statuses.map((s) => (
                   <button key={s} onClick={() => { setFilterStatus(s); setPage(1); }} className={`filter-tab${filterStatus === s ? ' active' : ''}`}>
-                    {s === 'deleted' ? 'Deleted' : (TASK_STAGE_LABELS as Record<string, string>)[s] ?? s}
+                    {s === 'deleted' ? 'Deleted' : s === 'all' ? 'All' : tabOf(s)?.label ?? s}
+                    {s !== 'deleted' && <span className="filter-tab__count">{tabCount(s)}</span>}
                   </button>
                 ))}
               </div>
@@ -1205,7 +1212,8 @@ export default function Tasks() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                     <span style={{ fontSize: 10, color: 'var(--ink-muted)', fontWeight: 600, paddingLeft: 2 }}>Employee</span>
                     <select className="form-input" aria-label="Employee" style={{ width: 170, fontSize: 12, padding: '7px 12px' }}
-                      value={employeeFilter} onChange={(e) => pickProject(setEmployeeFilter, e.target.value === 'all' ? 'all' : Number(e.target.value))}>
+                      value={employeeFilter} onChange={(e) => { setEmployeeFilter(e.target.value === 'all' || e.target.value === 'mine' ? e.target.value : Number(e.target.value)); setPage(1); }}>
+                      <option value="mine">My tickets</option>
                       <option value="all">All employees</option>
                       {ticketEmployees.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                     </select>
