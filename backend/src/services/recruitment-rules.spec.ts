@@ -215,3 +215,44 @@ test('a candidate who confirmed WhatsApp and writes to the bot is pointed to ema
   assert.ok(await candidateReply(getDB(), { senderId: 'opaque:x', conversationId: '919888888888@s.whatsapp.net' }, 99 * 3600_000));
   assert.equal(await candidateReply(getDB(), { senderId: '+919000011111', conversationId: '919000011111@s.whatsapp.net' }, 5000), undefined, 'unknown number: unchanged (silent)');
 });
+
+test('interview questions: 2 from the bank + 2–3 from the resume; any problem falls back to the full question bank', async () => {
+  const bank = (await R.roleQuestions(getDB(), null)).length;
+  const start = async (email: string, phone: string, ask: R.ResumeAsker) => {
+    const { ref } = await apply(jobB, email, phone);
+    const iv = await R.startInterview(getDB(), await at(ref, 'prelim_pending', { interview_expires_at: new Date(Date.now() + 86_400_000) }), { accepted: true, version: 'v1' }, Math.random, ask);
+    const qs = await getDB()('rec_interview_questions').where({ interview_id: iv.id }).orderBy('position');
+    const ev = await getDB()('rec_events').where({ interview_id: iv.id, type: 'interview_started' }).first();
+    return { qs, detail: String(ev.detail) };
+  };
+  const good = await start('ai1@x.test', '9666666661', async (_f, _m, _n, job) => [`At Acme, how did you speed up the ${job} dashboard?`, 'Walk us through the billing project you led and its result.', 'What did you change in the checkout flow at Zeta, and why?']);
+  assert.equal(good.qs.length, 5);
+  assert.ok(good.qs.slice(0, 2).every((q: any) => q.question_id != null), 'first two from the bank');
+  assert.ok(good.qs.slice(2).every((q: any) => q.question_id == null && q.category === 'From your resume'));
+  assert.match(good.detail, /2 from the question bank \+ 3 from the resume/);
+
+  for (const [i, ask] of ([
+    async () => { throw new Error('AI timed out'); },
+    async () => ['Only one question about your Acme work?'],
+  ] as R.ResumeAsker[]).entries()) {
+    const r = await start(`ai-fb${i}@x.test`, `966666667${i}`, ask);
+    assert.equal(r.qs.length, bank, 'falls back to the full question bank');
+    assert.ok(r.qs.every((q: any) => q.question_id != null));
+    assert.match(r.detail, /full question bank \(resume questions unavailable/);
+  }
+  // No AI configured (the default asker in tests): the full bank, never an error for the candidate
+  const { ref } = await apply(jobB, 'ai-none@x.test', '9666666680');
+  const iv = await R.startInterview(getDB(), await at(ref, 'prelim_pending', { interview_expires_at: new Date(Date.now() + 86_400_000) }), { accepted: true, version: 'v1' });
+  assert.equal(Number((await getDB()('rec_interview_questions').where({ interview_id: iv.id }).count({ n: '*' }).first() as any).n), bank);
+});
+
+test('resume questions: the AI answer is checked (JSON, 2–3 usable questions) and a thin resume is refused', async () => {
+  const { questionsFromResume } = await import('./resumeQuestions');
+  const text = 'Software engineer at Acme Corp 2021–2024. Built the billing service in Node.js and cut invoice errors by 40%. '.repeat(4);
+  const ai = (reply: string) => ({ name: 'mock', complete: async () => ({ text: reply, model: 'm', usage: { inputTokens: 0, outputTokens: 0 } }) });
+  assert.deepEqual(await questionsFromResume(text, 'Dev', ai(JSON.stringify({ questions: ['How did you build the billing service at Acme?', 'How did you measure the 40% drop in invoice errors?', 'x'] }))),
+    ['How did you build the billing service at Acme?', 'How did you measure the 40% drop in invoice errors?'], 'too-short entries dropped');
+  await assert.rejects(questionsFromResume(text, 'Dev', ai('not json')), /not JSON/);
+  await assert.rejects(questionsFromResume(text, 'Dev', ai('{"questions": ["Tell me about Acme billing work please?"]}')), /fewer than 2/);
+  await assert.rejects(questionsFromResume('short', 'Dev', ai('{}')), /too little/);
+});

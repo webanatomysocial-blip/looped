@@ -649,14 +649,16 @@ export async function shuffleOn(db: Knex, roleId: number | null): Promise<boolea
 const shuffled = <T,>(xs: T[], rand: () => number) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // Picks the questions once, at the start, and stores them: a refresh or a second visit resumes the same interview
-export async function startInterview(db: Knex, a: any, consent: { accepted: boolean; version: string }, rand: () => number = Math.random) {
+export type ResumeAsker = (file: string, mime: string, name: string, job: string) => Promise<string[]>;
+export const BANK_QUESTIONS_WITH_RESUME = 2;   // with resume questions: this many from the bank, then 2–3 about the resume
+export async function startInterview(db: Knex, a: any, consent: { accepted: boolean; version: string }, rand: () => number = Math.random, askResume?: ResumeAsker) {
   const existing = await db('rec_interviews').where({ application_id: a.id }).first();
   if (existing) return existing;
   if (!linkOpen(a)) throw new ServiceError(410, 'This interview link has expired or is no longer available.');
   const s = await getSettings(db);
   if (!consent.accepted || consent.version !== s.consent_version) throw new ServiceError(400, 'Please read and accept the recording consent to start');
   // Every active question for this role: the ones for all roles first, then the role's own, in the order they were added
-  const job = await db('rec_jobs').where({ id: a.job_id }).first('role_id');
+  const job = await db('rec_jobs').where({ id: a.job_id }).first('role_id', 'title');
   const all = await roleQuestions(db, job?.role_id ?? null);
   if (!all.length) throw new ServiceError(503, 'The interview is not ready yet. Please try again later.');
   // All-roles questions first, then the role's; each group in the saved order, or shuffled if that group's toggle is on
@@ -665,11 +667,28 @@ export async function startInterview(db: Knex, a: any, consent: { accepted: bool
     ...((await shuffleOn(db, null)) ? shuffled(general, rand) : general),
     ...(job?.role_id && (await shuffleOn(db, Number(job.role_id))) ? shuffled(own, rand) : own),
   ];
+  // Two bank questions, then two or three about the candidate's own resume. If anything goes wrong there, the
+  // candidate gets the full question bank as before; the reason is kept in the interview log for reviewers.
+  let questions: { question_id: number | null; category: string; text: string }[] = picked.map((q: any) => ({ question_id: q.id, category: q.category, text: q.text }));
+  let how = 'full question bank';
+  if (picked.length >= BANK_QUESTIONS_WITH_RESUME) {
+    try {
+      const ask = askResume ?? (await import('./resumeQuestions')).askFromResume;
+      const fromResume = await ask(a.resume_file ? path.join(resumeDir(), a.resume_file) : '', a.resume_mime || '', a.resume_name || '', job?.title || 'this role');
+      if (fromResume.length < 2) throw new Error('fewer than 2 resume questions');
+      const { RESUME_CATEGORY } = await import('./resumeQuestions');
+      questions = [...questions.slice(0, BANK_QUESTIONS_WITH_RESUME), ...fromResume.slice(0, 3).map((text) => ({ question_id: null, category: RESUME_CATEGORY, text }))];
+      how = `${BANK_QUESTIONS_WITH_RESUME} from the question bank + ${Math.min(3, fromResume.length)} from the resume`;
+    } catch (e: any) { how = `full question bank (resume questions unavailable: ${String(e?.message ?? 'error').slice(0, 120)})`; }
+  }
+  // Another tab may have started the interview while the resume questions were being written
+  const raced = await db('rec_interviews').where({ application_id: a.id }).first();
+  if (raced) return raced;
   const now = new Date();
   try {
     const [id] = await db('rec_interviews').insert({ application_id: a.id, status: 'in_progress', consent_at: now, consent_version: s.consent_version, seconds_per_question: s.seconds_per_question, current_position: 0, started_at: now, segments: '[]' });
-    await db('rec_interview_questions').insert(picked.map((q: any, i: number) => ({ interview_id: id, position: i, question_id: q.id, category: q.category, text: q.text })));
-    await db('rec_events').insert({ interview_id: id, type: 'interview_started', detail: `consent ${s.consent_version}`, at: now });
+    await db('rec_interview_questions').insert(questions.map((q, i) => ({ interview_id: id, position: i, ...q })));
+    await db('rec_events').insert({ interview_id: id, type: 'interview_started', detail: `consent ${s.consent_version} · questions: ${how}`.slice(0, 255), at: now });
     await log(db, { application_id: a.id, action: 'interview_started', actor: null });
     return db('rec_interviews').where({ id }).first();
   } catch (e: any) {

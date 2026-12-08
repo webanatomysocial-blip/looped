@@ -89,7 +89,8 @@ export default function CareerInterview() {
     </div>
   ) : null;
   const [st, setSt] = useState<any>(null); const [error, setError] = useState('');
-  const [selfSmall, setSelfSmall] = useState(false);   // the corner self-view, shrunk by the candidate
+  const [selfSmall, setSelfSmall] = useState(false);
+  const [starting, setStarting] = useState(false);   // the first start can take a few seconds (questions from the resume)   // the corner self-view, shrunk by the candidate
   const [consent, setConsent] = useState(false);
   const [stream, setStream] = useState<MediaStream | null>(null); const [deviceError, setDeviceError] = useState('');
   const [phase, setPhase] = useState<'intro' | 'live' | 'finishing' | 'done'>('intro');
@@ -278,6 +279,7 @@ export default function CareerInterview() {
     let use = stream;
     if (!camOk(use)) { use.getTracks().forEach((t) => t.stop()); use = (await getDevices()) ?? use; }
     if (!camOk(use)) { setError('Your camera is not working right now. Close other apps using the camera, allow camera access, then try again.'); return; }
+    setStarting(true);
     try {
       const r = st.state === 'not_started' ? await careersApi.start(token!, st.consent_version) : await careersApi.interview(token!);
       setSt(r.data); position.current = r.data.position;
@@ -290,6 +292,7 @@ export default function CareerInterview() {
       try { await document.documentElement.requestFullscreen?.(); } catch { /* optional */ }
       if (r.data.position >= r.data.question_count) void finish();
     } catch (e) { setError(msg(e)); }
+    finally { setStarting(false); }
   };
 
   // Monitoring while live
@@ -420,7 +423,7 @@ export default function CareerInterview() {
         {error && <p className="rec-error">{error}</p>}
         {(error || deviceError) && <HelpBox job={st.job} name={st.name} problem={error || deviceError} />}
         {!pickMime() && typeof MediaRecorder === 'undefined' && <p className="rec-error">This browser cannot record video. Please use the latest Chrome, Edge, Firefox or Safari.</p>}
-        <button className="btn-primary" disabled={!stream || (st.state === 'not_started' && !consent)} onClick={begin}>{st.state === 'in_progress' ? 'Resume interview' : 'Start interview'}</button>
+        <button className="btn-primary" disabled={starting || !stream || (st.state === 'not_started' && !consent)} onClick={begin}>{starting ? 'Preparing your questions…' : st.state === 'in_progress' ? 'Resume interview' : 'Start interview'}</button>
       </div>
     </CareersShell>
   );

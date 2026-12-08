@@ -28,13 +28,15 @@
     "helmet": "^8.2.0",
     "jsonwebtoken": "^9.0.3",
     "knex": "^3.2.10",
+    "mammoth": "^1.13.1",
     "morgan": "^1.11.0",
     "multer": "^2.1.1",
     "mysql2": "^3.22.5",
     "node-cron": "^4.5.0",
     "nodemailer": "^9.0.1",
     "qrcode": "^1.5.4",
-    "socket.io": "^4.8.3"
+    "socket.io": "^4.8.3",
+    "unpdf": "^3.0.0"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
