@@ -387,3 +387,11 @@ test('approval request for custom stages alone is not called cross-pod work', ()
   const cross = buildApprovalRequest({ ...base, reasons: ['A (Pod 1) assigned your Pod 2 member B to stage 1'] });
   assert.match(cross.text, /cross-pod work/);
 });
+
+test('urgent tickets are announced as URGENT; other priorities keep the usual wording', () => {
+  const base = { kind: 'assigned' as const, title: 'Fix checkout', project: 'Shop', due: null, people: [{ name: 'Nitish', mention: null }], ticket: true };
+  const u = buildAssignmentText({ ...base, priority: 'urgent' });
+  assert.match(u.text, /URGENT ticket/); assert.match(u.text, /This is urgent/);
+  const n = buildAssignmentText({ ...base, priority: 'high' });
+  assert.match(n.text, /New ticket created/); assert.doesNotMatch(n.text, /URGENT/);
+});

@@ -91,13 +91,16 @@ export function buildAssignmentText(args: {
   const status = args.status || null;   // from the saved task only; left out when unknown
   const what = args.ticket ? 'ticket' : 'task';
   const open = args.link ? `\n\n🔗 ${args.link}` : '';
-  const head = args.kind === 'reassigned' ? heading(ICON.reassigned, `${args.ticket ? 'Ticket' : 'Task'} reassigned`) : heading(ICON.task, args.ticket ? 'New ticket created' : 'New task assigned');
+  // Urgent work is announced louder, so it stands out in the group and the private chat
+  const urgent = args.priority === 'urgent';
+  const head = args.kind === 'reassigned' ? heading(ICON.reassigned, `${urgent ? 'URGENT ' : ''}${args.ticket ? 'Ticket' : 'Task'} reassigned`) : heading(urgent ? '🚨' : ICON.task, urgent ? `URGENT ${what} – act now` : args.ticket ? 'New ticket created' : 'New task assigned');
+  const ask = urgent ? `🔥 *This is urgent.* Please accept it in Loop now and start right away.${open}` : `👉 Please review the ${what} and accept it in Loop.${open}`;
   const pic = detailCard(head, clean(args.title, 60), [
     { label: 'Project', value: args.project ? clean(args.project) : null },
     { label: 'Created by', value: args.createdBy ? clean(args.createdBy, 40) : null }, { label: 'Assigned to', value: plainNames(args.people) },
     { label: 'Priority', value: args.priority ? priority(args.priority) : null, tone: tone(args.priority) },
     { label: 'Deadline', value: args.due }, { label: 'Status', value: status, tone: 'warn' },
-  ], names(args.people), `👉 Please review the ${what} and accept it in Loop.${open}`);
+  ], names(args.people), ask);
   const text = compose(
     head,
     [
@@ -109,7 +112,7 @@ export function buildAssignmentText(args: {
       args.due ? field('Deadline', args.due) : '',
       status ? field('Status', `${ICON.pending} ${status}`) : '',
     ],
-    `👉 Please review the ${what} and accept it in Loop.${open}`,
+    ask,
   );
   return { text, mentions: mentionsOf(args.people), tags: tagsOf(args.people), ...pic };
 }
@@ -121,15 +124,17 @@ export function buildDirectAssignment(args: {
 }): { text: string; mentions: string[]; tags: Tag[]; card: Card; caption: string } {
   const what = args.ticket ? 'ticket' : 'task';
   const open = args.link ? `\n\n🔗 ${args.link}` : '';
-  const head = heading(args.kind === 'reassigned' ? ICON.reassigned : ICON.task, args.kind === 'reassigned' ? `A ${what} has been reassigned to you` : `You have a new ${what}`);
+  const urgent = args.priority === 'urgent';
+  const head = heading(urgent ? '🚨' : args.kind === 'reassigned' ? ICON.reassigned : ICON.task, `${urgent ? 'URGENT: ' : ''}${args.kind === 'reassigned' ? `a ${what} has been reassigned to you` : `you have a new ${what}`}`.replace(/^./, (c) => c.toUpperCase()));
+  const hi = urgent ? `Hi ${firstName(args.name)}, this is *urgent*. Please accept it in Loop now and start right away.${open}` : `Hi ${firstName(args.name)}, please review the ${what} and accept it in Loop.${open}`;
   const pic = detailCard(head, clean(args.title, 60), [
     { label: 'Project', value: args.project ? clean(args.project) : null },
     { label: 'Priority', value: args.priority ? priority(args.priority) : null, tone: tone(args.priority) },
     { label: 'Deadline', value: args.due }, { label: 'Status', value: args.status || null, tone: 'warn' },
-  ], '', `Hi ${firstName(args.name)}, please review the ${what} and accept it in Loop.${open}`);
+  ], '', hi);
   const text = compose(
     head,
-    `Hi ${firstName(args.name)}, please review the ${what} and accept it in Loop.${open}`,
+    hi,
     [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', args.priority ? field('Priority', priority(args.priority)) : '', args.due ? field('Deadline', args.due) : ''],
   );
   return { text, mentions: [], tags: [], ...pic };
