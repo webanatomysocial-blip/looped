@@ -387,7 +387,12 @@ export async function ensureHrSchema(db: Knex): Promise<void> {
 
   if ((await db('hr_leave_adjustments').columnInfo('lop_days')).nullable === false) {
     // Tables from an earlier build: allow a blank LOP. Rows already saved keep their value.
-    await db.schema.alterTable('hr_leave_adjustments', (t) => { t.decimal('lop_days', 5, 2).nullable().alter(); });
+    // SQLite rebuilds the table and then checks foreign keys across the WHOLE database: an unrelated orphan row elsewhere
+    // (e.g. a comment on a deleted task) would stop the app starting. Nothing references this table, so skip that check.
+    const sqlite = db.client.config.client === 'sqlite3' || db.client.config.client === 'better-sqlite3';
+    if (sqlite) await db.raw('PRAGMA foreign_keys = OFF');
+    try { await db.schema.alterTable('hr_leave_adjustments', (t) => { t.decimal('lop_days', 5, 2).nullable().alter(); }); }
+    finally { if (sqlite) await db.raw('PRAGMA foreign_keys = ON'); }
   }
 
   // One row per person per day: the first server copy to insert it sends the clock-in reminder, the others skip
