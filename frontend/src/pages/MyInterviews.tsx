@@ -1,6 +1,8 @@
 // My Interviews: the final interviews this person takes. To do → evaluate (rating, recommendation, notes)
 // or, if it couldn't happen, report why. The admin makes the final decision.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { FinalVideo, QuestionTrack, Recording } from './Recruitment';
+import { notify } from '../components/UI/dialogs';
 import Layout from '../components/Layout/Layout';
 import '../css/admin/UserManagement.css';
 import '../css/pages/MyInterviews.css';
@@ -14,6 +16,53 @@ const responded = (iv: any) => !!(iv.feedback || iv.issue || iv.team_issue);
 // Admins' interviews are done only once decided (their decision is final); others' once they responded
 const tabOf = (iv: any, now: number, admin = false): Tab => (iv.decision || (!admin && responded(iv)) ? 'done' : startOf(iv) > now ? 'upcoming' : 'todo');
 const RATING = ['', 'Poor', 'Below average', 'Average', 'Good', 'Excellent'];
+
+// Video interviews this person was asked to evaluate: watch, then a 1–5 rating and a comment (pinned to the moment)
+function VideoReview({ r, onDone }: { r: any; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [media, setMedia] = useState<any>(null);
+  const [now, setNow] = useState(0);
+  const [overall, setOverall] = useState(0);
+  const [comments, setComments] = useState('');
+  const [pin, setPin] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  const load = () => myInterviewsApi.videoMedia(r.application_id).then((x) => setMedia(x.data)).catch(() => setMedia(null));
+  useEffect(() => { if (open && !media) load(); }, [open]);
+  const seek = (sec: number) => { if (video.current) { video.current.currentTime = sec; void video.current.play().catch(() => undefined); } };
+  const submit = async () => {
+    setBusy(true);
+    try { await myInterviewsApi.videoEvaluate(r.application_id, { overall, comments, video_at: pin && media?.final ? Math.floor(now) : null }); notify('Evaluation sent', 'good'); setOverall(0); setComments(''); onDone(); }
+    catch (e: any) { notify(e?.response?.data?.error || 'Could not send the evaluation', 'bad'); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="mi-card" style={{ padding: 14 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <div><b>{r.candidate}</b> <span className="rec-muted">{r.ref} · {r.job}</span></div>
+        <span className={`mi-pill ${r.evaluations.length ? 'mi-pill--done' : 'mi-pill--due'}`}>{r.evaluations.length ? 'Evaluated' : r.interview_status === 'submitted' ? 'Evaluation due' : 'Interview not submitted yet'}</span>
+      </div>
+      <button className="btn-secondary" style={{ marginTop: 8 }} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Watch and evaluate'}</button>
+      {open && <div style={{ marginTop: 10 }}>
+        {media?.resume && r.has_resume && <a className="btn-secondary" href={media.resume} target="_blank" rel="noreferrer" style={{ textDecoration: 'none', marginBottom: 8, display: 'inline-block' }}>Open resume</a>}
+        {!r.recording_available ? <p className="rec-muted">No recording available.</p>
+          : !media ? <p className="rec-muted">Loading…</p>
+          : media.final ? <><FinalVideo url={media.final} refresh={load} video={video} onTime={setNow} /><QuestionTrack questions={r.questions} now={now} seek={seek} /></>
+          : media.parts.length ? <Recording parts={media.parts} /> : <p className="rec-muted">The recording is still being processed.</p>}
+        {r.evaluations.map((e: any) => <p key={e.id} className="rec-muted">Your evaluation: {e.overall}/5 · {e.comments}</p>)}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+          <div className="mi-stars" role="radiogroup" aria-label="Rating">
+            {[1, 2, 3, 4, 5].map((n) => <button key={n} type="button" role="radio" aria-checked={overall === n} className={`mi-star ${overall >= n ? 'mi-star--on' : ''}`} onClick={() => setOverall(n)} title={RATING[n]}>★</button>)}
+            {overall > 0 && <span className="rec-muted"> {RATING[overall]}</span>}
+          </div>
+          <textarea className="form-input" rows={3} placeholder="Your comments on the interview…" value={comments} onChange={(e) => setComments(e.target.value)} />
+          {media?.final && <label className="rec-muted"><input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} /> about the moment I'm watching</label>}
+          <button className="btn-primary" disabled={busy || !overall || !comments.trim()} onClick={submit}>{busy ? 'Sending…' : 'Send evaluation'}</button>
+        </div>
+      </div>}
+    </div>
+  );
+}
 
 function Status({ iv, tab, admin }: { iv: any; tab: Tab; admin: boolean }) {
   if (iv.decision) return <span className={`mi-pill ${iv.decision === 'Shortlisted' ? 'mi-pill--done' : 'mi-pill--muted'}`}>{iv.decision}</span>;
@@ -161,7 +210,9 @@ export default function MyInterviews() {
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [tab, setTab] = useState<Tab | null>(null);
   const focusId = typeof window !== 'undefined' && window.location.hash.startsWith('#iv-') ? Number(window.location.hash.slice(4)) : null;
-  const load = () => myInterviewsApi.list().then((r) => setRows(r.data)).catch(() => setRows([]));
+  const [videos, setVideos] = useState<any[]>([]);
+  const loadVideos = () => myInterviewsApi.video().then((r) => setVideos(r.data)).catch(() => setVideos([]));
+  const load = () => { loadVideos(); return myInterviewsApi.list().then((r) => setRows(r.data)).catch(() => setRows([])); };
   useEffect(() => { load(); myInterviewsApi.issueReasons().then((r) => setReasons(r.data)).catch(() => {}); }, []);
 
   const now = Date.now();
@@ -187,6 +238,10 @@ export default function MyInterviews() {
       <div className="page-wrap">
         <h2 className="page-title">My Interviews</h2>
         <p className="page-subtitle">{admin ? 'Interviews you are taking. As an admin, your Shortlist or Reject is the final decision.' : 'After each interview, evaluate the candidate. The admin makes the final decision.'}</p>
+        {videos.length > 0 && <section style={{ margin: '16px 0 24px' }}>
+          <h3 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 10px' }}>Video interviews to evaluate <span className="rec-muted">({videos.filter((v) => !v.evaluations.length).length} due)</span></h3>
+          <div className="mi-list">{videos.map((v) => <VideoReview key={v.application_id} r={v} onDone={loadVideos} />)}</div>
+        </section>}
         {rows === null ? <p className="page-subtitle">Loading…</p> : (<>
           <div className="mi-tabs" role="tablist">
             {TABS.map(([k, label]) => (

@@ -58,6 +58,7 @@ export async function initDB(): Promise<void> {
   await ensureOutboxSchema(db);
   await (await import('../services/escalations')).ensureEscalationSchema(db);
   await (await import('../services/interviewFeedback')).ensureFeedbackSchema(db);
+  await (await import('../services/videoEvaluators')).ensureVideoEvaluatorSchema(db);
   await ensureUsageSchema(db);
   await ensureEmployeePhoneSchema(db);
   await (await import('../assistant/settingsStore')).ensureSettingsSchema(db);

@@ -486,6 +486,9 @@ export default api;
 // Recruitment (admins and managers)
 export const myInterviewsApi = {
   list: () => api.get('/my-interviews'),
+  video: () => api.get('/my-interviews/video'),
+  videoMedia: (appId: number) => api.get(`/my-interviews/video/${appId}/media`),
+  videoEvaluate: (appId: number, data: { overall: number; comments: string; video_at?: number | null }) => api.post(`/my-interviews/video/${appId}/evaluation`, data),
   resumeLink: (scheduleId: number) => api.get(`/my-interviews/${scheduleId}/resume-link`),
   issueReasons: () => api.get('/my-interviews/issue-reasons'),
   reportIssue: (scheduleId: number, data: { reason: string; note?: string }) => api.post(`/my-interviews/${scheduleId}/issue`, data),
@@ -507,6 +510,8 @@ export const recruitmentApi = {
   decide: (id: number, action: 'approve' | 'reject' | 'reopen', comment?: string) => api.post(`/recruitment/applications/${id}/decision`, { action, comment }),
   resumeLink: (id: number) => api.get(`/recruitment/applications/${id}/resume-link`),
   recordingLinks: (interviewId: number) => api.get(`/recruitment/interviews/${interviewId}/recording-links`),
+  videoEvaluators: (appId: number) => api.get(`/recruitment/applications/${appId}/video-evaluators`),
+  setVideoEvaluators: (appId: number, user_ids: number[]) => api.put(`/recruitment/applications/${appId}/video-evaluators`, { user_ids }),
   evaluate: (id: number, data: any) => api.post(`/recruitment/applications/${id}/evaluations`, data),
   schedule: (id: number, data: any) => api.post(`/recruitment/applications/${id}/schedule`, data),
   reschedule: (id: number, sid: number, data: any) => api.put(`/recruitment/applications/${id}/schedule/${sid}`, data),

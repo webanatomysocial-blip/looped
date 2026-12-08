@@ -253,3 +253,27 @@ test('resume questions: the AI answer is checked (JSON, 2–3 usable questions) 
   await assert.rejects(questionsFromResume(text, 'Dev', ai('{"questions": ["Tell me about Acme billing work please?"]}')), /fewer than 2/);
   await assert.rejects(questionsFromResume('short', 'Dev', ai('{}')), /too little/);
 });
+
+test('video evaluators: only assigned staff see the candidate and rate it; the rating lands in the evaluations', async () => {
+  const V = await import('./videoEvaluators');
+  const d = getDB();
+  await V.ensureVideoEvaluatorSchema(d);
+  const [ev] = await d('users').insert({ name: 'Eva Evaluator', email: 'eva@x.test', password_hash: 'x', role: 'employee' });
+  const [other] = await d('users').insert({ name: 'Other', email: 'other@x.test', password_hash: 'x', role: 'employee' });
+  const eva = { id: Number(ev), role: 'employee', name: 'Eva Evaluator' } as R.Actor;
+  const { ref } = await apply(jobA, 'video-eval@x.test', '9555555555');
+  const a = await app(ref);
+  await assert.rejects(V.setEvaluators(d, eva, a.id, [ev]), /Only admins and managers/);
+  await assert.rejects(V.setEvaluators(d, mgr, a.id, [999999]), /active staff/);
+  assert.deepEqual((await V.setEvaluators(d, mgr, a.id, [ev])).map((u: any) => u.name), ['Eva Evaluator']);
+  assert.ok(await d('notifications').where({ user_id: ev }).first(), 'evaluator notified');
+  assert.equal((await V.myVideoReviews(d, eva)).length, 1);
+  assert.equal((await V.myVideoReviews(d, { id: Number(other), role: 'employee', name: 'Other' })).length, 0);
+  await assert.rejects(V.submitVideoEvaluation(d, { id: Number(other), role: 'employee', name: 'Other' }, a.id, { overall: 4, comments: 'x' }), /not found/);
+  await assert.rejects(V.submitVideoEvaluation(d, eva, a.id, { overall: 9, comments: 'ok' }), /1 to 5/);
+  await V.submitVideoEvaluation(d, eva, a.id, { overall: 4, comments: 'Clear answers' });
+  const e = await d('rec_evaluations').where({ application_id: a.id, reviewer_id: ev }).first();
+  assert.equal(e.overall, 4); assert.equal(e.comments, 'Clear answers');
+  await V.setEvaluators(d, admin, a.id, []);
+  assert.equal((await V.myVideoReviews(d, eva)).length, 0, 'removed evaluators lose access');
+});

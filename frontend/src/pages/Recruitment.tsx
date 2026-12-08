@@ -7,7 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Layout from '../components/Layout/Layout';
 import Modal from '../components/UI/Modal';
 import Drawer from '../components/UI/Drawer';
-import { recruitmentApi as api } from '../services/api';
+import { recruitmentApi as api, usersApi } from '../services/api';
 import { slugify } from './Careers';
 import { notify, ask } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
@@ -52,13 +52,13 @@ function Verification({ v }: { v: any }) {
   );
 }
 // The verified recording: one file with sound and video together. A link that ran out is renewed on the spot.
-function FinalVideo({ url, refresh, video, onTime }: { url: string; refresh: () => void; video?: React.RefObject<HTMLVideoElement>; onTime?: (s: number) => void }) {
+export function FinalVideo({ url, refresh, video, onTime }: { url: string; refresh: () => void; video?: React.RefObject<HTMLVideoElement>; onTime?: (s: number) => void }) {
   const retried = useRef(false);
   return <video key={url} ref={video} className="rec-video" controls preload="metadata" src={url} onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime)} onError={() => { if (!retried.current) { retried.current = true; refresh(); } }} />;
 }
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 // The question on screen at this moment of the recording, and every question as a jump point
-function QuestionTrack({ questions, now, seek }: { questions: any[]; now: number; seek: (s: number) => void }) {
+export function QuestionTrack({ questions, now, seek }: { questions: any[]; now: number; seek: (s: number) => void }) {
   const timed = questions.filter((q) => q.video_at !== null && q.video_at !== undefined);
   if (!timed.length) return null;
   const cur = [...timed].reverse().find((q) => q.video_at <= now + 0.5) ?? timed[0];
@@ -69,6 +69,34 @@ function QuestionTrack({ questions, now, seek }: { questions: any[]; now: number
         {timed.map((q) => <button key={q.position} className={`rec-qjump ${q === cur ? 'rec-qjump--on' : ''}`} title={q.text} onClick={() => seek(q.video_at)}><b>{mmss(q.video_at)}</b> Q{q.position + 1}</button>)}
       </div>
       {timed[0].approximate && <p className="rec-muted" style={{ margin: 0 }}>The page was reloaded during this interview, so times after the reload are approximate.</p>}
+    </div>
+  );
+}
+// Staff asked to evaluate the recorded interview; they find it under My Interviews and rate it there
+function VideoEvaluators({ appId }: { appId: number }) {
+  const [list, setList] = useState<{ id: number; name: string }[] | null>(null);
+  const [staff, setStaff] = useState<any[]>([]);
+  const [pick, setPick] = useState('');
+  useEffect(() => {
+    api.videoEvaluators(appId).then((r) => setList(r.data)).catch(() => setList([]));
+    usersApi.list().then((r) => setStaff((r.data as any[]).filter((u) => ['admin', 'manager', 'employee'].includes(u.role) && !u.deactivated_at).sort((a, b) => a.name.localeCompare(b.name)))).catch(() => {});
+  }, [appId]);
+  const save = async (ids: number[]) => { try { setList((await api.setVideoEvaluators(appId, ids)).data); notify('Evaluators updated', 'good'); } catch (e: any) { notify(e?.response?.data?.error || 'Could not update evaluators', 'bad'); } };
+  if (!list) return null;
+  return (
+    <div className="rec-section"><h3>Evaluators</h3>
+      <p className="rec-muted">People you add here see this recording under My Interviews and give a 1–5 rating with a comment. Their ratings appear below with yours.</p>
+      <div className="rec-actions" style={{ flexWrap: 'wrap' }}>
+        {list.map((u) => <span key={u.id} className="rec-pill">{u.name} <button className="rec-qjump" aria-label={`Remove ${u.name}`} onClick={() => save(list.filter((x) => x.id !== u.id).map((x) => x.id))}>✕</button></span>)}
+        {!list.length && <span className="rec-muted">No evaluators yet.</span>}
+      </div>
+      <div className="rec-actions">
+        <select className="form-input" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Add evaluator">
+          <option value="">Add an evaluator…</option>
+          {staff.filter((u) => !list.some((x) => x.id === u.id)).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </select>
+        <button className="btn-secondary" disabled={!pick} onClick={() => { save([...list.map((x) => x.id), Number(pick)]); setPick(''); }}>Add</button>
+      </div>
     </div>
   );
 }
@@ -103,7 +131,7 @@ function EvaluationNotes({ list, videoNow, seek, save }: { list: any[]; videoNow
   );
 }
 // The recording can come in parts (Safari records 30-second parts; a reload starts a new one): played back to back
-function Recording({ parts }: { parts: { segment: number; url: string; audio_url?: string | null }[] }) {
+export function Recording({ parts }: { parts: { segment: number; url: string; audio_url?: string | null }[] }) {
   const [i, setI] = useState(0);
   const auto = useRef(false);
   const sound = useRef<HTMLAudioElement>(null);
@@ -702,6 +730,7 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
         {!iv && a.evaluations.length > 0 && <div className="rec-section"><EvaluationNotes list={a.evaluations} videoNow={null} seek={seek} save={saveEval} /></div>}
 
         {!iv && <p className="rec-muted">The candidate has not started the video interview yet.</p>}
+        <VideoEvaluators appId={id} />
         </>}
         {view === 'final' && !(a.status === 'prelim_approved' || a.schedules.length > 0) && <p className="rec-muted">The final interview can be scheduled once the video interview is approved.</p>}
         {view === 'final' && (a.status === 'prelim_approved' || a.schedules.length > 0) && (

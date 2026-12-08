@@ -4,6 +4,7 @@ import { authenticate, requireRoles, AuthRequest } from '../middleware/auth';
 import { getDB } from '../db';
 import { ServiceError } from '../services/access';
 import * as F from '../services/interviewFeedback';
+import * as V from '../services/videoEvaluators';
 
 const router = Router();
 router.use(authenticate, requireRoles('admin', 'manager', 'employee'));
@@ -13,6 +14,10 @@ const run = (fn: (req: AuthRequest) => Promise<any>) => async (req: AuthRequest,
   catch (e: any) { if (e instanceof ServiceError) res.status(e.status).json({ error: e.message }); else { console.error('[my-interviews]', e); res.status(500).json({ error: 'Could not complete this' }); } }
 };
 router.get('/', run((req) => F.myInterviews(getDB(), me(req))));
+// Video interviews this person was asked to evaluate (before '/:scheduleId' routes)
+router.get('/video', run((req) => V.myVideoReviews(getDB(), me(req))));
+router.get('/video/:appId/media', run((req) => V.evaluatorMedia(getDB(), me(req), Number(req.params.appId))));
+router.post('/video/:appId/evaluation', run((req) => V.submitVideoEvaluation(getDB(), me(req), Number(req.params.appId), req.body)));
 router.get('/:scheduleId/resume-link', run((req) => F.interviewerResumeLink(getDB(), me(req), Number(req.params.scheduleId))));
 router.post('/:scheduleId/issue', run((req) => F.reportIssue(getDB(), me(req), Number(req.params.scheduleId), req.body)));
 router.get('/issue-reasons', run(async () => F.ISSUE_REASONS));

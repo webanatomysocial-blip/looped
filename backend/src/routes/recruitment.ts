@@ -245,6 +245,9 @@ router.post('/applications/:id/evaluations', run(async (req) => {
   return db('rec_evaluations').where({ application_id: id }).orderBy('id', 'desc');
 }, 201));
 
+router.get('/applications/:id/video-evaluators', run(async (req) => (await import('../services/videoEvaluators')).evaluatorsFor(getDB(), num(req.params.id))));
+router.put('/applications/:id/video-evaluators', run(async (req) => (await import('../services/videoEvaluators')).setEvaluators(getDB(), actor(req), num(req.params.id), req.body?.user_ids)));
+
 router.post('/applications/:id/schedule', run(async (req) => R.schedule(getDB(), actor(req), num(req.params.id), req.body ?? {}), 201));
 router.put('/applications/:id/schedule/:sid', run(async (req) => R.schedule(getDB(), actor(req), num(req.params.id), req.body ?? {}, R.defaultMailer, num(req.params.sid))));
 router.post('/applications/:id/schedule/:sid/cancel', run(async (req) => R.cancelSchedule(getDB(), actor(req), num(req.params.id), num(req.params.sid), req.body?.reason)));
