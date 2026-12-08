@@ -247,14 +247,18 @@ export default function Attendance() {
 
         {tab === 'days' && (
           <>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0' }}>
-              <input className="form-input" type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} aria-label="From" />
-              <input className="form-input" type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} aria-label="To" />
-              {canManage && <select className="form-input" value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Person">
-                <option value="">Everyone</option>
-                {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>}
-              {canManage && <button className="btn-secondary" onClick={() => setForm({ kind: 'day', user_id: person, user_name: '', date: todayIso, status: 'present', first_clock_in: '09:30', last_clock_out: '', total_working_hours: '0', adding: true })}>Add attendance</button>}
+            {/* One compact filter bar: labelled fields of fixed width, the action on the right */}
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', margin: '12px 0 16px' }}>
+              <label className="form-label" style={{ width: 170, margin: 0 }}>From
+                <input className="form-input" type="date" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} /></label>
+              <label className="form-label" style={{ width: 170, margin: 0 }}>To
+                <input className="form-input" type="date" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} /></label>
+              {canManage && <label className="form-label" style={{ width: 220, margin: 0 }}>Person
+                <select className="form-input" value={person} onChange={(e) => setPerson(e.target.value)}>
+                  <option value="">Everyone</option>
+                  {people.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select></label>}
+              {canManage && <button className="btn-primary" style={{ marginLeft: 'auto' }} onClick={() => setForm({ kind: 'day', user_id: person, user_name: '', date: todayIso, status: 'present', first_clock_in: '09:30', last_clock_out: '', total_working_hours: '0', adding: true })}>Add attendance</button>}
             </div>
             {days === null ? <p className="page-subtitle">Loading…</p> : (
               <table className="data-table">
