@@ -6,7 +6,7 @@ import { Knex } from 'knex';
 import { inWorkHours, workMinutesBetween, WORK_END } from '../utils/workHours';
 import { renderCard, Card } from './reportCard';
 import { loadNotificationGroup } from '../assistant/settingsStore';
-import { getDB, createNotification } from '../db';
+import { getDB } from '../db';
 import { compose, heading, field, bold, clean, italic, priority, dateTime, plural, ICON } from './waMessage';
 
 export const NOTICE_MAX_ATTEMPTS = 5;
@@ -1181,9 +1181,9 @@ export async function enqueueApprovalReminders(db: Knex, now: Date = new Date())
 }
 
 // ── Video-interview evaluators ──
-// Private WhatsApp message when someone is asked to evaluate a recorded interview, then reminders once the recording
-// is in and still not rated: after 4 and 10 working hours (9 am–7 pm, Mon–Fri). Each reminder also lands in Loop.
-export const EVAL_REMIND_AFTER_MIN = [4 * 60, 10 * 60];
+// Private WhatsApp message when someone is asked to evaluate a recorded interview, then one private reminder if the
+// recording is in and still not rated after one working day (10 working hours, 9 am–7 pm, Mon–Fri).
+export const EVAL_REMIND_AFTER_MIN = [10 * 60];
 const CLOSED_APPS = ['selected', 'rejected', 'withdrawn'];
 async function evaluationDone(db: Knex, appId: number, userId: number): Promise<boolean> {
   const a = await db('rec_applications').where({ id: appId }).first('status');
@@ -1193,7 +1193,7 @@ async function evaluationDone(db: Knex, appId: number, userId: number): Promise<
 }
 export function buildEvaluatorText(args: { name: string; candidate: string; ref: string; job: string; step: 0 | 1 | 2; submitted: boolean; link: string }) {
   const hi = `Hi ${firstName(args.name)},`;
-  const head = args.step === 0 ? heading('🎥', 'Video interview to evaluate') : heading('⏰', `Reminder ${args.step}: video interview still to evaluate`);
+  const head = args.step === 0 ? heading('🎥', 'Video interview to evaluate') : heading('⏰', 'Reminder: video interview still to evaluate');
   const ask = args.step === 0
     ? `${hi} you have been asked to evaluate this candidate's video interview. ${args.submitted ? 'The recording is ready.' : 'You will be reminded once the recording is in.'} Please watch it and give a 1–5 rating with a comment in Loop → My Interviews.`
     : `${hi} this video interview is still waiting for your rating. Please watch it and send your evaluation in Loop → My Interviews.`;
@@ -1226,9 +1226,7 @@ export async function enqueueEvaluatorNotices(db: Knex, now: Date = new Date()):
     for (const [n, after] of EVAL_REMIND_AFTER_MIN.entries()) {
       if (late < after) break;
       const step = (n + 1) as 1 | 2;
-      // In Loop (once per reminder: the message text names the step), and on WhatsApp when linked
-      const msg = `Reminder ${step}: please evaluate the video interview of ${r.candidate} (${r.ref}) in My Interviews.`;
-      if (!(await db('notifications').where({ user_id: r.user_id, message: msg }).first('id'))) await createNotification(Number(r.user_id), msg, 'info');
+      // Private WhatsApp only
       if (who?.mention && await insertRow(db, { event_key: `veval:${step}:${r.application_id}:${r.user_id}`, kind: 'video_eval', task_id: 0, now, payload: payloadOf(step) })) queued++;
     }
   }

@@ -278,13 +278,13 @@ test('video evaluators: only assigned staff see the candidate and rate it; the r
   assert.equal((await V.myVideoReviews(d, eva)).length, 0, 'removed evaluators lose access');
 });
 
-test('evaluator notices: a private WhatsApp on assignment, reminders after 4 and 10 working hours once the recording is in, none after rating', async () => {
+test('evaluator notices: a private WhatsApp on assignment, one private reminder after a working day once the recording is in', async () => {
   const N = await import('./assignmentNotices');
   const V = await import('./videoEvaluators');
   const d = getDB();
   await N.ensureOutboxSchema(d);
   const [u] = await d('users').insert({ name: 'Ravi Rater', email: 'ravi@x.test', password_hash: 'x', role: 'employee' });
-  await d('assistant_identities').insert({ user_id: u, channel: 'whatsapp', external_sender_id: '919812345678', status: 'active' }).catch(() => undefined);
+  await d('assistant_identities').insert({ user_id: u, channel: 'whatsapp', external_sender_id: '+919812345678', status: 'active', active_sender_key: 'whatsapp:+919812345678', active_user_key: `${u}:whatsapp`, linked_via: 'admin', verified_at: new Date() });
   const { ref } = await apply(jobA, 'eval-remind@x.test', '9444444444');
   const a = await app(ref);
   await V.setEvaluators(d, mgr, a.id, [u]);
@@ -293,13 +293,21 @@ test('evaluator notices: a private WhatsApp on assignment, reminders after 4 and
   await d('rec_interviews').insert({ application_id: a.id, status: 'submitted', consent_at: mon10, consent_version: 'v1', seconds_per_question: 120, started_at: mon10, submitted_at: mon10, segments: '[]' });
   const keys = async () => (await d('whatsapp_outbox').where('event_key', 'like', `veval:%:${a.id}:${u}`).pluck('event_key')).sort();
   await N.enqueueEvaluatorNotices(d, new Date('2030-11-25T11:00:00+05:30'));
-  const linked = !!(await d('assistant_identities').where({ user_id: u }).first());
-  if (linked) assert.deepEqual(await keys(), [`veval:0:${a.id}:${u}`], 'assignment message only');
-  await N.enqueueEvaluatorNotices(d, new Date('2030-11-25T14:30:00+05:30'));   // 4.5 working hours
-  assert.ok(await d('notifications').where({ user_id: u }).where('message', 'like', 'Reminder 1:%').first(), 'Loop reminder 1');
-  await N.enqueueEvaluatorNotices(d, new Date('2030-11-25T23:00:00+05:30'));   // night: nothing new
-  assert.ok(!(await d('notifications').where({ user_id: u }).where('message', 'like', 'Reminder 2:%').first()));
+  const linked = !!(await d('assistant_identities').where({ user_id: u }).first().catch(() => null));
+  assert.ok(linked, 'test evaluator has WhatsApp linked');
+  const want = (k: string[]) => k;
+  assert.deepEqual(await keys(), want([`veval:0:${a.id}:${u}`]), 'assignment message only');
+  await N.enqueueEvaluatorNotices(d, new Date('2030-11-25T18:00:00+05:30'));   // 8 working hours: not yet
+  assert.deepEqual(await keys(), want([`veval:0:${a.id}:${u}`]));
+  await N.enqueueEvaluatorNotices(d, new Date('2030-11-25T23:00:00+05:30'));   // night: nothing
+  assert.deepEqual(await keys(), want([`veval:0:${a.id}:${u}`]));
+  await N.enqueueEvaluatorNotices(d, new Date('2030-11-26T11:30:00+05:30'));   // one working day
+  assert.deepEqual(await keys(), want([`veval:0:${a.id}:${u}`, `veval:1:${a.id}:${u}`]), 'one private reminder');
+  assert.ok(!(await d('notifications').where({ user_id: u }).where('message', 'like', 'Reminder%').first()), 'no Loop reminder');
+  const sent = await d('whatsapp_outbox').where('event_key', 'like', `veval:%:${a.id}:${u}`);
+  assert.ok(sent.every((x: any) => JSON.parse(x.payload).to), 'private chats only');
   await V.submitVideoEvaluation(d, { id: Number(u), role: 'employee', name: 'Ravi Rater' } as R.Actor, a.id, { overall: 3, comments: 'ok' });
-  await N.enqueueEvaluatorNotices(d, new Date('2030-11-26T18:00:00+05:30'));
-  assert.ok(!(await d('notifications').where({ user_id: u }).where('message', 'like', 'Reminder 2:%').first()), 'none after rating');
+  const before = (await keys()).length;
+  await N.enqueueEvaluatorNotices(d, new Date('2030-11-28T12:00:00+05:30'));
+  assert.equal((await keys()).length, before, 'nothing after rating');
 });
