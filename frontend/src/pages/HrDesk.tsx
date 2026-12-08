@@ -72,8 +72,8 @@ export default function HrDesk() {
   const action: Record<Tab, [string, () => void] | null> = {
     announcements: canManage ? ['Post announcement', () => setForm({ kind: 'announcement', title: '', content: '' })] : null,
     documents: ['Upload document', () => setForm({ kind: 'document', document_type: '', user_id: '', file: null })],
-    expenses: ['Submit expense', () => setForm({ kind: 'expense', title: '', amount: '', date: new Date().toISOString().slice(0, 10), file: null })],
-    tickets: ['Raise a ticket', () => setForm({ kind: 'ticket', subject: '', description: '', priority: 'medium', category: 'general' })],
+    expenses: isAdmin ? null : ['Submit expense', () => setForm({ kind: 'expense', title: '', amount: '', date: new Date().toISOString().slice(0, 10), file: null })],
+    tickets: isAdmin ? null : ['Raise a ticket', () => setForm({ kind: 'ticket', subject: '', description: '', priority: 'medium', category: 'general' })],
   };
   const cur = action[tab];
 

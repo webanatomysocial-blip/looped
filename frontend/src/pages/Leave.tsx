@@ -88,7 +88,7 @@ export default function Leave() {
             <p className="page-subtitle">{pending ? `${pending} request(s) waiting for you` : 'Requests, balances and comp-off'}</p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn-primary" onClick={() => setForm({ kind: 'request', type: 'personal', start_date: '', end_date: '', reason: '', is_unpaid: false, is_half_day: false, half_day_session: 'first_half' })}>Request leave</button>
+            {!isAdmin && <button className="btn-primary" onClick={() => setForm({ kind: 'request', type: 'personal', start_date: '', end_date: '', reason: '', is_unpaid: false, is_half_day: false, half_day_session: 'first_half' })}>Request leave</button>}
             {canManage && <button className="btn-secondary" onClick={() => setForm({ kind: 'compoff', user_id: '', work_date: '', days: '1', reason: '' })}>Grant comp-off</button>}
           </div>
         </div>

@@ -99,11 +99,11 @@ test('clock in/out: refused without an office, from mobile, twice; office IP wor
   assert.ok(await db()('hr_attendance_daily').where({ user_id: U.emp, date: officeNow().date }).first());
 });
 
-test('forgot to clock out yesterday blocks clock-in until corrected; approval rewrites the day', async () => {
+test('forgot to clock out yesterday does not block clock-in; a correction rewrites that day', async () => {
   const y = addDays(officeNow().date, -1);
   await db()('hr_attendance_punches').insert({ user_id: U.emp2, date: y, time: '09:40:00', entry_type: 'in' });
   let r = await call('emp2', 'POST', A + '/clock-in', {});
-  assert.equal(r.status, 409); assert.equal(r.json.code, 'OPEN_YESTERDAY');
+  assert.equal(r.status, 200, 'no longer blocked by yesterday');
   r = await call('emp2', 'POST', A + '/corrections', { date: y, first_clock_in: '09:40', last_clock_out: '18:40', reason: 'forgot' });
   assert.equal(r.status, 201); assert.equal(r.json.total_working_hours, 9);
   assert.equal((await call('emp2', 'POST', A + '/corrections', { date: y })).status, 409);              // one pending per date
@@ -114,7 +114,6 @@ test('forgot to clock out yesterday blocks clock-in until corrected; approval re
   const day = await db()('hr_attendance_daily').where({ user_id: U.emp2, date: y }).first();
   assert.equal(day.status, 'present'); assert.equal(day.last_clock_out, '18:40:00');
   assert.deepEqual((await db()('hr_attendance_punches').where({ user_id: U.emp2, date: y }).orderBy('id')).map((p: any) => p.entry_type), ['in', 'out']);
-  assert.equal((await call('emp2', 'POST', A + '/clock-in', {})).status, 200);
   assert.ok(await db()('notifications').where({ user_id: U.emp2 }).first());
 });
 

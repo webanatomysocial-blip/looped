@@ -130,6 +130,8 @@ export default function Attendance() {
           </div>
         </div>
 
+        {/* Admins don't clock in or request time off: they only see and manage others' attendance */}
+        {user?.role !== 'admin' && (
         <div className="att-grid">
           <div className="att-col">
             <section className="card att-card">
@@ -232,6 +234,7 @@ export default function Attendance() {
             </section>
           </aside>
         </div>
+        )}
 
         <h3 style={{ margin: '28px 0 0', fontSize: 16, fontWeight: 700 }}>History and requests</h3>
         <div style={{ display: 'flex', gap: 8, margin: '16px 0 8px' }} role="tablist">

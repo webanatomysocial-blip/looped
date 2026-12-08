@@ -144,15 +144,6 @@ test('month adjustments: admins only; the balance moves by the difference', asyn
   assert.equal((await call('mgr', 'GET', L + '/adjustments?year=2027')).json.length, 1);
 });
 
-test('approved leave yesterday lifts the forgot-to-clock-out block', async () => {
-  await db()('hr_office_locations').insert({ name: 'Main Office', public_ip: '127.0.0.1', latitude: 17.45, longitude: 78.38 });
-  const y = addDays(officeNow().date, -1);
-  await db()('hr_attendance_punches').insert({ user_id: U.emp2, date: y, time: '09:30:00', entry_type: 'in' });
-  assert.equal((await call('emp2', 'POST', '/api/hr-attendance/clock-in', {})).status, 409);
-  await db()('hr_leave_requests').insert({ user_id: U.emp2, type: 'sick', start_date: y, end_date: y, days: 0.5, reason: 'x', status: 'approved' });
-  assert.equal((await call('emp2', 'POST', '/api/hr-attendance/clock-in', {})).status, 200);
-});
-
 test('import: mapped people only, stored values kept, HRMS admin labelled, re-run updates', async () => {
   await db()('hr_legacy_id_map').insert({ legacy_id: 801, user_id: U.emp2, match_method: 'email' });
   const src = {

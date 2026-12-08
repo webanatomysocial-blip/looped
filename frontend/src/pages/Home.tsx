@@ -378,7 +378,7 @@ export default function Home() {
         </div>
       )}
       <div className="page-wrap">
-        <ClockCard />
+        {user?.role !== 'admin' && <ClockCard />}
         {/* <div style={{ marginBottom: 20 }}>
           <h2 className="page-title">Home</h2>
           <p className="page-subtitle" style={{ marginTop: 2 }}>
