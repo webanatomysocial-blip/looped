@@ -4,7 +4,7 @@ import { fmtDate, fmtDateTime } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
 import Modal from '../components/UI/Modal';
-import { notify } from '../components/UI/dialogs';
+import { notify, confirmBox } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
 import { hrSelfApi, usersApi } from '../services/api';
 import '../css/admin/UserManagement.css';
@@ -118,7 +118,7 @@ export default function HrDesk() {
               </div>
               {canManage && <div className="hr-item__side">
                 <button className="btn-secondary" aria-label="Edit" title="Edit" onClick={() => setForm({ kind: 'announcement', id: a.id, title: a.title, content: a.content })}><Pencil size={14} /></button>
-                <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={() => window.confirm('Delete this announcement?') && run(() => hrSelfApi.deleteAnnouncement(a.id), 'Announcement deleted')}><Trash2 size={14} /></button>
+                <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={async () => await confirmBox('Delete this announcement?') && run(() => hrSelfApi.deleteAnnouncement(a.id), 'Announcement deleted')}><Trash2 size={14} /></button>
               </div>}
             </article>
           ))}</div> : <p className="hr-empty">No announcements.</p>)}
@@ -137,7 +137,7 @@ export default function HrDesk() {
                 {d.has_file && <button className="btn-secondary" aria-label="Download" title="Download" onClick={() => get(`documents/${d.id}/file`, d.filename)}><Download size={14} /></button>}
                 {mayActOn(d.user_role) && d.status === 'pending' && <button className="btn-secondary" disabled={busy} onClick={() => run(() => hrSelfApi.updateDocument(d.id, { status: 'verified' }), 'Document verified')}>Verify</button>}
                 {(mayActOn(d.user_role) || (d.user_id === user?.id && d.status !== 'verified')) &&
-                  <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={() => window.confirm(`Delete ${d.filename}?`) && run(() => hrSelfApi.deleteDocument(d.id), 'Document deleted')}><Trash2 size={14} /></button>}
+                  <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={async () => await confirmBox(`Delete ${d.filename}?`) && run(() => hrSelfApi.deleteDocument(d.id), 'Document deleted')}><Trash2 size={14} /></button>}
               </div>
             </div>
           ))}</div> : <p className="hr-empty">No documents.</p>)}
@@ -157,7 +157,7 @@ export default function HrDesk() {
                 {isAdmin && x.status === 'pending' && <><button className="btn-secondary" disabled={busy} onClick={() => run(() => hrSelfApi.decideExpense(x.id, 'approved'), 'Approved')}>Approve</button>
                   <button className="btn-secondary" disabled={busy} onClick={() => run(() => hrSelfApi.decideExpense(x.id, 'rejected'), 'Rejected')}>Reject</button></>}
                 {(isAdmin || (x.user_id === user?.id && x.status !== 'approved')) &&
-                  <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={() => window.confirm('Delete this expense claim?') && run(() => hrSelfApi.deleteExpense(x.id), 'Expense deleted')}><Trash2 size={14} /></button>}
+                  <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={async () => await confirmBox('Delete this expense claim?') && run(() => hrSelfApi.deleteExpense(x.id), 'Expense deleted')}><Trash2 size={14} /></button>}
               </div>
             </div>
           ))}</div> : <p className="hr-empty">No expense claims.</p>)}
@@ -177,7 +177,7 @@ export default function HrDesk() {
                   onChange={(e) => run(() => hrSelfApi.setTicketStatus(t.id, e.target.value), 'Status updated')}>
                   {['open', 'in_progress', 'resolved', 'closed'].map((s) => <option key={s} value={s}>{s.replace('_', ' ')}</option>)}</select> : <Badge s={t.status} />}
                 <button className="btn-secondary" onClick={() => openThread(t)}>Open</button>
-                {isAdmin && <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={() => window.confirm('Delete this ticket and its messages?') && run(() => hrSelfApi.deleteTicket(t.id), 'Ticket deleted')}><Trash2 size={14} /></button>}
+                {isAdmin && <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={async () => await confirmBox('Delete this ticket and its messages?') && run(() => hrSelfApi.deleteTicket(t.id), 'Ticket deleted')}><Trash2 size={14} /></button>}
               </div>
             </div>
           ))}</div> : <p className="hr-empty">No tickets.</p>)}

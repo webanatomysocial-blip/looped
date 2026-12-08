@@ -10,6 +10,11 @@ let openAsk: ((a: Open) => void) | null = null;
 
 export const notify = (text: string, tone: 'good' | 'bad' | 'info' = 'info') => pushNotice?.({ text, tone });
 export const ask = (a: Ask) => new Promise<string | null>((resolve) => (openAsk ? openAsk({ ...a, resolve }) : resolve(null)));
+// Yes/no in the app's own box: the button says what happens ("Delete", "Remove", "Release"…), red when it removes something
+export const confirmBox = async (title: string) => {
+  const verb = /^(Delete|Remove|Release|Recalculate)\b/.exec(title)?.[1];
+  return (await ask({ title, confirm: verb ?? 'Confirm', danger: verb === 'Delete' || verb === 'Remove' })) !== null;
+};
 
 export function DialogHost() {
   const [notices, setNotices] = useState<{ id: number; text: string; tone: string }[]>([]);

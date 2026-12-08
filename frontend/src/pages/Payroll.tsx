@@ -3,7 +3,7 @@ import { fmtDate } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
 import Modal from '../components/UI/Modal';
-import { notify } from '../components/UI/dialogs';
+import { notify, confirmBox } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
 import { hrPayrollApi } from '../services/api';
 import '../css/admin/UserManagement.css';
@@ -88,7 +88,7 @@ export default function Payroll() {
       <div className="page-wrap">
         <div className="users-top">
           <div><h1 className="page-title">Payroll</h1><p className="page-subtitle">{canManage ? 'Manage salary structures and monthly statements' : 'Your salary and monthly statements'}</p></div>
-          {isAdmin && <button className="btn-secondary" disabled={busy} onClick={() => window.confirm('Recalculate this year\'s payslips for everyone with a salary?') && run(() => hrPayrollApi.sync())}>Sync payroll</button>}
+          {isAdmin && <button className="btn-secondary" disabled={busy} onClick={async () => await confirmBox('Recalculate this year\'s payslips for everyone with a salary?') && run(() => hrPayrollApi.sync())}>Sync payroll</button>}
         </div>
 
         <div className="hr-stats">
@@ -157,7 +157,7 @@ export default function Payroll() {
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 {periodPicker}
                 <button className="btn-primary" disabled={busy} onClick={() => run(() => hrPayrollApi.run(period.month, period.year))}>Run payroll</button>
-                <button className="btn-secondary" disabled={busy} onClick={() => window.confirm(`Release every payslip for ${MONTHS[period.month - 1]} ${period.year} to employees?`) && run(() => hrPayrollApi.release({ ...period, all: true }))}>Release all</button>
+                <button className="btn-secondary" disabled={busy} onClick={async () => await confirmBox(`Release every payslip for ${MONTHS[period.month - 1]} ${period.year} to employees?`) && run(() => hrPayrollApi.release({ ...period, all: true }))}>Release all</button>
               </div>
             </div>
             <p className="page-subtitle" style={{ margin: 0 }}>Calculates the month for everyone with a salary. Employees see a payslip only after it is released.</p>
@@ -263,7 +263,7 @@ export default function Payroll() {
               <div className="hr-item__main"><div style={{ minWidth: 0 }}><div className="hr-item__title">{inr(h.ctc)}</div><div className="hr-item__meta"><span>From {MONTHS[h.effective_from_month - 1]} {h.effective_from_year}</span></div></div></div>
               <div className="hr-item__side">
                 <button className="btn-secondary" disabled={busy} onClick={() => { const v = window.prompt('New annual CTC', String(h.ctc)); if (v && Number(v) > 0) run(() => hrPayrollApi.updateHistory(h.id, { ctc: Number(v) })).then((ok) => { if (ok) openHistory(history.person); }); }}>Edit</button>
-                <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={() => window.confirm('Delete this CTC entry? Payslips this year are recalculated.') && run(() => hrPayrollApi.deleteHistory(h.id)).then((ok) => { if (ok) openHistory(history.person); })}><Trash2 size={14} /></button>
+                <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={async () => await confirmBox('Delete this CTC entry? Payslips this year are recalculated.') && run(() => hrPayrollApi.deleteHistory(h.id)).then((ok) => { if (ok) openHistory(history.person); })}><Trash2 size={14} /></button>
               </div>
             </div>
           ))}</div> : <p className="hr-empty">No history.</p>}

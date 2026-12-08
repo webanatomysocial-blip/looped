@@ -4,7 +4,7 @@ import { fmtDate } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
 import Modal from '../components/UI/Modal';
-import { notify } from '../components/UI/dialogs';
+import { notify, confirmBox } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
 import { leaveApi, usersApi } from '../services/api';
 import '../css/admin/UserManagement.css';
@@ -158,7 +158,7 @@ export default function Leave() {
                         <button className="btn-secondary" disabled={busy} onClick={() => decide(l.id, 'rejected')}>Reject</button></>}
                       {((l.status === 'pending' && l.user_id === user?.id) || (canManage && mayActOn(l.user_role))) && <>
                         <button className="btn-secondary" aria-label="Edit" title="Edit" disabled={busy} onClick={() => setForm({ kind: 'request', id: l.id, type: l.type, start_date: l.start_date, end_date: l.end_date, reason: l.reason, is_unpaid: l.is_unpaid, is_half_day: l.is_half_day })}><Pencil size={14} /></button>
-                        <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={() => window.confirm('Delete this leave request?') && run(() => leaveApi.remove(l.id), 'Leave request deleted')}><Trash2 size={14} /></button></>}
+                        <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={async () => await confirmBox('Delete this leave request?') && run(() => leaveApi.remove(l.id), 'Leave request deleted')}><Trash2 size={14} /></button></>}
                     </div>
                   </div>
                 ))}

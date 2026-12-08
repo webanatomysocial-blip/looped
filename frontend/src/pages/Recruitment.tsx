@@ -9,7 +9,7 @@ import Modal from '../components/UI/Modal';
 import Drawer from '../components/UI/Drawer';
 import { recruitmentApi as api } from '../services/api';
 import { slugify } from './Careers';
-import { notify, ask, DialogHost } from '../components/UI/dialogs';
+import { notify, ask } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
 import { AlertTriangle, CalendarClock, Gavel, PlayCircle, FileText, CalendarPlus } from 'lucide-react';
 import { useSocket } from '../contexts/SocketContext';
@@ -188,7 +188,6 @@ export default function Recruitment() {
   const tabs: [Tab, string][] = [['applications', 'Candidates'], ['openings', 'Openings'], ['questions', 'Question Bank'], ...(user?.role === 'admin' ? [['settings', 'Settings'] as [Tab, string]] : [])];
   return (
     <Layout>
-      <DialogHost />
       <div className="rec-page">
         <div className="rec-head">
           <div><h1>Recruitment</h1><p>Openings, applications, interviews and hiring decisions</p></div>

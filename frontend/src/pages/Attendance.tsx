@@ -4,7 +4,7 @@ import { fmtDate } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
 import Modal from '../components/UI/Modal';
-import { notify } from '../components/UI/dialogs';
+import { notify, confirmBox } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
 import { attendanceApi, hrMastersApi, leaveApi } from '../services/api';
 import { position, useLiveHours } from '../components/UI/ClockCard';
@@ -291,7 +291,7 @@ export default function Attendance() {
                   <td style={{ whiteSpace: 'nowrap' }}>
                     {w.status === 'pending' && mayDecide(w.user_role) && <Decide onDecide={(s) => run(() => attendanceApi.decideWfh(w.id, s), `Request ${s}`)} />}{' '}
                     {((w.status === 'pending' && w.user_id === user?.id) || mayDecide(w.user_role)) &&
-                      <button className="btn-secondary" disabled={busy} onClick={() => window.confirm('Delete this work-from-home request?') && run(() => attendanceApi.deleteWfh(w.id), 'Request deleted')}>Delete</button>}
+                      <button className="btn-secondary" disabled={busy} onClick={async () => await confirmBox('Delete this work-from-home request?') && run(() => attendanceApi.deleteWfh(w.id), 'Request deleted')}>Delete</button>}
                   </td>
                 </tr>
               ))}

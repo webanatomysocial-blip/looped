@@ -4,7 +4,7 @@ import { fmtDate } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
 import Modal from '../components/UI/Modal';
-import { notify } from '../components/UI/dialogs';
+import { notify, confirmBox } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
 import { hrMastersApi } from '../services/api';
 import '../css/admin/UserManagement.css';
@@ -46,10 +46,10 @@ export default function Holidays() {
     const h = editing!; const body = { name: h.name, date: h.date, type: h.type ?? 'public', description: h.description ?? '' };
     if (await run(() => (h.id ? hrMastersApi.updateHoliday(h.id, body) : hrMastersApi.createHoliday(body)), 'Holiday saved')) setEditing(null);
   };
-  const remove = (h: Holiday) => { if (window.confirm(`Delete the holiday "${h.name}"?`)) run(() => hrMastersApi.deleteHoliday(h.id), 'Holiday deleted'); };
+  const remove = async (h: Holiday) => { if (await confirmBox(`Delete the holiday "${h.name}"?`)) run(() => hrMastersApi.deleteHoliday(h.id), 'Holiday deleted'); };
   const addWd = async () => { if (await run(() => hrMastersApi.addWorkingDay(wd.date, wd.reason), 'Working day saved')) setWd({ date: '', reason: '' }); };
-  const removeWd = (o: Override) => {
-    if (window.confirm(`Remove the working-day override for ${fmtDate(o.date)}? It will count as a normal weekend again.`)) run(() => hrMastersApi.deleteWorkingDay(o.id), 'Override removed');
+  const removeWd = async (o: Override) => {
+    if (await confirmBox(`Remove the working-day override for ${fmtDate(o.date)}? It will count as a normal weekend again.`)) run(() => hrMastersApi.deleteWorkingDay(o.id), 'Override removed');
   };
 
   const list = holidays ?? [];

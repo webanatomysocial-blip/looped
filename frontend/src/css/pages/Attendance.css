@@ -40,3 +40,11 @@
 .att-alert h4 { border: 0; padding: 0; margin: 6px 0 4px; }
 .att-alert p { font-size: 12px; color: var(--ink-muted); margin: 0 0 12px; }
 .att-muted { font-size: 13px; color: var(--ink-muted); margin: 0; }
+
+/* Clock card: what is happening now, and why the last try failed (stays until dismissed or the next try) */
+.att-status { margin-top: 3px !important; font-size: 12px !important; color: var(--ink-muted); }
+.att-note { position: relative; margin: -6px 0 14px; padding: 10px 34px 10px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; border: 1px solid; }
+.att-note a { font-weight: 600; text-decoration: underline; }
+.att-note--bad { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; }
+.att-note__x { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 16px; line-height: 1; color: inherit; opacity: .6; cursor: pointer; padding: 2px 4px; }
+.att-note__x:hover { opacity: 1; }
