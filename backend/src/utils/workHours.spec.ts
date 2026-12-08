@@ -12,6 +12,10 @@ test('delay counts only 9 am–7 pm', () => {
   assert.equal(workMinutesBetween(due, ist('2030-11-21T12:30:00')), 240, '4 working hours next day at 12:30');
   assert.equal(workMinutesBetween(due, ist('2030-11-22T18:30:00')), 30 + 600 + 570);
   assert.equal(workMinutesBetween(due, due - 1), 0);
+  // 2030-11-22 is a Friday: weekend skipped, Monday 9:30 is 30 + 30 working minutes
+  assert.equal(workMinutesBetween(ist('2030-11-22T18:30:00'), ist('2030-11-25T09:30:00')), 60);
+  assert.equal(inWorkHours(ist('2030-11-23T11:00:00')), false, 'Saturday');
+  assert.throws(() => assertDeadlineAhead('2030-11-24', '12:00'), /Monday to Friday/);
 });
 
 test('send window and deadline times', () => {

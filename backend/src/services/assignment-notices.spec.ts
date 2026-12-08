@@ -209,7 +209,7 @@ test('a ticket that starts at once (its worker already accepted, e.g. they creat
 
 test('picture details match the saved task exactly: title, project, person, priority, deadline, status', async () => {
   const d = db();
-  const r: any = await createTask(d, actor('mgr', 'manager'), { title: 'Card accuracy check', project_id: U.P, working_person_id: U.pardu, task_manager_id: U.mgr, priority: 'high', due_date: '2099-11-21', due_time: '17:30' });
+  const r: any = await createTask(d, actor('mgr', 'manager'), { title: 'Card accuracy check', project_id: U.P, working_person_id: U.pardu, task_manager_id: U.mgr, priority: 'high', due_date: '2099-11-23', due_time: '17:30' });
   const id = Number(r?.id ?? r);
   const row = await d('whatsapp_outbox').where({ task_id: id, kind: 'assigned' }).orderBy('id', 'desc').first();
   const p = JSON.parse(row.payload);
@@ -294,14 +294,14 @@ test('over the estimated time: one alert when the stage timer passes its estimat
 
 test('each linked assignee also gets a private copy of the assignment, addressed to them', async () => {
   const d = db();
-  const r: any = await createTask(d, actor('mgr', 'manager'), { title: 'Private copy', project_id: U.P, working_person_id: U.nit, task_manager_id: U.mgr, priority: 'high', due_date: '2099-11-21', due_time: '17:30' });
+  const r: any = await createTask(d, actor('mgr', 'manager'), { title: 'Private copy', project_id: U.P, working_person_id: U.nit, task_manager_id: U.mgr, priority: 'high', due_date: '2099-11-23', due_time: '17:30' });
   const rows = await d('whatsapp_outbox').where({ task_id: Number(r?.id ?? r) }).where('event_key', 'like', 'dm:%');
   assert.equal(rows.length, 1);
   const p = JSON.parse(rows[0].payload);
   assert.equal(p.to, '919391283396@s.whatsapp.net');
   assert.match(p.text, /You have a new task[\s\S]*Hi Nitish, please review the task and accept it in Loop/);
   const f = Object.fromEntries(p.card.fields.map((x: any) => [x.label, x.value]));
-  assert.equal(f.Deadline, '21 Nov, 5:30 pm (IST)');
+  assert.equal(f.Deadline, '23 Nov, 5:30 pm (IST)');
   assert.equal(f.Priority, 'High');
   assert.deepEqual(p.mentions, []);
   assert.ok(!/9391283396/.test(p.text + p.caption));

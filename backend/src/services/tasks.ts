@@ -4,7 +4,7 @@ import { Knex } from 'knex';
 import { createNotification, getDB, inTransaction, onCommit, isMySQLClient } from '../db';
 import { noticeAfterCommit } from './assignmentNotices';
 import { randomUUID } from 'crypto';
-import { timeInWorkHours } from '../utils/workHours';
+import { timeInWorkHours, workingDate } from '../utils/workHours';
 import { approvalReasons, reasonPods, holdForCrossPod, notifyAdminCrossPod, discardRejected, creditRequester, startIfAccepted, waitingOn } from './xlr8';
 import { Actor, ServiceError, STAFF, applyDraftScope, clientTaskScope, applyEmployeeTaskListScope, assertCanSeeTask, assertCanManageTask, clientListScope } from './access';
 
@@ -243,6 +243,8 @@ export function assertDeadlineAhead(due_date: any, due_time: any, now = new Date
   const nowHm = now.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
   if (day < today || (day === today && due_time && String(due_time).slice(0, 5) < nowHm))
     throw new ServiceError(400, 'The deadline is already in the past. Please pick a future date and time.');
+  if (!workingDate(day))
+    throw new ServiceError(400, 'The deadline must be on a working day (Monday to Friday).');
   if (due_time && !timeInWorkHours(String(due_time).slice(0, 5)))
     throw new ServiceError(400, 'The deadline time must be between 9:00 am and 7:00 pm.');
 }
