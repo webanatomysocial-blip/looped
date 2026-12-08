@@ -600,10 +600,10 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
     const inRange = (v: any) => { const m = toMs(v); return m >= fromMs && m <= toMs_; };
 
     let empQ = db('users').whereIn('role', ['employee', 'manager']).whereNull('deactivated_at').orderBy('name').select('id', 'name', 'avatar_color', 'avatar_url', 'role', 'pod');
-    if (req.user!.role === 'manager') {
-      const mgr = await db('users').where({ id: req.user!.id }).select('pod').first();
-      if (mgr?.pod) empQ = empQ.where('pod', mgr.pod);
-    } else if (req.query.pod) empQ = empQ.where('pod', String(req.query.pod));
+    const pod: string | null = req.user!.role === 'manager' ? ((await db('users').where({ id: req.user!.id }).select('pod').first())?.pod ?? null) : (req.query.pod ? String(req.query.pod) : null);
+    if (pod) empQ = empQ.where('pod', pod);
+    // A pod picked: only work on that pod's projects (a Pod 1 person's cross-pod Pod 2 ticket stays out of Pod 1)
+    const onlyPod = (q: any) => { if (pod) q.where('p.pod', pod); };
     const emps = await empQ;
     const ids = emps.map((e: any) => e.id);
     if (!ids.length) { res.json({ from, to, members: [] }); return; }
@@ -614,7 +614,7 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
 
     // Logged time
     const sessions = await db('task_sessions as s').leftJoin('tasks as t', 't.id', 's.task_id').leftJoin('projects as p', 'p.id', 't.project_id')
-      .whereIn('s.user_id', ids).where('s.session_date', '>=', from).where('s.session_date', '<=', to)
+      .whereIn('s.user_id', ids).where('s.session_date', '>=', from).where('s.session_date', '<=', to).where(onlyPod)
       .select('s.user_id', 's.task_id', 's.session_date', 's.started_at', 's.ended_at', 't.title', 'p.name as project_name');
     const now = Date.now();
 
@@ -623,7 +623,7 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
       .whereIn('ta.user_id', ids).whereIn('ta.assignee_role', ['employee', 'manager'])
       .where((q: any) => q.whereNull('ta.skipped').orWhere('ta.skipped', 0))
       .where((q: any) => q.whereNull('ta.acceptance_status').orWhereNot('ta.acceptance_status', 'declined'))
-      .whereNotIn('t.status', ['draft'])
+      .whereNotIn('t.status', ['draft']).where(onlyPod)
       .select('ta.user_id', 'ta.stage_idx', 'ta.acceptance_status', 'ta.est_hours', 't.estimated_hours', 't.id', 't.title', 't.status', 't.created_at', 't.due_date', 't.due_time',
         't.ticket_type_id', 't.xlr8_stage_idx', 't.xlr8_status', 't.xlr8_assignee_id', 't.assigned_to', 'p.name as project_name');
 
@@ -648,12 +648,12 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
 
     // Reworks: work sent back to this person's stage (tickets) or rejected (plain tasks)
     const declines = await db('xlr8_ticket_log as l').join('tasks as t', 't.id', 'l.task_id').leftJoin('projects as p', 'p.id', 't.project_id')
-      .whereIn('l.action', ['manager_declined', 'admin_declined']).whereNotNull('l.to_stage_idx')
+      .whereIn('l.action', ['manager_declined', 'admin_declined']).whereNotNull('l.to_stage_idx').where(onlyPod)
       .select('l.task_id', 'l.to_stage_idx', 'l.actor_name', 'l.comment', 'l.created_at', 't.id', 't.title', 't.status', 't.xlr8_status', 't.due_date', 't.ticket_type_id', 'p.name as project_name');
     const stageOwners = await db('task_assignees').whereIn('task_id', [...new Set(declines.map((d: any) => d.task_id))].concat([0]))
       .whereIn('user_id', ids).where('assignee_role', 'employee').select('task_id', 'stage_idx', 'user_id');
     const rejections = await db('approvals as a').join('tasks as t', 't.id', 'a.task_id').leftJoin('projects as p', 'p.id', 't.project_id')
-      .whereNull('t.ticket_type_id').whereNotNull('a.rejected_at').whereIn('t.assigned_to', ids)
+      .whereNull('t.ticket_type_id').whereNotNull('a.rejected_at').whereIn('t.assigned_to', ids).where(onlyPod)
       .select('a.rejected_at', 'a.rejection_notes', 'a.rejected_by', 't.id', 't.title', 't.status', 't.due_date', 't.assigned_to', 'p.name as project_name');
 
     // Escalations: due in the period and missed — still with them and overdue, or their part submitted late
@@ -741,14 +741,10 @@ router.get('/team', requireRoles('admin', 'manager'), async (req: AuthRequest, r
       .orderBy('name')
       .select('id', 'name', 'avatar_color', 'avatar_url', 'role', 'pod');
 
-    if (req.user!.role === 'manager') {
-      // Look up the manager's own pod and filter to that pod only
-      const mgr = await db('users').where({ id: req.user!.id }).select('pod').first();
-      if (mgr?.pod) empQuery = empQuery.where('pod', mgr.pod);
-    } else if (req.query.pod) {
-      // Admin can pass ?pod=pod1 or ?pod=pod2 to filter
-      empQuery = empQuery.where('pod', req.query.pod as string);
-    }
+    // Managers: their own pod; admins: ?pod=pod1 / pod2. Only that pod's projects' work is shown.
+    const pod: string | null = req.user!.role === 'manager' ? ((await db('users').where({ id: req.user!.id }).select('pod').first())?.pod ?? null) : (req.query.pod ? String(req.query.pod) : null);
+    if (pod) empQuery = empQuery.where('pod', pod);
+    const onlyPod = (q: any) => { if (pod) q.where('p.pod', pod); };
 
     const employees = await empQuery;
 
@@ -770,7 +766,7 @@ router.get('/team', requireRoles('admin', 'manager'), async (req: AuthRequest, r
       .where(function () {
         this.whereIn('ta.assignee_role', ['employee']).orWhereNull('ta.assignee_role');
       })
-      .whereNotIn('t.status', ['completed']);
+      .whereNotIn('t.status', ['completed']).where(onlyPod);
 
     if (isOverdue) {
       taskQuery = taskQuery.where('t.due_date', '<', today).whereNotNull('t.due_date');
@@ -792,7 +788,7 @@ router.get('/team', requireRoles('admin', 'manager'), async (req: AuthRequest, r
         this.on('ta_est.task_id', 't.id').on('ta_est.stage_idx', 't.xlr8_stage_idx');
       })
       .whereIn('t.xlr8_assignee_id', employeeIds)
-      .whereIn('t.xlr8_status', ['pending_assignee', 'in_progress'])
+      .whereIn('t.xlr8_status', ['pending_assignee', 'in_progress']).where(onlyPod)
       .select(
         't.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours',
         'p.name as project_name', 't.xlr8_stage_idx',

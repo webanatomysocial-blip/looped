@@ -61,15 +61,18 @@ function getDeadlineInfo(due_date: string | null, due_time: string | null): { la
 // "Needs your attention": the kinds of thing that can be waiting, their label and colour
 type AttnKind = 'declined' | 'approve' | 'regularise' | 'review' | 'accept' | 'returned' | 'urgent' | 'high' | 'overdue' | 'ready' | 'rejected';
 const ATTN: Record<AttnKind, { label: string; tone: 'red' | 'amber' | 'blue' | 'violet' | 'green' }> = {
-  declined: { label: 'Declined stage', tone: 'red' }, approve: { label: 'Approve', tone: 'amber' }, review: { label: 'To review', tone: 'violet' },
+  declined: { label: 'Declined stage', tone: 'red' }, approve: { label: 'Permission', tone: 'amber' }, review: { label: 'Review work', tone: 'violet' },
   accept: { label: 'To accept', tone: 'blue' }, returned: { label: 'Sent back', tone: 'red' }, urgent: { label: 'Urgent', tone: 'red' },
   high: { label: 'High priority', tone: 'amber' }, overdue: { label: 'Overdue', tone: 'red' }, ready: { label: 'Ready to start', tone: 'green' },
   rejected: { label: 'Rejected', tone: 'red' }, regularise: { label: 'More time', tone: 'amber' },
 };
 // The categories the attention card is split into, in the order they are shown
 const ATTN_GROUPS: { key: string; label: string; kinds: AttnKind[] }[] = [
-  { key: 'approvals', label: 'Approvals', kinds: ['approve', 'declined', 'regularise'] },
-  { key: 'reviews', label: 'Reviews', kinds: ['review'] },
+  // Permission (may this ticket go ahead?) and review (is the finished work good?) are different jobs: kept apart
+  { key: 'approvals', label: 'Permission requests', kinds: ['approve'] },
+  { key: 'reviews', label: 'Work to review', kinds: ['review'] },
+  { key: 'time', label: 'More time', kinds: ['regularise'] },
+  { key: 'declined', label: 'Declined stages', kinds: ['declined'] },
   { key: 'accept', label: 'To accept', kinds: ['accept', 'returned'] },
   { key: 'todo', label: 'Do now', kinds: ['urgent', 'high', 'overdue', 'ready'] },
   { key: 'updates', label: 'Updates', kinds: ['rejected'] },
@@ -473,7 +476,7 @@ export default function Home() {
               </>) });
           }
           // 3. Review stages waiting for this person
-          for (const t of tasks.filter((x: any) => x.acceptance_status === 'review') as any[]) add({ key: `rev${t.id}`, kind: 'review', title: t.title, taskId: t.id,
+          for (const t of tasks.filter((x: any) => x.acceptance_status === 'review' && x.status !== 'pending_approval') as any[]) add({ key: `rev${t.id}`, kind: 'review', title: t.title, taskId: t.id,
             meta: [t.project_name, user?.role === 'admin' ? 'Admin review' : user?.role === 'manager' ? 'Manager review' : 'You are the reviewer'],
             actions: <button className="attn-btn attn-btn--primary" onClick={() => openTaskView(t.id)}>Review</button> });
           // 4. Tickets to accept: the current stage, later stages, and plain tasks; and tickets sent back to this person

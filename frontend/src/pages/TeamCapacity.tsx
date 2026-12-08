@@ -2,9 +2,8 @@ import { useEffect, useState, useCallback } from 'react';
 import TaskViewDrawer from '../components/UI/TaskViewDrawer';
 import { RefreshCw, Users } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
-import Pagination from '../components/UI/Pagination';
 
-const PAGE_SIZE = 6;
+const PAGE_SIZE = 1e9;   // one scrolling list, no pages
 import Avatar from '../components/UI/Avatar';
 import { capacityApi } from '../services/api';
 import { TeamMemberCapacity } from '../types';

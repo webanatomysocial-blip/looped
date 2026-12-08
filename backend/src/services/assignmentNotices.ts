@@ -1141,13 +1141,7 @@ export async function enqueueApprovalReminders(db: Knex, now: Date = new Date())
     const log = t.ticket_type_id ? await db('xlr8_ticket_log').where({ task_id: t.id }).whereIn('action', ['crosspod_requested', 'created']).orderBy('id', 'desc').first('created_at').catch(() => null) : null;
     items.push({ t, what: 'approval', sinceMs: toMs(log?.created_at ?? t.created_at), approverIds: await podManagerIds(db, pods.length ? pods : [t.project_pod]), crossPod: pods.length > 0 });
   }
-  // At a manager's review stage: the manager named on the stage, else the project's pod managers
-  for (const t of await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id').where('t.xlr8_status', 'pending_manager').whereNotIn('t.status', ['completed', 'cancelled', 'pending_approval', 'draft'])
-    .select('t.id', 't.title', 't.created_at', 't.xlr8_assignee_id', 'p.name as project_name', 'p.pod as project_pod')) {
-    const log = await db('xlr8_ticket_log').where({ task_id: t.id, to_state: 'pending_manager' }).orderBy('id', 'desc').first('created_at').catch(() => null);
-    const assignee = t.xlr8_assignee_id ? await db('users').where({ id: t.xlr8_assignee_id, role: 'manager' }).first('id') : null;
-    items.push({ t, what: 'review', sinceMs: toMs(log?.created_at ?? t.created_at), approverIds: assignee ? [Number(assignee.id)] : await podManagerIds(db, [t.project_pod]), crossPod: false });
-  }
+  // Review stages are not chased on WhatsApp (managers asked not to be reminded to review)
   let queued = 0;
   for (const it of items) {
     if (!Number.isFinite(it.sinceMs) || it.sinceMs < start || !it.approverIds.length) continue;

@@ -46,10 +46,9 @@ function DescEditor({ value, onChange, placeholder }: { value: string; onChange:
 import { format } from 'date-fns';
 import { Plus, CheckSquare, Send, X, Play, Pause, Check, Clock, AlertTriangle, Pencil, CheckCircle2, XCircle, RefreshCw, Circle, MinusCircle, Paperclip, Link2, Trash2, ExternalLink, ChevronDown, ChevronRight, StopCircle } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
-import Pagination from '../components/UI/Pagination';
 import { getChecklistForCategory } from '../data/categoryChecklists';
 
-const PAGE_SIZE = 7;
+const PAGE_SIZE = 1e9;   // one scrolling list, no pages
 
 function fmtHours(h: number): string {
   const hrs = Math.floor(h);
@@ -827,7 +826,7 @@ export default function Tasks() {
   // Every filter but the status tab: the tabs count from this, so each tab shows what clicking it would list
   const otherFilters = (t: any) => {
     // Mine: on the ticket in any role (assignee, reviewer, manager) or created it
-    if (employeeFilter === 'mine' && user?.role !== 'employee' && !(Number(t.created_by) === user?.id || (t.assignees ?? []).some((a: any) => Number(a.user_id) === user?.id))) return false;
+    if (employeeFilter === 'mine' && user?.role !== 'employee' && !([t.created_by, t.xlr8_assignee_id, (t as any).task_manager_id, (t as any).working_person_id].some((id) => Number(id) === user?.id) || (t.assignees ?? []).some((a: any) => Number(a.user_id) === user?.id))) return false;
     if (typeof employeeFilter === 'number' && !(t.assignees ?? []).some((a: any) => Number(a.user_id) === employeeFilter && a.assignee_role === 'employee')) return false;
     if (dateBounds) {
       const created = t.created_at ? ymd(toDate(t.created_at) ?? new Date(NaN)) : '';
@@ -1349,7 +1348,6 @@ export default function Tasks() {
             </tbody>
           </table>
         </div>
-        <Pagination page={page} totalPages={totalPages} total={groupedView ? groups.length : filtered.length} pageSize={PAGE_SIZE} onPage={setPage} />
         </>)}
       </div>
 
