@@ -110,6 +110,7 @@ export default function Tasks() {
   const [approvalTitle, setApprovalTitle]       = useState('');
   const [filterStatus, setFilterStatus]         = useState('all');
   const [clientFilter, setClientFilter]         = useState<number | 'all'>('all');
+  const [employeeFilter, setEmployeeFilter]     = useState<number | 'all'>('all');   // admins/managers: one employee's tickets (view only)
   const [openGroups, setOpenGroups]             = useState<Set<number>>(new Set());
   const [editTask, setEditTask]                 = useState<Task | null>(null);
   const [editTab, setEditTab]                   = useState<'edit' | 'history'>('edit');
@@ -771,7 +772,7 @@ export default function Tasks() {
     if (idx >= 0) {
       setFilterStatus('all');
       setDateRange('all');
-      setClientFilter('all');
+      setClientFilter('all'); setEmployeeFilter('all');
       // Grouped view: open the ticket's project row and go to that project's page
       const pid = Number(tasks[idx].project_id);
       const projIds = [...new Map(tasks.filter((t) => t.project_id).map((t) => [Number(t.project_id), t.project_name || ''])).entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([id]) => id);
@@ -813,8 +814,12 @@ export default function Tasks() {
     if (clientFilter !== 'all' && !ids.has(clientFilter)) setClientFilter('all');
   }, [projectKey, loading]);
   const pickProject = (set: (v: number | 'all') => void, v: number | 'all') => { set(v); setPage(1); };
+  // Employees on the tickets in view, A–Z, for the Employee filter
+  const ticketEmployees = [...new Map(tasks.flatMap((t) => (t.assignees ?? []).filter((a: any) => a.assignee_role === 'employee').map((a: any) => [Number(a.user_id), String(a.name ?? 'Employee')] as [number, string]))).entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]));
   const beforeProject = tasks.filter((t) => {
     if (filterStatus !== 'all' && taskStage(t) !== filterStatus) return false;
+    if (employeeFilter !== 'all' && !(t.assignees ?? []).some((a: any) => Number(a.user_id) === employeeFilter && a.assignee_role === 'employee')) return false;
     if (dateBounds) {
       const created = t.created_at ? ymd(toDate(t.created_at) ?? new Date(NaN)) : '';
       if (!created || created.startsWith('NaN') || created < dateBounds[0] || created > dateBounds[1]) return false;
@@ -1196,6 +1201,16 @@ export default function Tasks() {
                     {ticketProjects.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
                   </select>
                 </div>
+                {user?.role !== 'employee' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span style={{ fontSize: 10, color: 'var(--ink-muted)', fontWeight: 600, paddingLeft: 2 }}>Employee</span>
+                    <select className="form-input" aria-label="Employee" style={{ width: 170, fontSize: 12, padding: '7px 12px' }}
+                      value={employeeFilter} onChange={(e) => pickProject(setEmployeeFilter, e.target.value === 'all' ? 'all' : Number(e.target.value))}>
+                      <option value="all">All employees</option>
+                      {ticketEmployees.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+                    </select>
+                  </div>
+                )}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
                   <span style={{ fontSize: 10, color: 'var(--ink-muted)', fontWeight: 600, paddingLeft: 2 }}>Added on</span>
                   <select className="form-input" aria-label="Added on" style={{ width: 150, fontSize: 12, padding: '7px 12px' }}
