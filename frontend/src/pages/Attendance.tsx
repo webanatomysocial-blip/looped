@@ -17,6 +17,9 @@ const STATUS_COLOUR: Record<string, string> = { present: '#15803d', approved: '#
 const errText = (e: any, d: string) => e?.response?.data?.error || d;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const hm = (t?: string | null) => (t ? t.slice(0, 5) : '—');
+const mins = (t?: string | null) => { if (!t) return null; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+const dur = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
+const dayLabel = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
 const Badge = ({ s }: { s: string }) => <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700, color: '#fff', background: STATUS_COLOUR[s] ?? '#64748b' }}>{STATUS_LABEL[s] ?? s}</span>;
 
 // Calendar and count colours: Loop's palette
@@ -261,20 +264,40 @@ export default function Attendance() {
               {canManage && <button className="btn-primary" style={{ marginLeft: 'auto' }} onClick={() => setForm({ kind: 'day', user_id: person, user_name: '', date: todayIso, status: 'present', first_clock_in: '09:30', last_clock_out: '', total_working_hours: '0', adding: true })}>Add attendance</button>}
             </div>
             {days === null ? <p className="page-subtitle">Loading…</p> : (
-              <table className="data-table">
-                <thead><tr><th>Date</th>{canManage && <th>Person</th>}<th>Status</th><th>First in</th><th>Last out</th><th>Hours</th>{canManage && <th />}</tr></thead>
+              <>
+              {/* Totals for what is listed: the quick answer before reading rows */}
+              {days.length > 0 && (() => {
+                const worked = days.filter((d) => ['present', 'late', 'half_day'].includes(d.status));
+                const ins = worked.map((d) => mins(d.first_clock_in)).filter((m): m is number => m !== null);
+                const avgIn = ins.length ? Math.round(ins.reduce((a, b) => a + b, 0) / ins.length) : null;
+                return <div className="att-sum">
+                  <div><span>Days present</span><b>{worked.length}</b></div>
+                  <div><span>Late</span><b style={{ color: days.some((d) => d.status === 'late') ? 'var(--orange)' : undefined }}>{days.filter((d) => d.status === 'late').length}</b></div>
+                  <div><span>Absent</span><b>{days.filter((d) => d.status === 'absent').length}</b></div>
+                  <div><span>Average first in</span><b>{avgIn === null ? '—' : `${String(Math.floor(avgIn / 60)).padStart(2, '0')}:${String(avgIn % 60).padStart(2, '0')}`}</b></div>
+                  <div><span>Total worked</span><b>{dur(days.reduce((n, d) => n + d.total_working_hours, 0))}</b></div>
+                </div>;
+              })()}
+              <table className="data-table att-table">
+                <thead><tr><th>Date</th>{canManage && !person && <th>Person</th>}<th>Status</th><th>In → Out</th><th>Worked</th>{canManage && <th />}</tr></thead>
                 <tbody>
-                  {days.map((d) => (
+                  {days.map((d) => {
+                    const a = mins(d.first_clock_in), b = mins(d.last_clock_out);
+                    const away = a !== null && b !== null ? Math.max(0, (b - a) / 60 - d.total_working_hours) : 0;
+                    const open = d.first_clock_in && !d.last_clock_out;
+                    return (
                     <tr key={d.id}>
-                      <td>{fmtDate(d.date)}</td>{canManage && <td>{d.user_name}</td>}<td><Badge s={d.status} /></td>
-                      <td>{hm(d.first_clock_in)}</td><td>{hm(d.last_clock_out)}</td><td>{d.total_working_hours.toFixed(2)}</td>
-                      {canManage && <td>{mayDecide(d.user_role) && <button className="btn-secondary" onClick={() => setForm({ kind: 'day', user_id: d.user_id, user_name: d.user_name, date: d.date, status: d.status,
+                      <td><b>{dayLabel(d.date)}</b></td>{canManage && !person && <td>{d.user_name}</td>}<td><Badge s={d.status} /></td>
+                      <td className="att-mono">{hm(d.first_clock_in)} <span className="att-dim">→</span> {open ? <span className="att-dim">{d.date === todayIso ? 'still in' : 'no clock-out'}</span> : hm(d.last_clock_out)}</td>
+                      <td><b>{open && d.date === todayIso ? '—' : dur(d.total_working_hours)}</b>{away >= 0.25 && <div className="att-dim">{dur(away)} on breaks</div>}</td>
+                      {canManage && <td style={{ textAlign: 'right' }}>{mayDecide(d.user_role) && <button className="att-edit" onClick={() => setForm({ kind: 'day', user_id: d.user_id, user_name: d.user_name, date: d.date, status: d.status,
                         first_clock_in: hm(d.first_clock_in).replace('—', ''), last_clock_out: hm(d.last_clock_out).replace('—', ''), total_working_hours: String(d.total_working_hours) })}>Edit</button>}</td>}
-                    </tr>
-                  ))}
-                  {!days.length && <tr><td colSpan={7} className="page-subtitle">No attendance in this period.</td></tr>}
+                    </tr>);
+                  })}
+                  {!days.length && <tr><td colSpan={6} className="page-subtitle">No attendance in this period.</td></tr>}
                 </tbody>
               </table>
+              </>
             )}
           </>
         )}

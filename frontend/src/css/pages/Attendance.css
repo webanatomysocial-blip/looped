@@ -48,3 +48,15 @@
 .att-note--bad { background: #fef2f2; border-color: #fecaca; color: #7f1d1d; }
 .att-note__x { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 16px; line-height: 1; color: inherit; opacity: .6; cursor: pointer; padding: 2px 4px; }
 .att-note__x:hover { opacity: 1; }
+
+/* Days list: totals strip and a compact, scannable table */
+.att-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 0 0 14px; }
+.att-sum > div { background: var(--bg-white, #fff); border: 1px solid var(--sand-border, #e5e7eb); border-radius: 12px; padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; }
+.att-sum span { font-size: 12px; color: var(--ink-muted); }
+.att-sum b { font-size: 18px; }
+.att-table td { padding-top: 10px; padding-bottom: 10px; vertical-align: middle; }
+.att-table tbody tr:nth-child(even) { background: rgba(0, 0, 0, 0.018); }
+.att-mono { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.att-dim { color: var(--ink-muted); font-size: 12px; font-weight: 400; }
+.att-edit { border: 1px solid var(--sand-border, #e5e7eb); background: transparent; border-radius: 8px; padding: 4px 12px; font-size: 12.5px; cursor: pointer; color: var(--ink); }
+.att-edit:hover { background: rgba(0, 0, 0, 0.04); }
