@@ -348,6 +348,7 @@ test('morning roll call: in time by 9:15, late after (or not in yet), leave left
   assert.match(a.text, /In time:\* @555/);
   assert.match(a.text, /Late:\*.*Ravi \(09:22\)/);
   assert.ok(!/Sam Leave/.test(a.text), 'on approved leave: not listed');
+  assert.match(a.text, /Late:\*.*Mia/, 'the pod 1 manager is in the roll call too (not clocked in yet)');
   assert.deepEqual(a.mentions, ['555@lid']);
   await d('hr_holidays').insert({ name: 'Test holiday', date: day });
   assert.equal((await morningAttendance(d, p1, day)).text, '', 'no roll call on a holiday');

@@ -232,10 +232,14 @@ export async function withPodManagers(db: Knex, pod: Pod, r: ReportOut) {
 export async function morningAttendance(db: Knex, pod: Pod, date: string) {
   const none = { text: '', mentions: [] as string[], tags: [] as { jid: string; name: string }[] };
   if (!pod.ids.length || await db('hr_holidays').where({ date }).first('id')) return none;
-  const people = await db('users').whereIn('id', pod.ids).whereNull('deactivated_at').orderBy('name').select('id', 'name');
-  const onLeave = new Set((await db('hr_leave_requests').whereIn('user_id', pod.ids).where('status', 'approved')
+  // The pod's employees and its managers (managers clock in too); the "No pod" report has employees only
+  const people = await db('users').whereNull('deactivated_at')
+    .where((q) => { q.whereIn('id', pod.ids); if (pod.key !== 'none') q.orWhere((m) => m.where('role', 'manager').whereRaw('LOWER(TRIM(pod)) = ?', [pod.key])); })
+    .orderBy('name').select('id', 'name');
+  const ids = people.map((p: any) => Number(p.id));
+  const onLeave = new Set((await db('hr_leave_requests').whereIn('user_id', ids).where('status', 'approved')
     .where('start_date', '<=', date).where('end_date', '>=', date).pluck('user_id')).map(Number));
-  const inAt = new Map((await db('hr_attendance_daily').whereIn('user_id', pod.ids).where({ date }).whereNotNull('first_clock_in')
+  const inAt = new Map((await db('hr_attendance_daily').whereIn('user_id', ids).where({ date }).whereNotNull('first_clock_in')
     .select('user_id', 'first_clock_in')).map((d: any) => [Number(d.user_id), String(d.first_clock_in)]));
   const jids = await jidsFor(db, people.map((p: any) => Number(p.id)));
   const tags: { jid: string; name: string }[] = [];
