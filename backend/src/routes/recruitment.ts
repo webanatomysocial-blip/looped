@@ -251,7 +251,7 @@ router.post('/applications/:id/schedule/:sid/cancel', run(async (req) => R.cance
 router.post('/applications/:id/reschedule-requests/:rid/reject', run(async (req) => R.rejectRescheduleRequest(getDB(), actor(req), num(req.params.id), num(req.params.rid), req.body?.note)));
 router.post('/applications/:id/final-completed', run(async (req) => R.completeFinal(getDB(), actor(req), num(req.params.id), req.body?.comment)));
 router.post('/applications/bulk-delete', requireRoles('admin'), run(async (req) => R.deleteCandidates(getDB(), actor(req), Array.isArray(req.body?.ids) ? req.body.ids : [])));
-router.delete('/applications/:id', requireRoles('admin'), run(async (req) => R.deleteCandidate(getDB(), num(req.params.id))));
+router.delete('/applications/:id', requireRoles('admin'), run(async (req) => R.deleteCandidate(getDB(), num(req.params.id), actor(req))));
 
 // People who can be interviewers
 router.get('/staff', run(async () => getDB()('users').whereIn('role', ['admin', 'manager', 'employee']).whereNull('deactivated_at').orderBy('name').select('id', 'name', 'role')));

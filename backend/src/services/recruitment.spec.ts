@@ -411,7 +411,7 @@ test('overview: every figure comes from the records', async () => {
   assert.equal(fe.applications, Number((await db('rec_applications').where({ job_id: JOB_ID }).count({ n: '*' }).first() as any).n));
 });
 
-test('retention and deletion: old recordings are removed after the retention period; an admin can delete a candidate completely', async () => {
+test('retention and deletion: old recordings are removed after the retention period; an admin can delete the files of a candidate (the record stays)', async () => {
   const db = getDB();
   const iv = await db('rec_interviews').where({ application_id: APP_ID }).first();
   assert.equal(await R.purgeOldRecordings(db, new Date(Date.now() + 365 * 86400000)), await db('rec_interviews').count({ n: '*' }).first().then((r: any) => Number(r.n)));
@@ -419,8 +419,7 @@ test('retention and deletion: old recordings are removed after the retention per
   assert.deepEqual(await ok('mgr', 'GET', `/api/recruitment/interviews/${iv.id}/recording-links`, 200), { status: 'deleted', final: null, parts: [] });
   await ok('mgr', 'DELETE', `/api/recruitment/applications/${APP_ID}`, 403);
   await ok('admin', 'DELETE', `/api/recruitment/applications/${APP_ID}`, 200);
-  assert.equal(await db('rec_applications').where({ id: APP_ID }).first(), undefined);
-  await ok(null, 'GET', `/api/public/careers/applications/${TOKEN}`, 404);
+  assert.ok((await db('rec_applications').where({ id: APP_ID }).first()).data_deleted_at, 'record kept, files gone');
 });
 
 test('question bank: editing a question with any topic saves (was "Choose a category"); saved order is asked; shuffle per tab', async () => {

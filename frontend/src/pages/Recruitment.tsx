@@ -314,14 +314,14 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
   const pickedBytes = (rows ?? []).filter((r) => picked.has(r.id)).reduce((n, r) => n + Number(r.storage_bytes || 0), 0);
   const toggle = (id: number) => setPicked((p) => { const s = new Set(p); if (s.has(id)) s.delete(id); else s.add(id); return s; });
   const allOn = !!rows?.length && rows.every((r) => picked.has(r.id));
-  // Removes the applicants completely: application, history, scores, interview, resume and recording. Not undoable.
+  // Removes the applicants' files (resume, recording); their records, history and scores stay. Not undoable.
   const removePicked = async () => {
     const n = picked.size;
-    if ((await ask({ title: `Delete ${n} applicant${n > 1 ? 's' : ''}?`, text: `Their application, interview, resume and recording (${mb(pickedBytes)}) are deleted for good. Type DELETE to confirm.`, input: { placeholder: 'DELETE', match: 'DELETE' }, confirm: 'Delete', danger: true })) === null) return;
+    if ((await ask({ title: `Delete ${n} applicant${n > 1 ? 's' : ''}?`, text: `Their resume and interview recording (${mb(pickedBytes)}) are deleted for good. The applicant record, history and scores stay. Type DELETE to confirm.`, input: { placeholder: 'DELETE', match: 'DELETE' }, confirm: 'Delete', danger: true })) === null) return;
     setDeleting(true);
     try {
       const r = await api.deleteCandidates([...picked]);
-      notify(`Deleted ${r.data.deleted} applicant${r.data.deleted === 1 ? '' : 's'}, freed ${mb(r.data.freed_bytes)}.${r.data.failed.length ? ` ${r.data.failed.length} could not be deleted.` : ''}`, r.data.failed.length ? 'bad' : 'good');
+      notify(`Deleted the files of ${r.data.deleted} applicant${r.data.deleted === 1 ? '' : 's'}, freed ${mb(r.data.freed_bytes)}.${r.data.failed.length ? ` ${r.data.failed.length} could not be deleted.` : ''}`, r.data.failed.length ? 'bad' : 'good');
     } catch (e) { notify(err(e), 'bad'); } finally { setDeleting(false); load(); }
   };
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [JSON.stringify(f), queue, search]);
@@ -825,7 +825,7 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
 
         {user?.role === 'admin' && (
           <div className="rec-section"><h3>Data</h3>
-            <div><button className="rec-btn-danger" onClick={async () => { if ((await ask({ title: `Delete all data for ${a.name}?`, text: 'Their application, history, scores, interview, resume and recording are deleted for good.', confirm: 'Delete', danger: true })) === null) return; try { await api.deleteCandidate(id); onChanged(); onClose(); } catch (e) { notify(err(e), 'bad'); } }}>Delete candidate data</button></div>
+            <div><button className="rec-btn-danger" onClick={async () => { if ((await ask({ title: `Delete the files of ${a.name}?`, text: 'Their resume and interview recording are deleted for good. The application, history and scores stay.', confirm: 'Delete', danger: true })) === null) return; try { await api.deleteCandidate(id); onChanged(); onClose(); } catch (e) { notify(err(e), 'bad'); } }}>Delete resume and recording</button></div>
           </div>
         )}
         </>}

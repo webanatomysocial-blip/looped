@@ -141,18 +141,15 @@ test('job deadlines follow the India calendar, not UTC', async () => {
   void id;
 });
 
-test('deleting a candidate is all or nothing: if the records cannot be deleted, the files stay', async () => {
+test('deleting a candidate removes the files and keeps the record and its history', async () => {
   const { ref } = await apply(jobB, 'delete@x.test', '9666666666');
   const a = await app(ref);
   fs.writeFileSync(path.join(R.resumeDir(), a.resume_file), 'resume');
-  // Make the database refuse part of the delete (a trigger aborts deleting this candidate's history)
-  await getDB().raw(`CREATE TRIGGER no_delete BEFORE DELETE ON rec_history WHEN OLD.application_id = ${a.id} BEGIN SELECT RAISE(ABORT, 'blocked'); END`);
-  await getDB()('rec_history').insert({ application_id: a.id, action: 'note', actor_role: 'admin' });
-  await assert.rejects(R.deleteCandidate(getDB(), a.id), /blocked/);
-  assert.ok(await app(ref), 'record still there'); assert.ok(fs.existsSync(path.join(R.resumeDir(), a.resume_file)), 'and its resume');
-  await getDB().raw('DROP TRIGGER no_delete');
   await R.deleteCandidate(getDB(), a.id);
-  assert.equal(await app(ref), undefined); assert.ok(!fs.existsSync(path.join(R.resumeDir(), a.resume_file)), 'files removed after the records');
+  const kept = await app(ref);
+  assert.ok(kept && kept.data_deleted_at, 'record kept and marked');
+  assert.ok(!fs.existsSync(path.join(R.resumeDir(), a.resume_file)), 'resume removed');
+  assert.ok(await getDB()('rec_history').where({ application_id: a.id, action: 'data_deleted' }).first(), 'logged');
 });
 
 test('media links are never signed without the server secret', () => {
@@ -164,7 +161,7 @@ test('media links are never signed without the server secret', () => {
   } finally { if (saved) process.env.JWT_SECRET = saved; }
 });
 
-test('storage per applicant is measured from disk; only an admin can delete several applicants at once, completely', async () => {
+test('storage per applicant is measured from disk; only an admin can delete the files of several applicants at once', async () => {
   const mk = async (email: string, phone: string) => { const { ref } = await apply(jobB, email, phone); const a = await app(ref); fs.writeFileSync(path.join(R.resumeDir(), a.resume_file), Buffer.alloc(2048)); return a; };
   const a1 = await mk('bulk1@x.test', '9777777771'); const a2 = await mk('bulk2@x.test', '9777777772'); const keep = await mk('keep@x.test', '9777777773');
   const iv = await R.startInterview(getDB(), await at(a1.ref, 'prelim_pending', { interview_expires_at: new Date(Date.now() + 86_400_000) }), { accepted: true, version: 'v1' });
@@ -177,7 +174,7 @@ test('storage per applicant is measured from disk; only an admin can delete seve
   await assert.rejects(R.deleteCandidates(getDB(), admin, []), /at least one/);
   const r = await R.deleteCandidates(getDB(), admin, [a1.id, a2.id, a1.id]);
   assert.deepEqual([r.deleted, r.freed_bytes, r.failed], [2, 2048 + 5000 + 2048, []]);
-  assert.equal(await app(a1.ref), undefined); assert.equal(await app(a2.ref), undefined);
+  assert.ok((await app(a1.ref)).data_deleted_at && (await app(a2.ref)).data_deleted_at, 'records kept, marked');
   assert.ok(!fs.existsSync(path.join(R.storageDir(), 'recordings', String(iv.id))), 'recording files gone');
   assert.ok(await app(keep.ref), 'others untouched');
 });

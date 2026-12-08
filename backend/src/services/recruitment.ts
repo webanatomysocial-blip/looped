@@ -188,6 +188,7 @@ export async function ensureRecruitmentSchema(db: Knex): Promise<void> {
     ['reapply_override_at', (t: Knex.AlterTableBuilder) => t.timestamp('reapply_override_at').nullable()],
     ['reapply_override_by', (t: Knex.AlterTableBuilder) => t.integer('reapply_override_by').nullable()],
     ['reapply_override_reason', (t: Knex.AlterTableBuilder) => t.text('reapply_override_reason').nullable()],
+    ['data_deleted_at', (t: Knex.AlterTableBuilder) => t.timestamp('data_deleted_at').nullable()],   // resume and recordings removed; the record stays
   ] as const) if (!(await db.schema.hasColumn('rec_applications', col))) await db.schema.alterTable('rec_applications', add);
   // One application per job per email was a unique index, which also blocked reapplying after the three months. It is
   // now "one OPEN application per job per email", checked when applying. The job_id index comes first: MySQL needs an
@@ -1176,23 +1177,23 @@ export async function purgeOldRecordings(db: Knex, now = new Date()): Promise<nu
 
 // Removes a candidate completely (their data, resume and recording), e.g. on request. Admin only, logged nowhere
 // candidate-identifying: only the reference survives in the server log.
-export async function deleteCandidate(db: Knex, appId: number) {
+// Deletes the candidate's files (resume, interview recordings) but keeps the application, its history, evaluations
+// and interview record, so reports and the pipeline still show the person. Marked with data_deleted_at.
+export async function deleteCandidate(db: Knex, appId: number, actor: Actor | null = null) {
   const a = await db('rec_applications').where({ id: appId }).first();
   if (!a) throw new ServiceError(404, 'Application not found');
   const iv = await db('rec_interviews').where({ application_id: appId }).first('id');
-  // The records go together or not at all; the files only after that has succeeded
   await db.transaction(async (trx) => {
-    if (iv) for (const t of ['rec_events', 'rec_interview_questions']) await trx(t).where({ interview_id: iv.id }).del();
-    await trx('rec_interviews').where({ application_id: appId }).del();
-    for (const t of ['rec_history', 'rec_evaluations', 'rec_schedules']) await trx(t).where({ application_id: appId }).del();
-    await trx('rec_applications').where({ id: appId }).del();
+    await trx('rec_applications').where({ id: appId }).update({ data_deleted_at: new Date() });
+    if (iv) await trx('rec_interviews').where({ id: iv.id }).whereNull('recording_deleted_at').update({ recording_deleted_at: new Date(), final_file: null, processing_status: null });
   });
+  await log(db, { application_id: appId, action: 'data_deleted', actor, comment: 'Resume and interview recordings deleted' });
   const files = [path.join(resumeDir(), a.resume_file), ...(iv ? [path.join(storageDir(), 'recordings', String(iv.id))] : [])];
   for (const f of files) {
     try { fs.rmSync(f, { recursive: true, force: true }); }
-    catch { console.error(`[recruitment] file clean-up failed after deleting ${a.ref}; remove it by hand from the recruitment storage`); }
+    catch { console.error(`[recruitment] file clean-up failed for ${a.ref}; remove it by hand from the recruitment storage`); }
   }
-  console.log(`[recruitment] candidate data deleted for ${a.ref}`);
+  console.log(`[recruitment] candidate files deleted for ${a.ref}`);
 }
 
 /** Admin only: deletes an interview's recording for good (files on disk); the application and its history stay. */
@@ -1489,7 +1490,7 @@ export async function deleteCandidates(db: Knex, actor: Actor, ids: number[]) {
   const sizes = await storageBytes(db, rows);
   let deleted = 0; let freed = 0; const failed: number[] = [];
   for (const r of rows) {
-    try { await deleteCandidate(db, Number(r.id)); deleted++; freed += sizes.get(Number(r.id)) ?? 0; }
+    try { await deleteCandidate(db, Number(r.id), actor); deleted++; freed += sizes.get(Number(r.id)) ?? 0; }
     catch { failed.push(Number(r.id)); }
   }
   console.log(`[recruitment] ${actor.name} deleted ${deleted} applicant(s)`);
