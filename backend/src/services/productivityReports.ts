@@ -101,14 +101,16 @@ export async function employeeTasks(db: Knex, nowMs: number, projectIds: number[
     .where((q: any) => q.where('ta.assignee_role', 'employee').orWhere((m: any) => m.where('ta.assignee_role', 'manager').whereNotNull('ta.stage_idx').whereNotNull('t.ticket_type_id')))
     .where((q: any) => q.whereNull('ta.skipped').orWhere('ta.skipped', 0))
     .where((q: any) => q.whereNull('ta.acceptance_status').orWhereNot('ta.acceptance_status', 'declined'))
-    .whereNot('t.status', 'cancelled')
+    .whereNotIn('t.status', ['cancelled', 'draft', 'pending_approval'])   // requests not yet live are nobody's work
     .select('ta.user_id', 'ta.assigned_at', 'ta.stage_idx', 't.xlr8_stage_idx', 't.ticket_type_id', 't.id', 't.title', 't.priority', 't.status', 't.due_date', 't.due_time', 't.completed_at', 'p.name as project_name');
   const tasks = new Map<number, TaskLine[]>();
   for (const r of rows) {
     const deadlineMs = r.due_date ? deadlineInstant(String(r.due_date), r.due_time ?? null) : null;
     const completedMs = toMs(r.completed_at);
     // A ticket is only open (and can only be overdue) for the people on the stage it is at now, not earlier or later stages
-    const withThem = r.ticket_type_id == null || r.stage_idx == null || Number(r.stage_idx) === Number(r.xlr8_stage_idx ?? 0);
+    // and a plain task waiting for review is with the reviewer, not the employee (same rule as the dashboard)
+    // (a ticket row with no stage counts as stage 0, as on the dashboard)
+    const withThem = r.ticket_type_id == null ? r.status !== 'in_review' : Number(r.stage_idx ?? 0) === Number(r.xlr8_stage_idx ?? 0);
     const open = (r.status !== 'completed' && withThem) || (completedMs !== null && completedMs > nowMs);
     const line: TaskLine = {
       id: Number(r.id), title: String(r.title), project: String(r.project_name || 'No project'), priority: r.priority ?? null,

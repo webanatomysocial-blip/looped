@@ -1,17 +1,21 @@
 // Small SVG/CSS charts for the HR pages (no chart library): KPI tiles, stacked columns, a donut and ranked bars.
-import { useState } from 'react';
+import { useState, ReactNode } from 'react';
+import '../../css/pages/Hr.css';
 import '../../css/pages/HrCharts.css';
 
 export type Series = { key: string; label: string; color: string };
 
-export function Kpis({ items }: { items: { label: string; value: string; hint?: string; color: string }[] }) {
+// Same stat cards as the other HR pages: tinted icon tile, big number, label, hint
+const tint = (c: string) => `color-mix(in srgb, ${c} 14%, transparent)`;
+export function Kpis({ items }: { items: { label: string; value: string; hint?: string; color: string; icon: ReactNode }[] }) {
   return (
-    <div className="hrc-kpis">
+    <div className="hr-stats">
       {items.map((k) => (
-        <div key={k.label} className="hrc-kpi" style={{ borderTopColor: k.color }}>
-          <div className="hrc-kpi__label">{k.label}</div>
-          <div className="hrc-kpi__value" style={{ color: k.color }}>{k.value}</div>
-          {k.hint && <div className="hrc-kpi__hint">{k.hint}</div>}
+        <div key={k.label} className="card hr-stat">
+          <div className="hr-stat__icon" style={{ background: tint(k.color), color: k.color }}>{k.icon}</div>
+          <div className="hr-stat__value">{k.value}</div>
+          <div className="hr-stat__label">{k.label}</div>
+          {k.hint && <div className="hr-stat__hint">{k.hint}</div>}
         </div>
       ))}
     </div>
@@ -34,7 +38,7 @@ export function StackedColumns({ data, series, height = 160, format = String }: 
             <div className="hrc-col__stack" style={{ opacity: hover == null || hover === i ? 1 : 0.45 }}>
               {series.map((s) => (d.values[s.key] ? <div key={s.key} style={{ height: `${(d.values[s.key] / max) * 100}%`, background: s.color }} /> : null))}
             </div>
-            <div className="hrc-col__label">{data.length <= 16 || i % Math.ceil(data.length / 12) === 0 ? d.label : ''}</div>
+            <div className="hrc-col__label">{d.label}</div>
           </div>
         ))}
       </div>

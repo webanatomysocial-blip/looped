@@ -225,6 +225,8 @@ test('classification at 09:00: past deadline is overdue, later deadline is pendi
   await add('K due Mon 10am', { due_date: '2026-11-16', due_time: '10:00' });
   await add('K done Fri', { status: 'completed', completed_at: ist('2026-11-13T16:00:00') });
   await add('K done Sat', { status: 'completed', completed_at: ist('2026-11-14T12:00:00') });
+  await add('K in review', { status: 'in_review', due_date: '2026-11-12', due_time: '17:00' });   // with the reviewer, not Kiran
+  await add('K draft request', { status: 'draft', due_date: '2026-11-12', due_time: '17:00' });   // not live yet
   const text = await buildMorningReport(d, ist('2026-11-16T11:45:00'));
   assert.match(text, /\*Kiran\* — 1 pending, 1 overdue, 2 completed Fri, 13 Nov – Sun, 15 Nov/);
   assert.match(text, /⚠️ Overdue: K due Fri/);
@@ -329,10 +331,12 @@ test('tickets: overdue only counts for the people on the stage the ticket is at 
   await d('task_assignees').insert([
     { task_id: id, user_id: U.ravi, assignee_role: 'employee', acceptance_status: 'accepted', stage_idx: 0 },   // done their part
     { task_id: id, user_id: U.nit, assignee_role: 'employee', acceptance_status: 'accepted', stage_idx: 1 },    // has it now
+    { task_id: id, user_id: U.mgr, assignee_role: 'employee', acceptance_status: 'accepted', stage_idx: null }, // no stage: stage 0
   ]);
   const { tasks } = await employeeTasks(d, ist('2026-11-16T12:00:00').getTime());
   assert.equal(tasks.get(U.nit)!.find((t) => t.id === Number(id))!.overdue, true);
   assert.equal(tasks.get(U.ravi)!.find((t) => t.id === Number(id))!.overdue, false);
+  assert.equal(tasks.get(U.mgr)!.find((t) => t.id === Number(id))!.overdue, false, 'a row with no stage is not the current stage 1');
   await d('task_assignees').where({ task_id: id }).del(); await d('tasks').where({ id }).del();
 });
 

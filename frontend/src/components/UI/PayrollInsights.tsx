@@ -1,4 +1,5 @@
 // Payroll at a glance for admins, from the payslips the Payroll page already loads.
+import { IndianRupee, TrendingUp, MinusCircle, Users } from 'lucide-react';
 import { Kpis, StackedColumns, Donut, RankBars } from './HrCharts';
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -21,10 +22,10 @@ export default function PayrollInsights({ slips }: { slips: any[] }) {
   return (
     <section style={{ marginTop: 20 }}>
       <Kpis items={[
-        { label: `Net payroll · ${last.label}`, value: lakh(last.net), hint: change == null ? `${last.n} payslips` : `${change >= 0 ? '▲' : '▼'} ${Math.abs(change)}% vs ${prev.label}`, color: 'var(--green)' },
-        { label: 'Gross', value: lakh(last.gross), hint: `${last.n} employees`, color: 'var(--blue)' },
-        { label: 'Deductions', value: lakh(last.ded), hint: last.gross ? `${Math.round((last.ded / last.gross) * 100)}% of gross` : undefined, color: 'var(--red)' },
-        { label: 'Average net pay', value: inr(last.n ? last.net / last.n : 0), hint: 'per employee', color: 'var(--purple)' },
+        { label: `Net payroll · ${last.label}`, value: lakh(last.net), hint: change == null ? `${last.n} payslips` : `${change >= 0 ? '▲' : '▼'} ${Math.abs(change)}% vs ${prev.label}`, color: 'var(--green)', icon: <IndianRupee size={22} /> },
+        { label: 'Gross', value: lakh(last.gross), hint: `${last.n} employees`, color: 'var(--blue)', icon: <TrendingUp size={22} /> },
+        { label: 'Deductions', value: lakh(last.ded), hint: last.gross ? `${Math.round((last.ded / last.gross) * 100)}% of gross` : undefined, color: 'var(--red)', icon: <MinusCircle size={22} /> },
+        { label: 'Average net pay', value: inr(last.n ? last.net / last.n : 0), hint: 'per employee', color: 'var(--purple)', icon: <Users size={22} /> },
       ]} />
       <div className="hrc-grid">
         <div className="card hrc-panel" style={{ gridColumn: '1 / -1' }}>

@@ -240,7 +240,7 @@ export default function Attendance() {
         </div>
         )}
 
-        {canManage && days && <AttendanceInsights days={days} from={range.from} to={range.to} />}
+        {canManage && <AttendanceInsights people={people} />}
 
         <h3 style={{ margin: '28px 0 0', fontSize: 16, fontWeight: 700 }}>History and requests</h3>
         <div style={{ display: 'flex', gap: 8, margin: '16px 0 8px' }} role="tablist">
