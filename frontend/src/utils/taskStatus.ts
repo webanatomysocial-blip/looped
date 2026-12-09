@@ -42,13 +42,16 @@ export const TASK_STAGE_BADGE: Record<TaskStage, string> = {
   approved: 'completed',
 };
 
-// Past its due date (end of day, or the due time if set) and still not handed in
-export function isPastDue(t: any): boolean {
+// Past its deadline: the due time, or 7 pm (end of the work day) when none is set, in India time — the same rule the
+// server uses for WhatsApp alerts and reports, so the dashboard, Reports and messages agree
+export function isPastDue(t: any, now = Date.now()): boolean {
   if (!t.due_date) return false;
   const d = String(t.due_date).slice(0, 10);
-  const end = new Date(`${d}T${t.due_time ? String(t.due_time).slice(0, 5) : '23:59'}:59`);
-  return !Number.isNaN(end.getTime()) && Date.now() > end.getTime();
+  const end = Date.parse(`${d}T${t.due_time ? String(t.due_time).slice(0, 5) : '19:00'}:00+05:30`);
+  return Number.isFinite(end) && now > end;
 }
+// Overdue for counting: still open and past its deadline
+export const isOverdue = (t: any) => !['completed', 'cancelled', 'draft', 'pending_approval'].includes(t.status) && isPastDue(t);
 
 export function taskStage(t: any): TaskStage {
   if (t.status === 'completed') return 'approved';

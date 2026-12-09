@@ -1,3 +1,4 @@
+import { deadlineInstant } from '../services/assignmentNotices';
 import { waitingOn, startIfAccepted } from '../services/xlr8';
 import { Router, Response } from 'express';
 import { getDB } from '../db';
@@ -206,7 +207,9 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
       .leftJoin('projects as p', 't.project_id', 'p.id')
       .where('ta.user_id', userId)
       .where('ta.acceptance_status', 'accepted')
-      .whereNotIn('ta.assignee_role', ['admin', 'client'])
+      // Review stages show only when work reaches them: after a reviewer sends work back, it leaves their list
+      .whereNotIn('ta.assignee_role', ['admin', 'client', 'manager'])
+      .where((q: any) => q.whereNull('ta.is_reviewer').orWhere('ta.is_reviewer', 0))
       .andWhere((q: any) => q.whereNull('ta.skipped').orWhere('ta.skipped', 0))
       .whereNotNull('t.ticket_type_id')
       .whereNotIn('t.status', ['completed', 'draft', 'pending_approval'])
@@ -657,7 +660,8 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
       .select('a.rejected_at', 'a.rejection_notes', 'a.rejected_by', 't.id', 't.title', 't.status', 't.due_date', 't.assigned_to', 'p.name as project_name');
 
     // Escalations: due in the period and missed — still with them and overdue, or their part submitted late
-    const dueEnd = (r: any) => Date.parse(`${ymdOf(r.due_date)}T${r.due_time ? String(r.due_time).slice(0, 5) : '23:59'}:59Z`);
+    // Same deadline rule as alerts and reports: India time, 7 pm when no time is set
+    const dueEnd = (r: any) => deadlineInstant(ymdOf(r.due_date), r.due_time ? String(r.due_time).slice(0, 5) : null) ?? NaN;
     const doneLogs = await db('xlr8_ticket_log').where('action', 'work_done').whereIn('actor_id', ids).select('task_id', 'actor_id', 'created_at');
     const submitted = await db('approvals').whereNotNull('work_submitted_at').select('task_id', 'work_submitted_at');
     // All-time time per person per ticket, to compare against their estimate

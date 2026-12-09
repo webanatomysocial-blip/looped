@@ -1,3 +1,4 @@
+import { isOverdue } from '../utils/taskStatus';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
 import { reportsApi, timeLogsApi, projectsApi, usersApi, tasksApi } from '../services/api';
@@ -125,6 +126,7 @@ export default function Reports() {
   const taskStatusCounts = (tasks: any[]) => {
     const counts: Record<string, number> = {};
     for (const t of tasks) counts[t.status] = (counts[t.status] || 0) + 1;
+    counts.overdue = tasks.filter(isOverdue).length;   // live deadline rule (same as the dashboard), not a saved status
     return counts;
   };
 

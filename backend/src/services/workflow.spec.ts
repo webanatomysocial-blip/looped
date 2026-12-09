@@ -12,6 +12,7 @@ import { AddressInfo } from 'net';
 import { initDB, getDB } from '../db';
 import taskRoutes from '../routes/tasks';
 import xlr8Routes from '../routes/xlr8';
+import capacityRoutes from '../routes/capacity';
 import { requirePage, authenticate, AuthRequest } from '../middleware/auth';
 import { sensitiveLimiter } from '../middleware/rateLimits';
 import { canUsePage } from './access';
@@ -75,6 +76,7 @@ before(async () => {
   app.use(express.json());
   app.use('/api/tasks', taskRoutes);
   app.use('/api/xlr8', xlr8Routes);
+  app.use('/api/capacity', capacityRoutes);
   app.get('/probe/seo', requirePage('/seo'), (_req: express.Request, res: express.Response) => { res.json({ ok: true }); });
   app.post('/probe/sensitive', authenticate, sensitiveLimiter, (_req: AuthRequest, res: express.Response) => { res.json({ ok: true }); });
   server = await listenLocal(app);
@@ -245,4 +247,22 @@ test('a crash mid-transition is recovered at startup and the stage step can be r
   await expectStatus('emp1', 'POST', `/api/xlr8/tickets/${id}/done`, 200);
   assert.equal((await ticket(id)).xlr8_status, 'pending_manager');
   assert.equal(await recoverInterruptedTransitions(getDB()), 0, 'healthy tickets are untouched');
+});
+
+test('employee reviewer sends back: the ticket returns to the work stage person and leaves the reviewer\'s dashboard', async () => {
+  const X = (await expectStatus('mgr1', 'POST', '/api/xlr8/tickets', 201, {
+    title: 'Banner', project_id: P1, ticket_type_id: TT_B,
+    stage_assignments: [{ stage_idx: 0, user_ids: [U.emp1.id] }, { stage_idx: 1, user_ids: [U.emp2.id], is_reviewer: true }],
+  })).body.id;
+  await call('emp2', 'POST', `/api/xlr8/tickets/${X}/stage-pre-accept`, {});
+  await expectStatus('emp1', 'POST', `/api/xlr8/tickets/${X}/employee-accept`, 200);
+  await expectStatus('emp1', 'POST', `/api/xlr8/tickets/${X}/done`, 200);
+  assert.equal(Number((await ticket(X)).xlr8_assignee_id), U.emp2.id, 'with the reviewer');
+  await expectStatus('emp2', 'POST', `/api/xlr8/tickets/${X}/review`, 200, { action: 'decline', comment: 'Fix the text', target_stage_idx: 0 });
+  const t = await ticket(X);
+  assert.equal(t.xlr8_status, 'in_progress'); assert.equal(Number(t.xlr8_stage_idx), 0); assert.equal(Number(t.xlr8_assignee_id), U.emp1.id);
+  const mine = (await expectStatus('emp2', 'GET', '/api/capacity/daily', 200)).body.tasks.filter((x: any) => x.id === X);
+  assert.equal(mine.length, 0, 'gone from the reviewer\'s dashboard until it is back for review');
+  const theirs = (await expectStatus('emp1', 'GET', '/api/capacity/daily', 200)).body.tasks.filter((x: any) => x.id === X);
+  assert.equal(theirs.length, 1, 'on the work stage person\'s dashboard');
 });
