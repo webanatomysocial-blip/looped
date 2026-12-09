@@ -88,10 +88,12 @@ const mentionsOf = (people: { mention: string | null }[]) => people.map((p) => p
 export function buildAssignmentText(args: {
   kind: 'assigned' | 'reassigned'; title: string; project: string; priority: string | null; due: string | null;
   people: { name: string; mention: string | null }[]; status?: string | null; ticket?: boolean; createdBy?: string | null; link?: string | null;
+  plans?: { person: { name: string; mention: string | null }; window: string }[];   // ticket stage plan, one line per person
 }): { text: string; mentions: string[]; tags: Tag[]; card: Card; caption: string } {
+  const plan = args.plans?.length ? `\n\n🗓️ *Plan to avoid overdues and delays:*\n${args.plans.map((p) => `${names([p.person])} – start and complete your work between ${p.window}`).join('\n')}` : '';
   const status = args.status || null;   // from the saved task only; left out when unknown
   const what = args.ticket ? 'ticket' : 'task';
-  const open = args.link ? `\n\n🔗 ${args.link}` : '';
+  const open = `${plan}${args.link ? `\n\n🔗 ${args.link}` : ''}`;
   // Urgent work is announced louder, so it stands out in the group and the private chat
   const urgent = args.priority === 'urgent';
   const head = args.kind === 'reassigned' ? heading(ICON.reassigned, `${urgent ? 'URGENT ' : ''}${args.ticket ? 'Ticket' : 'Task'} reassigned`) : heading(urgent ? '🚨' : ICON.task, urgent ? `URGENT ${what} – act now` : args.ticket ? 'New ticket created' : 'New task assigned');
@@ -127,16 +129,16 @@ export function buildDirectAssignment(args: {
   const open = args.link ? `\n\n🔗 ${args.link}` : '';
   const urgent = args.priority === 'urgent';
   const head = heading(urgent ? '🚨' : args.kind === 'reassigned' ? ICON.reassigned : ICON.task, `${urgent ? 'URGENT: ' : ''}${args.kind === 'reassigned' ? `a ${what} has been reassigned to you` : `you have a new ${what}`}`.replace(/^./, (c) => c.toUpperCase()));
-  const hi = urgent ? `Hi ${firstName(args.name)}, this is *urgent*. Please accept it in Loop now and start right away.${open}` : `Hi ${firstName(args.name)}, please review the ${what} and accept it in Loop.${open}`;
+  const hi = urgent ? `Hi ${firstName(args.name)}, this is *urgent*. Please accept it in Loop now and start right away.${planSentence(args.plan)}${open}` : `Hi ${firstName(args.name)}, please review the ${what} and accept it in Loop.${planSentence(args.plan)}${open}`;
   const pic = detailCard(head, clean(args.title, 60), [
     { label: 'Project', value: args.project ? clean(args.project) : null },
     { label: 'Priority', value: args.priority ? priority(args.priority) : null, tone: tone(args.priority) },
-    { label: 'Deadline', value: args.due }, { label: 'Your plan', value: args.plan ?? null, tone: 'good' }, { label: 'Status', value: args.status || null, tone: 'warn' },
+    { label: 'Deadline', value: args.due }, { label: 'Status', value: args.status || null, tone: 'warn' },
   ], '', hi);
   const text = compose(
     head,
     hi,
-    [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', args.priority ? field('Priority', priority(args.priority)) : '', args.due ? field('Deadline', args.due) : '', args.plan ? field('Your plan', args.plan) : ''],
+    [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', args.priority ? field('Priority', priority(args.priority)) : '', args.due ? field('Deadline', args.due) : ''],
   );
   return { text, mentions: [], tags: [], ...pic };
 }
@@ -785,7 +787,9 @@ export async function enqueueTicketNotices(db: Knex, now: Date = new Date(), min
       const allIds = [Number(t.xlr8_assignee_id), ...[...new Set(others)].filter((id) => otherPpl.has(id))];
       const waitingNames = allIds.filter((id) => unaccepted.has(id)).map((id) => (id === Number(t.xlr8_assignee_id) ? person : otherPpl.get(id)!).name);
       if (await insertRow(db, { event_key: `tassign:${base}`, kind: 'assigned', task_id: Number(t.id), now,
-        payload: buildAssignmentText({ ...common, people: everyone, status: statusLabel(t, waitingNames) }) })) queued++;
+        payload: buildAssignmentText({ ...common, people: everyone, status: statusLabel(t, waitingNames),
+          plans: (await Promise.all(allIds.map(async (id, k) => ({ person: everyone[k], window: await personPlanLine(db, Number(t.id), id) }))))
+            .filter((x): x is { person: typeof person; window: string } => !!x.window) }) })) queued++;
       for (const p of pending) if (p.mention && await insertRow(db, { event_key: `dm:tassign:${base}:${p.id}`, kind: 'assigned', task_id: Number(t.id), now,
         payload: { ...buildDirectAssignment({ ...common, name: p.name, status: 'Waiting for your acceptance', plan: await personPlanLine(db, Number(t.id), p.id) }), to: p.mention } })) queued++;
     }
@@ -883,15 +887,14 @@ export function buildTurnText(args: { title: string; project: string; name: stri
   const ask = (args.kind === 'review' ? `Hi ${firstName(args.name)}, this ticket is ready for your review. Please review it in Loop.`
     : args.kind === 'rework' ? `Hi ${firstName(args.name)}, this ticket has come back to you for changes. Please pick it up in Loop.`
     : `Hi ${firstName(args.name)}, the previous stage is done and it's your turn on this ticket now. Please start working on it in Loop.`)
-    + (args.link ? `\n\n🔗 ${args.link}` : '');
+    + planSentence(args.plan) + (args.link ? `\n\n🔗 ${args.link}` : '');
   const pic = detailCard(head, clean(args.title, 60), [
     { label: 'Project', value: args.project ? clean(args.project) : null },
     { label: 'Your stage', value: args.stage ? clean(args.stage, 60) : null },
     { label: 'Feedback', value: args.reason ? clean(args.reason, 160) : null, tone: 'warn' },
     { label: 'Deadline', value: args.due ?? null },
-    { label: 'Your plan', value: args.plan ?? null, tone: 'good' },
   ], '', ask);
-  const text = compose(head, ask, [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', args.stage ? field('Your stage', clean(args.stage, 60)) : '', args.reason ? field('Feedback', clean(args.reason, 300)) : '', args.plan ? field('Your plan', args.plan) : '']);
+  const text = compose(head, ask, [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', args.stage ? field('Your stage', clean(args.stage, 60)) : '', args.reason ? field('Feedback', clean(args.reason, 300)) : '']);
   return { text, mentions: [] as string[], tags: [] as Tag[], ...pic };
 }
 export async function enqueueTurnMessages(db: Knex, now: Date = new Date()): Promise<number> {
@@ -1259,8 +1262,10 @@ const PLAN_STATES = ['pending_assignee', 'in_progress'];
 export async function personPlanLine(db: Knex, taskId: number, userId: number): Promise<string | null> {
   const p = await db('task_stage_plan as p').join('tasks as t', 't.id', 'p.task_id').where({ 'p.task_id': taskId, 'p.user_id': userId }).whereNull('p.done_ms')
     .whereRaw('p.stage_idx >= COALESCE(t.xlr8_stage_idx, 0)').orderBy('p.stage_idx').first('p.start_ms', 'p.end_ms', 'p.due_ms').catch(() => null);
-  return p ? planLine(p) : null;
+  return p ? `${fmtWhen(Number(p.start_ms))} and ${fmtWhen(Number(p.due_ms))}` : null;
 }
+// One sentence, placed just above the link
+const planSentence = (window: string | null | undefined) => (window ? `\n\n🗓️ *Plan to avoid delays:* start and complete your work between ${window}.` : '');
 async function planStageOpen(db: Knex, taskId: number, stageIdx: number, userId: number): Promise<boolean> {
   const t = await db('tasks').where({ id: taskId }).first('status', 'xlr8_status', 'xlr8_stage_idx', 'xlr8_assignee_id');
   if (!t || ['completed', 'cancelled'].includes(t.status) || !PLAN_STATES.includes(t.xlr8_status)) return false;
