@@ -3,34 +3,10 @@ import { waitingOn, startIfAccepted } from '../services/xlr8';
 import { Router, Response } from 'express';
 import { getDB } from '../db';
 import { authenticate, requireRoles, AuthRequest } from '../middleware/auth';
+import { managerTaskIds } from '../services/access';
 
 const router = Router();
 
-// Of these tasks, the ones a manager actually works on: assigned/created by them, a project they're a member of,
-// a project in their pod, or a task with someone from their pod assigned.
-async function managerTaskIds(db: any, userId: number, taskIds: number[]): Promise<Set<number>> {
-  if (!taskIds.length) return new Set();
-  const me = await db('users').where({ id: userId }).select('pod').first();
-  const pod = me?.pod ?? null;
-  const rows = await db('tasks as t')
-    .leftJoin('projects as p', 'p.id', 't.project_id')
-    .whereIn('t.id', taskIds)
-    .where(function (this: any) {
-      this.where('t.xlr8_assignee_id', userId)
-        .orWhere('t.created_by', userId)
-        .orWhereExists(function (this: any) { this.from('task_assignees as ta').whereRaw('ta.task_id = t.id').where('ta.user_id', userId); })
-        .orWhereExists(function (this: any) { this.from('project_members as pm').whereRaw('pm.project_id = t.project_id').where('pm.user_id', userId); });
-      if (pod) {
-        this.orWhere('p.pod', pod)
-          .orWhereExists(function (this: any) {
-            this.from('task_assignees as ta2').join('users as u2', 'u2.id', 'ta2.user_id')
-              .whereRaw('ta2.task_id = t.id').where('u2.pod', pod);
-          });
-      }
-    })
-    .pluck('t.id');
-  return new Set(rows.map(Number));
-}
 
 router.use(authenticate);
 

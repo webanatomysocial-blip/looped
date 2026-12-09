@@ -44,3 +44,17 @@ test('a send-back to a stage that is not allowed changes nothing: still in revie
   await reviewTicket(db(), who('mu'), id, { action: 'decline', comment: 'redo' });
   assert.equal((await db()('tasks').where({ id }).first()).xlr8_status, 'in_progress');
 });
+
+test('an unnamed manager review counts as "mine" for that pod\'s manager (as on the dashboard), not for another pod\'s', async () => {
+  const { listTasks } = await import('./tasks');
+  const other = (await db()('users').insert({ name: 'q', email: 'q@rsb.t', password_hash: 'x', role: 'manager', pod: 'pod2' }))[0];
+  const r: any = await createTicket(db(), who('p'), { title: 'Unnamed review', project_id: U.P, ticket_type_id: U.T, stage_assignments: [
+    { stage_idx: 0, user_ids: [U.s], est_hours: 1 }, { stage_idx: 1, user_ids: [], est_hours: 1, is_reviewer: true }, { stage_idx: 2, user_ids: [], est_hours: 1, is_reviewer: true }] });
+  await acceptCurrentStage(db(), who('s'), r.id);
+  await markStageDone(db(), who('s'), r.id);
+  const t = await db()('tasks').where({ id: r.id }).first();
+  assert.deepEqual([t.xlr8_status, t.xlr8_assignee_id], ['pending_manager', null]);
+  const rowFor = async (a: any) => ((await listTasks(db(), a)) as any[]).find((x) => x.id === r.id);
+  assert.equal((await rowFor(who('p'))).awaiting_my_review, true);
+  assert.equal((await rowFor({ id: other, role: 'manager', name: 'q' })).awaiting_my_review, false);
+});

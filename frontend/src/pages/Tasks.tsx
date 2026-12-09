@@ -839,7 +839,7 @@ export default function Tasks() {
   // Every filter but the status tab: the tabs count from this, so each tab shows what clicking it would list
   const otherFilters = (t: any) => {
     // Mine: on the ticket in any role (assignee, reviewer, manager) or created it
-    if (employeeFilter === 'mine' && user?.role !== 'employee' && !([t.created_by, t.xlr8_assignee_id, (t as any).task_manager_id, (t as any).working_person_id].some((id) => Number(id) === user?.id) || (t.assignees ?? []).some((a: any) => Number(a.user_id) === user?.id))) return false;
+    if (employeeFilter === 'mine' && user?.role !== 'employee' && !(t as any).awaiting_my_review && !([t.created_by, t.xlr8_assignee_id, (t as any).task_manager_id, (t as any).working_person_id].some((id) => Number(id) === user?.id) || (t.assignees ?? []).some((a: any) => Number(a.user_id) === user?.id))) return false;
     if (typeof employeeFilter === 'number' && !(t.assignees ?? []).some((a: any) => Number(a.user_id) === employeeFilter && a.assignee_role === 'employee')) return false;
     if (dateBounds) {
       const created = t.created_at ? ymd(toDate(t.created_at) ?? new Date(NaN)) : '';

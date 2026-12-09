@@ -6,7 +6,7 @@ import { noticeAfterCommit } from './assignmentNotices';
 import { randomUUID } from 'crypto';
 import { timeInWorkHours, workingDate } from '../utils/workHours';
 import { approvalReasons, reasonPods, holdForCrossPod, notifyAdminCrossPod, discardRejected, creditRequester, startIfAccepted, waitingOn } from './xlr8';
-import { Actor, ServiceError, STAFF, applyDraftScope, clientTaskScope, applyEmployeeTaskListScope, assertCanSeeTask, assertCanManageTask, clientListScope } from './access';
+import { Actor, ServiceError, STAFF, applyDraftScope, clientTaskScope, applyEmployeeTaskListScope, assertCanSeeTask, assertCanManageTask, clientListScope, managerTaskIds } from './access';
 
 
 function scheduleLater(taskId: number) {
@@ -150,6 +150,16 @@ export async function listTasks(db: Knex, actor: Actor, filters: { project_id?: 
     }
   }
 
+  // Reviews nobody is named for, which the dashboard gives this person (same rule as "Work to review"): every admin gets
+  // unnamed final approvals; a manager gets unnamed manager reviews of their pod. "My tickets" shows them too.
+  const reviewForMe = new Set<number>();
+  if (role === 'admin' || role === 'manager') {
+    const unnamed = tasks.filter((t: any) => t.ticket_type_id && t.status !== 'completed' && !t.xlr8_assignee_id
+      && t.xlr8_status === (role === 'admin' ? 'pending_admin' : 'pending_manager')).map((t: any) => Number(t.id));
+    const mine = role === 'admin' ? new Set(unnamed) : await managerTaskIds(db, userId, unnamed);
+    for (const id of mine) reviewForMe.add(id);
+  }
+
   // Tickets waiting for acceptance: who still has to accept (empty = everyone has, start it now)
   const waitingMap = new Map<number, string[]>();
   for (const t of tasks.filter((x: any) => x.ticket_type_id && x.xlr8_status === 'pending_assignee' && !x.crosspod_pods)) {
@@ -173,6 +183,7 @@ export async function listTasks(db: Knex, actor: Actor, filters: { project_id?: 
       has_rejected_approval: !t.ticket_type_id && rejectedSet.has(tid),
       in_rework: reworkSet.has(tid),
       times_sent_back: sentBackCount.get(tid) ?? 0,
+      awaiting_my_review: reviewForMe.has(tid),
       waiting_on: waitingMap.get(tid),
     };
   });
