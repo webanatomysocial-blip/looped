@@ -92,6 +92,7 @@ export function useApprovalActions({ onChanged, inlineReview = false }: { onChan
     setReviewModal(a);
     setAction('approve');
     setNotes('');
+    setReturnIdx(null);
   };
 
   const submitReview = async (skipType?: 'skip_admin' | 'send_client') => {

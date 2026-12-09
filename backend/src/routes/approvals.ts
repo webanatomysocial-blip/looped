@@ -18,8 +18,9 @@ router.get('/', async (req: AuthRequest, res: Response) => {
     const orphaned = await db('tasks as t')
       .whereNotNull('t.xlr8_status')
       .whereIn('t.xlr8_status', ['pending_manager', 'pending_admin', 'pending_client'])
+      // No open approval row: none at all, or only closed ones left by an earlier failed send-back
       .whereNotExists(function () {
-        this.from('approvals as ap').whereRaw('ap.task_id = t.id');
+        this.from('approvals as ap').whereRaw('ap.task_id = t.id').whereNotIn('ap.status', ['approved', 'rejected']);
       })
       .select('t.id', 't.title', 't.project_id', 't.created_by', 't.xlr8_status');
     for (const t of orphaned) {

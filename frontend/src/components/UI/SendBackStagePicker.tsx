@@ -9,6 +9,7 @@ export default function SendBackStagePicker({ ticketId, value, onChange }: { tic
 
   useEffect(() => {
     setStages(null);
+    onChange(null);   // never send a stage picked for another ticket
     xlr8Api.returnStages(ticketId)
       .then((r) => {
         setStages(r.data);

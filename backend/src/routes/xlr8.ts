@@ -1,7 +1,8 @@
 import { Router, Response } from 'express';
 import { authenticate as authMiddleware, AuthRequest } from '../middleware/auth';
 import { getDB } from '../db';
-import { sendServiceError } from '../services/access';
+import { sendServiceError, ServiceError } from '../services/access';
+import { previewPlan, myPlan } from '../services/stagePlan';
 import * as x from '../services/xlr8';
 
 const router = Router();
@@ -29,6 +30,9 @@ router.get('/tickets/:id/return-stages', run((req) => x.getReturnStages(getDB(),
 
 // ── Tickets: create + assignment ──
 router.post('/tickets', run((req) => x.createTicket(getDB(), actor(req), req.body), 201));
+// Stage plan for the ticket form (nothing saved) and the signed-in person's planned stages
+router.post('/tickets/plan-preview', run((req) => { if (!['admin', 'manager', 'employee'].includes(actor(req).role)) throw new ServiceError(403, 'Insufficient permissions'); return previewPlan(getDB(), req.body); }));
+router.get('/my-plan', run((req) => myPlan(getDB(), actor(req).id)));
 router.put('/tickets/:id/stage-assignments', run((req) => x.updateStageAssignments(getDB(), actor(req), id(req), req.body)));
 router.put('/tickets/:id/final-skips', run((req) => x.setFinalSkips(getDB(), actor(req), id(req), req.body)));
 router.post('/tickets/:id/accept', run((req) => x.startAssignment(getDB(), actor(req), id(req))));
@@ -42,6 +46,7 @@ router.post('/tickets/:id/employee-decline', run((req) => x.declineCurrentStage(
 
 // ── Work, review, final approval ──
 router.post('/tickets/:id/done', run((req) => x.markStageDone(getDB(), actor(req), id(req))));
+router.post('/tickets/:id/take-now', run((req) => x.takeHeldNow(getDB(), actor(req), id(req))));
 router.post('/tickets/:id/send-back', run((req) => x.sendBackFromWorkStage(getDB(), actor(req), id(req), req.body)));
 router.post('/tickets/:id/review', run((req) => x.reviewTicket(getDB(), actor(req), id(req), req.body)));
 router.post('/tickets/:id/admin-approve', run((req) => x.adminApproveTicket(getDB(), actor(req), id(req), req.body)));

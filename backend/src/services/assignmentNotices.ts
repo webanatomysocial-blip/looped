@@ -5,6 +5,7 @@ import { recordEscalation } from './escalations';
 import { Knex } from 'knex';
 import { inWorkHours, workMinutesBetween, WORK_END } from '../utils/workHours';
 import { renderCard, Card } from './reportCard';
+import { planLine, fmtWhen, delaySummary, delayCauseText } from './stagePlan';
 import { loadNotificationGroup } from '../assistant/settingsStore';
 import { getDB } from '../db';
 import { compose, heading, field, bold, clean, italic, priority, dateTime, plural, ICON } from './waMessage';
@@ -120,7 +121,7 @@ export function buildAssignmentText(args: {
 // The personal copy of an assignment, sent to one person's private chat: the same card, addressed to them
 export function buildDirectAssignment(args: {
   kind: 'assigned' | 'reassigned'; title: string; project: string; priority: string | null; due: string | null;
-  name: string; status?: string | null; ticket?: boolean; link?: string | null;
+  name: string; status?: string | null; ticket?: boolean; link?: string | null; plan?: string | null;
 }): { text: string; mentions: string[]; tags: Tag[]; card: Card; caption: string } {
   const what = args.ticket ? 'ticket' : 'task';
   const open = args.link ? `\n\n🔗 ${args.link}` : '';
@@ -130,12 +131,12 @@ export function buildDirectAssignment(args: {
   const pic = detailCard(head, clean(args.title, 60), [
     { label: 'Project', value: args.project ? clean(args.project) : null },
     { label: 'Priority', value: args.priority ? priority(args.priority) : null, tone: tone(args.priority) },
-    { label: 'Deadline', value: args.due }, { label: 'Status', value: args.status || null, tone: 'warn' },
+    { label: 'Deadline', value: args.due }, { label: 'Your plan', value: args.plan ?? null, tone: 'good' }, { label: 'Status', value: args.status || null, tone: 'warn' },
   ], '', hi);
   const text = compose(
     head,
     hi,
-    [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', args.priority ? field('Priority', priority(args.priority)) : '', args.due ? field('Deadline', args.due) : ''],
+    [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', args.priority ? field('Priority', priority(args.priority)) : '', args.due ? field('Deadline', args.due) : '', args.plan ? field('Your plan', args.plan) : ''],
   );
   return { text, mentions: [], tags: [], ...pic };
 }
@@ -320,6 +321,12 @@ export async function processOutbox(db: Knex, sender: GroupSender, now: Date = n
       const t = await db('tasks').where({ id: payload.approvalTaskId }).first('status', 'crosspod_pods');
       let pods: string[] = []; try { pods = JSON.parse(t?.crosspod_pods ?? '[]') ?? []; } catch { pods = []; }
       if (!t || t.status !== 'pending_approval' || !pods.includes(payload.pod)) { await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue; }
+    }
+    if (row.kind === 'held_offer' && !(await db('tasks').where({ id: payload.heldTask, xlr8_status: 'held' }).first('id'))) {
+      await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue;
+    }
+    if (row.kind === 'stage_plan' && !(await planStageOpen(db, payload.planTask, payload.planStage, payload.planUser))) {
+      await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue;
     }
     if (row.kind === 'video_eval' && await evaluationDone(db, payload.evalApp, payload.evalUser)) {
       await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue;
@@ -620,6 +627,7 @@ export function buildOverdueText(args: {
   people: { name: string; mention: string | null }[];
   leads?: { name: string; mention: string | null }[];   // group follow-up: managers and admins to tag
   level?: 1 | 2 | 3;
+  delayAt?: string | null;   // tickets: the stages that lost the time ("Stage 1 Design (Asha) +4h")
 }): { text: string; mentions: string[]; tags: Tag[]; card: Card; caption: string } {
   const level = args.level ?? 1;
   const leads = (args.leads ?? []).filter((p, i, a) => a.findIndex((q) => q.name === p.name) === i);
@@ -643,12 +651,13 @@ export function buildOverdueText(args: {
     { label: 'Overdue by', value: late, tone: 'bad' }, { label: 'Was due', value: args.dueLabel },
     { label: 'Project', value: args.project ? clean(args.project) : null }, { label: level === 3 ? 'Ticket is with' : 'Assigned to', value: plainNames(args.people) },
     { label: 'Status', value: args.status, tone: 'warn' },
+    { label: 'Delay caused at', value: args.delayAt ?? null, tone: 'bad' },
     { label: 'Reminder', value: `${level} of 3`, tone: level === 1 ? 'warn' : 'bad' },
   ], who, copy.ask + followUp);
   const text = compose(
     head,
     copy.line,
-    [field('Task', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', field('Was due', args.dueLabel), field(level === 3 ? 'Ticket is with' : 'Assigned to', who), args.status ? field('Status', args.status) : ''],
+    [field('Task', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', field('Was due', args.dueLabel), field(level === 3 ? 'Ticket is with' : 'Assigned to', who), args.status ? field('Status', args.status) : '', args.delayAt ? field('Delay caused at', args.delayAt) : ''],
     copy.ask + followUp,
   );
   const all = [...args.people, ...leads];
@@ -705,22 +714,27 @@ export async function enqueueDeadlineAlerts(db: Knex, now: Date = new Date(), pe
     const list = people.map((p: any) => ({ name: String(p.name), mention: jidBy.get(Number(p.user_id)) ?? null }));
     const due = dueLabel(t.due_date, t.due_time) ?? dateTime(deadlineMs);
     const project = t.project_name ? String(t.project_name) : '';
+    // A late ticket names the stages that lost the time, so the person holding it is not blamed for earlier delay
+    const delay = crossed && t.ticket_type_id ? await delaySummary(db, Number(t.id), nowMs).catch(() => null) : null;
+    const delayAt = delayCauseText(delay);
     // Sent privately to each person on it (alerts are personal; the group only gets reports, new tickets and escalations)
     for (const p of list) {
       if (!p.mention) continue;
       const me = [{ name: p.name, mention: null }];
       const built = crossed
-        ? buildOverdueText({ title: String(t.title), project, dueLabel: due, minutesLate: Math.max(1, lateMin), status: statusLabel(t, []) || null, people: me, level: step!.level })
+        ? buildOverdueText({ title: String(t.title), project, dueLabel: due, minutesLate: Math.max(1, lateMin), status: statusLabel(t, []) || null, people: me, level: step!.level, delayAt })
         : buildDeadlineText({ title: String(t.title), project, dueLabel: due, minutesLeft: Math.max(1, Math.ceil((deadlineMs - nowMs) / 60_000)), people: me });
       if (await insertRow(db, { event_key: `${eventKey}:${p.mention.split('@')[0].slice(-12)}`, kind: 'deadline', task_id: Number(t.id), now, payload: { ...built, taskId: Number(t.id), to: p.mention } })) queued++;
     }
     // A crossed deadline is also posted in the group, tagging the people on it, their managers and the admins
     if (crossed) {
       const { managers, admins } = await leadsFor(db, Number(t.id), people.map((p: any) => Number(p.user_id)));
-      const built = buildOverdueText({ title: String(t.title), project, dueLabel: due, minutesLate: Math.max(1, lateMin), status: statusLabel(t, []) || null, people: list, leads: [...managers, ...admins], level: step!.level });
+      const built = buildOverdueText({ title: String(t.title), project, dueLabel: due, minutesLate: Math.max(1, lateMin), status: statusLabel(t, []) || null, people: list, leads: [...managers, ...admins], level: step!.level, delayAt });
       if (await insertRow(db, { event_key: `${eventKey}:group`, kind: 'deadline', task_id: Number(t.id), now, payload: { ...built, taskId: Number(t.id) } })) {
         queued++;
-        if (step!.level === 3) await recordEscalation(db, { userIds: people.map((p: any) => Number(p.user_id)), taskId: Number(t.id), kind: 'delayed', reason: `Still not closed about ${Math.round(lateMin / 60)} working hours after the deadline (due ${due})`, eventKey: `${eventKey}:group` });
+        // Escalated against the people whose stages lost the time (the holder only when no stage plan says otherwise)
+        const blamed = delay?.causes.length ? [...new Set(delay.causes.map((c) => c.user_id).filter((u): u is number => u != null))] : [];
+        if (step!.level === 3) await recordEscalation(db, { userIds: blamed.length ? blamed : people.map((p: any) => Number(p.user_id)), taskId: Number(t.id), kind: 'delayed', reason: `Still not closed about ${Math.round(lateMin / 60)} working hours after the deadline (due ${due})${delayAt ? `. Delay caused at: ${delayAt}` : ''}`, eventKey: `${eventKey}:group` });
       }
     }
   }
@@ -773,7 +787,7 @@ export async function enqueueTicketNotices(db: Knex, now: Date = new Date(), min
       if (await insertRow(db, { event_key: `tassign:${base}`, kind: 'assigned', task_id: Number(t.id), now,
         payload: buildAssignmentText({ ...common, people: everyone, status: statusLabel(t, waitingNames) }) })) queued++;
       for (const p of pending) if (p.mention && await insertRow(db, { event_key: `dm:tassign:${base}:${p.id}`, kind: 'assigned', task_id: Number(t.id), now,
-        payload: { ...buildDirectAssignment({ ...common, name: p.name, status: 'Waiting for your acceptance' }), to: p.mention } })) queued++;
+        payload: { ...buildDirectAssignment({ ...common, name: p.name, status: 'Waiting for your acceptance', plan: await personPlanLine(db, Number(t.id), p.id) }), to: p.mention } })) queued++;
     }
     // Every step goes to everyone still pending at the same time
     for (const step of since >= (await followUpsSince(db)) ? followUpSteps(since, nowMs, minutes) : []) {
@@ -864,7 +878,7 @@ export async function enqueueCrossPodApprovals(db: Knex, now: Date = new Date())
 // back to someone for rework, that person gets a private message. A stage still waiting for acceptance is not handled
 // here: the acceptance messages and reminders above cover it. One message per hand-over, only while it is recent.
 const TURN_FRESH_MIN = 60;
-export function buildTurnText(args: { title: string; project: string; name: string; kind: 'work' | 'review' | 'rework'; stage?: string | null; reason?: string | null; link?: string | null; due?: string | null }) {
+export function buildTurnText(args: { title: string; project: string; name: string; kind: 'work' | 'review' | 'rework'; stage?: string | null; reason?: string | null; link?: string | null; due?: string | null; plan?: string | null }) {
   const head = args.kind === 'review' ? heading(ICON.task, 'Ready for your review') : args.kind === 'rework' ? heading(ICON.reassigned, 'Back with you for changes') : heading(ICON.running, "It's your turn");
   const ask = (args.kind === 'review' ? `Hi ${firstName(args.name)}, this ticket is ready for your review. Please review it in Loop.`
     : args.kind === 'rework' ? `Hi ${firstName(args.name)}, this ticket has come back to you for changes. Please pick it up in Loop.`
@@ -875,8 +889,9 @@ export function buildTurnText(args: { title: string; project: string; name: stri
     { label: 'Your stage', value: args.stage ? clean(args.stage, 60) : null },
     { label: 'Feedback', value: args.reason ? clean(args.reason, 160) : null, tone: 'warn' },
     { label: 'Deadline', value: args.due ?? null },
+    { label: 'Your plan', value: args.plan ?? null, tone: 'good' },
   ], '', ask);
-  const text = compose(head, ask, [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', args.stage ? field('Your stage', clean(args.stage, 60)) : '', args.reason ? field('Feedback', clean(args.reason, 300)) : '']);
+  const text = compose(head, ask, [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', args.stage ? field('Your stage', clean(args.stage, 60)) : '', args.reason ? field('Feedback', clean(args.reason, 300)) : '', args.plan ? field('Your plan', args.plan) : '']);
   return { text, mentions: [] as string[], tags: [] as Tag[], ...pic };
 }
 export async function enqueueTurnMessages(db: Knex, now: Date = new Date()): Promise<number> {
@@ -884,7 +899,7 @@ export async function enqueueTurnMessages(db: Knex, now: Date = new Date()): Pro
   const since = new Date(Math.max(start, now.getTime() - TURN_FRESH_MIN * 60_000));
   // Moves forward (next_stage) and sends back for changes (a manager's or admin's decline, with its reason)
   const moves = await db('xlr8_ticket_log').whereIn('action', ['next_stage', 'manager_declined', 'admin_declined']).whereIn('to_state', ['in_progress', 'pending_manager']).where('created_at', '>=', since)
-    .select('id', 'task_id', 'action', 'to_state', 'comment', 'created_at').catch(() => [] as any[]);
+    .select('id', 'task_id', 'action', 'to_state', 'comment', 'created_at', 'actor_id').catch(() => [] as any[]);
   let queued = 0;
   for (const mv of moves) {
     if (toMs(mv.created_at) < start) continue;
@@ -892,13 +907,14 @@ export async function enqueueTurnMessages(db: Knex, now: Date = new Date()): Pro
       .first('t.id', 't.title', 't.xlr8_status', 't.xlr8_assignee_id', 't.due_date', 't.due_time', 'p.name as project_name');
     // Still where this move put it, with a person named for it (a review nobody is assigned to stays in Loop's notifications)
     if (!t || t.xlr8_status !== mv.to_state || !t.xlr8_assignee_id) continue;
+    if (mv.actor_id != null && Number(mv.actor_id) === Number(t.xlr8_assignee_id)) continue;   // they took it themselves ("Take it now")
     const sentBack = mv.action !== 'next_stage';
     const kind: 'work' | 'review' | 'rework' = sentBack ? 'rework' : mv.to_state === 'pending_manager' ? 'review' : 'work';
     const who = (await peopleFor(db, [Number(t.xlr8_assignee_id)])).get(Number(t.xlr8_assignee_id));
     if (!who?.mention) continue;
     const stage = sentBack ? null : String(mv.comment ?? '').replace(/^Stage \d+:\s*/, '') || null;
     const payload = buildTurnText({ title: String(t.title), project: t.project_name ? String(t.project_name) : '', name: who.name, kind, stage, reason: sentBack ? mv.comment ?? null : null,
-      link: await shareLink(db, Number(t.id)), due: dueLabel(t.due_date, t.due_time) });
+      link: await shareLink(db, Number(t.id)), due: dueLabel(t.due_date, t.due_time), plan: await personPlanLine(db, Number(t.id), Number(t.xlr8_assignee_id)) });
     if (await insertRow(db, { event_key: `turn:${mv.id}`, kind: 'turn', task_id: Number(t.id), now,
       payload: { ...payload, to: who.mention, turnTaskId: Number(t.id), turnState: mv.to_state, turnUser: Number(t.xlr8_assignee_id) } })) queued++;
   }
@@ -1228,6 +1244,103 @@ export async function enqueueEvaluatorNotices(db: Knex, now: Date = new Date()):
       const step = (n + 1) as 1 | 2;
       // Private WhatsApp only
       if (who?.mention && await insertRow(db, { event_key: `veval:${step}:${r.application_id}:${r.user_id}`, kind: 'video_eval', task_id: 0, now, payload: payloadOf(step) })) queued++;
+    }
+  }
+  return queued;
+}
+
+// ── Stage plan ──
+// Each ticket stage has a planned work window and a "finish by" time (services/stagePlan.ts). The person on the stage
+// gets one private nudge if they have not started the timer 30 minutes after the planned start, and one private message
+// once the stage passes its "finish by" time and is still with them. Working hours only; work stages only (review stages
+// get no WhatsApp reminders).
+export const PLAN_START_GRACE_MIN = 30;
+const PLAN_STATES = ['pending_assignee', 'in_progress'];
+export async function personPlanLine(db: Knex, taskId: number, userId: number): Promise<string | null> {
+  const p = await db('task_stage_plan as p').join('tasks as t', 't.id', 'p.task_id').where({ 'p.task_id': taskId, 'p.user_id': userId }).whereNull('p.done_ms')
+    .whereRaw('p.stage_idx >= COALESCE(t.xlr8_stage_idx, 0)').orderBy('p.stage_idx').first('p.start_ms', 'p.end_ms', 'p.due_ms').catch(() => null);
+  return p ? planLine(p) : null;
+}
+async function planStageOpen(db: Knex, taskId: number, stageIdx: number, userId: number): Promise<boolean> {
+  const t = await db('tasks').where({ id: taskId }).first('status', 'xlr8_status', 'xlr8_stage_idx', 'xlr8_assignee_id');
+  if (!t || ['completed', 'cancelled'].includes(t.status) || !PLAN_STATES.includes(t.xlr8_status)) return false;
+  if (Number(t.xlr8_stage_idx ?? 0) !== Number(stageIdx) || Number(t.xlr8_assignee_id) !== Number(userId)) return false;
+  return !!(await db('task_stage_plan').where({ task_id: taskId, stage_idx: stageIdx }).whereNull('done_ms').first('id'));
+}
+export function buildStagePlanText(args: { kind: 'start' | 'late'; name: string; title: string; project: string; stage: string; plan: string; finishBy: string; lateMin?: number; link?: string | null }) {
+  const hi = `Hi ${firstName(args.name)},`;
+  const lateBy = args.lateMin ? `${Math.floor(args.lateMin / 60)}h ${String(args.lateMin % 60).padStart(2, '0')}m` : '';
+  const head = args.kind === 'start' ? heading('⏱️', 'Time to start your stage') : heading('⚠️', 'Your stage is past its finish-by time');
+  const ask = (args.kind === 'start'
+    ? `${hi} your planned time for this stage has started and the timer is not running yet. Please start it now so you finish by ${args.finishBy} and the next stage stays on time.`
+    : `${hi} this stage was planned to be finished by ${args.finishBy}${lateBy ? ` (${lateBy} working time ago)` : ''}. The next stages and the ticket deadline depend on it. Please finish it now, or tell your manager what is blocking it.`)
+    + (args.link ? `\n\n🔗 ${args.link}` : '');
+  const text = compose(head, ask, [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', field('Your stage', clean(args.stage, 60)), field('Your plan', args.plan)]);
+  return { text, mentions: [] as string[], tags: [] as Tag[] };
+}
+export async function enqueueStagePlanNotices(db: Knex, now: Date = new Date()): Promise<number> {
+  const nowMs = now.getTime();
+  if (!inWorkHours(nowMs) || !(await db.schema.hasTable('task_stage_plan'))) return 0;
+  const rows = await db('task_stage_plan as p').join('tasks as t', 't.id', 'p.task_id').leftJoin('projects as pr', 'pr.id', 't.project_id')
+    .whereNull('p.done_ms').whereRaw('p.stage_idx = COALESCE(t.xlr8_stage_idx, 0)').whereRaw('p.user_id = t.xlr8_assignee_id')
+    .whereIn('t.xlr8_status', PLAN_STATES).whereNotIn('t.status', ['completed', 'cancelled'])
+    .where('p.start_ms', '<=', nowMs - PLAN_START_GRACE_MIN * 60_000)
+    .select('p.task_id', 'p.stage_idx', 'p.user_id', 'p.start_ms', 'p.end_ms', 'p.due_ms', 'p.planned_ms', 't.title', 't.ticket_type_id', 'pr.name as project_name');
+  let queued = 0;
+  for (const r of rows) {
+    const who = (await peopleFor(db, [Number(r.user_id)])).get(Number(r.user_id));
+    if (!who?.mention) continue;
+    const tt = await db('xlr8_ticket_types').where({ id: r.ticket_type_id }).first('stages');
+    const st = (tt ? (typeof tt.stages === 'string' ? JSON.parse(tt.stages || '[]') : tt.stages ?? []) : [])[Number(r.stage_idx)];
+    const stage = st?.type === 'admin' ? 'Admin review' : st?.reviewer ? 'Manager review' : String(st?.category_name || `Stage ${Number(r.stage_idx) + 1}`);
+    const dueMs = Number(r.due_ms);
+    const base = { name: who.name, title: String(r.title), project: r.project_name ? String(r.project_name) : '', stage, plan: planLine(r), finishBy: fmtWhen(dueMs), link: await shareLink(db, Number(r.task_id)) };
+    const key = `${r.task_id}:${r.stage_idx}:${r.user_id}:${r.planned_ms}`;
+    const extra = { to: who.mention, planTask: Number(r.task_id), planStage: Number(r.stage_idx), planUser: Number(r.user_id) };
+    if (nowMs >= dueMs) {
+      const lateMin = workMinutesBetween(dueMs, nowMs);
+      if (await insertRow(db, { event_key: `plate:${key}`, kind: 'stage_plan', task_id: Number(r.task_id), now, payload: { ...buildStagePlanText({ ...base, kind: 'late', lateMin }), ...extra } })) queued++;
+      continue;
+    }
+    // Not started: no timer on this stage by this person since the plan was made (a running timer counts)
+    const started = await db('task_sessions').where({ task_id: r.task_id, user_id: r.user_id })
+      .where((q: any) => q.whereNull('stage_idx').orWhere('stage_idx', r.stage_idx)).orderBy('id', 'desc').first('started_at', 'ended_at');
+    if (started && (started.ended_at == null || toMs(started.started_at) >= Number(r.planned_ms))) continue;
+    if (await insertRow(db, { event_key: `pstart:${key}`, kind: 'stage_plan', task_id: Number(r.task_id), now, payload: { ...buildStagePlanText({ ...base, kind: 'start' }), ...extra } })) queued++;
+  }
+  return queued;
+}
+
+// ── Held after 6 pm: offer it to the next person ──
+// Work handed in after 6 pm waits for 9 am. The next stage's person is asked privately whether they want to take it now
+// (Loop → the ticket → "Take it now"); with no answer it reaches them at 9 am. WhatsApp only until 7 pm (never at night);
+// later hand-ins get the Loop notification only.
+const HELD_OFFER_FRESH_MIN = 60;
+export function buildHeldOfferText(args: { name: string; title: string; project: string; by: string; at: string; link: string | null }) {
+  const head = heading('🌙', 'Ready for you early');
+  const ask = `Hi ${firstName(args.name)}, ${clean(args.by, 40)} finished the previous stage after 6 pm. It comes to you at ${args.at}. If you want to take it up now, open it in Loop and choose *Take it now*. Nothing to do otherwise.`
+    + (args.link ? `\n\n🔗 ${args.link}` : '');
+  const text = compose(head, ask, [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '']);
+  return { text, mentions: [] as string[], tags: [] as Tag[] };
+}
+export async function enqueueHeldOffers(db: Knex, now: Date = new Date()): Promise<number> {
+  const nowMs = now.getTime();
+  if (!inWorkHours(nowMs)) return 0;
+  const held = await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id').where('t.xlr8_status', 'held')
+    .select('t.*', 'p.name as project_name');
+  let queued = 0;
+  for (const t of held) {
+    const log = await db('xlr8_ticket_log').where({ task_id: t.id, action: 'held_after_hours' }).orderBy('id', 'desc').first('id', 'actor_id', 'actor_name', 'created_at', 'comment');
+    if (!log || nowMs - toMs(log.created_at) > HELD_OFFER_FRESH_MIN * 60_000) continue;
+    const { heldNextPeople } = await import('./xlr8');
+    const ids = (await heldNextPeople(db, t)).filter((id) => id !== Number(log.actor_id));
+    const ppl = await peopleFor(db, ids);
+    const at = String(log.comment ?? '').replace(/^Goes to the next stage at /, '') || '9 am';
+    for (const id of ids) {
+      const who = ppl.get(id);
+      if (!who?.mention) continue;
+      const msg = buildHeldOfferText({ name: who.name, title: String(t.title), project: t.project_name ? String(t.project_name) : '', by: String(log.actor_name ?? 'The previous person'), at, link: await shareLink(db, Number(t.id)) });
+      if (await insertRow(db, { event_key: `heldoffer:${t.id}:${log.id}:${id}`, kind: 'held_offer', task_id: Number(t.id), now, payload: { ...msg, to: who.mention, heldTask: Number(t.id) } })) queued++;
     }
   }
   return queued;

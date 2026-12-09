@@ -4,6 +4,7 @@ import { format } from 'date-fns';
 import { CheckCircle2, XCircle, RefreshCw, Circle, MinusCircle, Clock } from 'lucide-react';
 import { MiniAvatar } from './Avatar';
 import { fmtVersion, ticketVersion } from '../../utils/ticketVersion';
+import { planStatus, windowText, when, TONE } from './StagePlan';
 
 export function fmtSec(s: number) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
@@ -26,6 +27,7 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
   const stages: any[] = task.xlr8_stages;
   const stageAssignees: any[] = task.stage_assignees || [];
   const stageTracked: any[] = task.stage_tracked || [];
+  const stagePlan: any[] = task.stage_plan || [];
   const currentIdx: number = task.xlr8_stage_idx ?? 0;
   const isCompleted = task.status === 'completed' || task.xlr8_status === 'completed';
   const lastLogEntry = log[log.length - 1];
@@ -161,7 +163,7 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
                       ) : stageAssignee.length > 0 ? (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                           {stageAssignee.map((a: any) => {
-                            const p = assigneeChip({ acceptance: a.acceptance_status, working: !!a.is_active, logged: trackedSec > 0, stageDone: isDone, stageCurrent: isCurrent || isRedoTarget, reviewStage: isReview });
+                            const p = assigneeChip({ acceptance: a.acceptance_status, working: !!a.is_active, logged: trackedSec > 0, stageDone: isDone, stageCurrent: isCurrent || isRedoTarget, reviewStage: isReview, again: declineEvents.some(ev => ev.fromIdx === i && !ev.employeeDecline) });
                             return (
                               <span key={a.user_id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10, color: isPending ? 'var(--ink-muted)' : 'var(--ink)', flexWrap: 'wrap' }}>
                                 <MiniAvatar name={a.user_name || '?'} color={isPending ? '#cbd5e1' : (a.avatar_color || '#94a3b8')} avatarUrl={isPending ? null : a.avatar_url} size={16} fontSize={7} />
@@ -193,6 +195,19 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
                         )}
                       </div>
                     </div>
+                    {/* Stage plan: when to work, the time it must be done by, and whether it is on time */}
+                    {(() => {
+                      const p = !isSkippedStage && stagePlan.find((r: any) => Number(r.stage_idx) === i);
+                      if (!p) return null;
+                      const st = planStatus(p, (isCurrent || isRedoTarget) && !isCompleted);
+                      return (
+                        <div style={{ fontSize: 10, color: 'var(--ink-muted)', borderTop: '1px dashed #e2e8f0', paddingTop: 5, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          <span title="Planned work time, from this person's free hours">Plan: {windowText(Number(p.start_ms), Number(p.end_ms))}</span>
+                          <span style={{ fontWeight: 700, color: 'var(--ink)' }}>Finish by {when(Number(p.due_ms))}</span>
+                          {st && <span style={{ alignSelf: 'flex-start', fontSize: 9, fontWeight: 800, borderRadius: 99, padding: '1px 6px', ...TONE[st.tone] }}>{st.label}</span>}
+                        </div>
+                      );
+                    })()}
                     {isRejected && lastLogEntry?.comment && (
                       <div style={{ fontSize: 10, color: '#ef4444', background: 'rgba(239,68,68,0.08)', borderRadius: 6, padding: '4px 6px', fontStyle: 'italic' }}>✕ "{lastLogEntry.comment}"</div>
                     )}

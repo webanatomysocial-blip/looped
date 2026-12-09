@@ -66,6 +66,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { tasksApi, projectsApi, usersApi, approvalsApi, capacityApi, xlr8Api, calendarApi, categoriesApi } from '../services/api';
 import { Task, Project, User } from '../types';
 import TaskViewDrawer from '../components/UI/TaskViewDrawer';
+import { StagePlanPreview } from '../components/UI/StagePlan';
 import CustomStagesModal, { CustomStages } from '../components/UI/CustomStagesModal';
 import ReviewAttachments from '../components/UI/ReviewAttachments';
 import StageChecklist from '../components/UI/StageChecklist';
@@ -238,6 +239,24 @@ export default function Tasks() {
     setCreating(true);
     try { await submitNew(e); } finally { setCreating(false); }
   };
+  // The ticket form's stages as the server takes them (also used for the live stage plan)
+  const formStageAssignments = (tt: any) => (tt?.stages || []).map((stg: any, idx: number) => {
+      const v = stageAssignments[idx] || { user_ids: [], est_hours: '', est_minutes: '0' };
+      const dec = (v.est_hours ? Number(v.est_hours) : 0) + (v.est_minutes ? Number(v.est_minutes) / 60 : 0);
+      const isReviewer = v.is_reviewer || stg?.type === 'manager' || stg?.type === 'admin' || stg?.reviewer === true;
+      // Each stage's own checklist (edited here, or the type's default); skip_checklist = this stage gets none
+      return { stage_idx: idx, user_ids: v.skipped ? [] : v.user_ids, est_hours: v.skipped ? 0 : dec, skipped: !!v.skipped, is_reviewer: !!isReviewer, checklist: cleanItems(v.checklist ?? stg?.checklist), skip_checklist: !!v.skip_checklist };
+    })
+    .filter((s: any) => s.user_ids.length > 0 || s.est_hours > 0 || s.skipped || s.checklist.length > 0 || s.skip_checklist);
+  const planBody = (() => {
+    if (!showModal || !form.ticket_type_id) return null;
+    const tt = ticketTypes.find(t => String(t.id) === String(form.ticket_type_id));
+    if (!tt) return null;
+    const sa = formStageAssignments(tt).map(({ stage_idx, user_ids, est_hours, skipped }: any) => ({ stage_idx, user_ids, est_hours, skipped }));
+    if (!sa.some((s: any) => s.user_ids.length || s.est_hours > 0)) return null;
+    return { ...(formCustomStages() ? { custom_stages: formCustomStages() } : { ticket_type_id: Number(form.ticket_type_id) }), due_date: form.due_date || null, due_time: form.due_time || null, priority: form.priority || 'medium', stage_assignments: sa };
+  })();
+
   const submitNew = async (e: React.FormEvent) => {
     e.preventDefault();
     const isXlr8 = !!form.ticket_type_id;
@@ -281,20 +300,14 @@ export default function Tasks() {
         return;
       }
       try {
-        const sa = (tt2?.stages || []).map((stg: any, idx: number) => {
-            const v = stageAssignments[idx] || { user_ids: [], est_hours: '', est_minutes: '0' };
-            const dec = (v.est_hours ? Number(v.est_hours) : 0) + (v.est_minutes ? Number(v.est_minutes) / 60 : 0);
-            const isReviewer = v.is_reviewer || stg?.type === 'manager' || stg?.type === 'admin' || stg?.reviewer === true;
-            // Each stage's own checklist (edited here, or the type's default); skip_checklist = this stage gets none
-            return { stage_idx: idx, user_ids: v.skipped ? [] : v.user_ids, est_hours: v.skipped ? 0 : dec, skipped: !!v.skipped, is_reviewer: !!isReviewer, checklist: cleanItems(v.checklist ?? stg?.checklist), skip_checklist: !!v.skip_checklist };
-          })
-          .filter((s: any) => s.user_ids.length > 0 || s.est_hours > 0 || s.skipped || s.checklist.length > 0 || s.skip_checklist);
+        const sa = formStageAssignments(tt2);
         const r = await xlr8Api.createTicket({
           title: form.title,
           description: form.description || null,
           project_id: Number(form.project_id),
           ...(formCustomStages() ? { custom_stages: formCustomStages() } : { ticket_type_id: Number(form.ticket_type_id) }),
           due_date: form.due_date || null,
+          due_time: form.due_time || null,
           stage_assignments: sa,
           priority: form.priority || 'medium',
           replaces_id: resubmitOf,
@@ -979,7 +992,9 @@ export default function Tasks() {
                         // Reviewing itself happens in the task drawer (click the task), not from the row.
                         const empReviewer = (task as any).xlr8_assignee_role === 'employee';
                         if (needsReview && empReviewer && isManagerOnly) return (
-                          <span className="ticket-pill ticket-pill--muted">Awaiting {(task as any).xlr8_assignee_name?.split(' ')[0] || 'reviewer'}'s review</span>
+                          <span className="ticket-pill ticket-pill--muted" title={(task as any).times_sent_back ? `Sent back ${(task as any).times_sent_back} time(s) and re-submitted: waiting for the review of the changes` : undefined}>
+                            Awaiting {(task as any).xlr8_assignee_name?.split(' ')[0] || 'reviewer'}'s {(task as any).times_sent_back ? `re-review · sent back ${(task as any).times_sent_back}×` : 'review'}
+                          </span>
                         );
                         // Everyone on the ticket must accept before work starts; say who is still missing
                         const waiting: string[] | undefined = (task as any).waiting_on;
@@ -1798,6 +1813,9 @@ export default function Tasks() {
                     </div>
                   );
                 })()}
+
+                {/* Stage plan: when each person should work, from their free time */}
+                <StagePlanPreview body={planBody} />
 
                 {/* Capacity warnings */}
                 {capacityWarnings.length > 0 && (

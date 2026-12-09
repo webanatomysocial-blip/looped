@@ -16,6 +16,7 @@ import { CapacityData, CapacityTask, Project } from '../types';
 import '../css/pages/Home.css';
 import AttachmentMeta from '../components/UI/AttachmentMeta';
 import ClockCard from '../components/UI/ClockCard';
+import { MyStagePlan } from '../components/UI/StagePlan';
 import { fmtDate } from '../utils/date';
 
 
@@ -378,6 +379,7 @@ export default function Home() {
       )}
       <div className="page-wrap">
         {user?.role !== 'admin' && <ClockCard />}
+        <MyStagePlan onOpen={openTaskView} />
         {/* <div style={{ marginBottom: 20 }}>
           <h2 className="page-title">Home</h2>
           <p className="page-subtitle" style={{ marginTop: 2 }}>

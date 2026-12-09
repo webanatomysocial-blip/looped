@@ -133,6 +133,7 @@ export async function listTasks(db: Knex, actor: Actor, filters: { project_id?: 
   // Tickets being reworked: the latest step was a rejection and it hasn't been resubmitted yet
   const ticketIds = tasks.filter((t: any) => t.ticket_type_id && t.status !== 'completed').map((t: any) => Number(t.id));
   const reworkSet = new Set<number>();
+  const sentBackCount = new Map<number, number>();   // reviews that sent it back: a later review is a re-review
   if (ticketIds.length) {
     const steps = await db('xlr8_ticket_log')
       .whereIn('task_id', ticketIds)
@@ -142,6 +143,7 @@ export async function listTasks(db: Knex, actor: Actor, filters: { project_id?: 
     const seen = new Set<number>();
     for (const r of steps) {
       const id = Number(r.task_id);
+      if (r.action === 'manager_declined' || r.action === 'admin_declined') sentBackCount.set(id, (sentBackCount.get(id) ?? 0) + 1);
       if (seen.has(id)) continue;
       seen.add(id);
       if (r.action === 'manager_declined' || r.action === 'admin_declined') reworkSet.add(id);
@@ -170,6 +172,7 @@ export async function listTasks(db: Knex, actor: Actor, filters: { project_id?: 
       active_runner_ids: activeRunnerRows.filter((r: any) => Number(r.task_id) === tid).map((r: any) => Number(r.user_id)),
       has_rejected_approval: !t.ticket_type_id && rejectedSet.has(tid),
       in_rework: reworkSet.has(tid),
+      times_sent_back: sentBackCount.get(tid) ?? 0,
       waiting_on: waitingMap.get(tid),
     };
   });
@@ -226,7 +229,12 @@ export async function getTask(db: Knex, actor: Actor, taskId: number | string) {
     if (actor.role === 'employee') q.where((w: any) => w.where('assigned_to', actor.id).orWhere('created_by', actor.id));
     recurring_days = await q.orderBy('recurrence_date', 'desc').limit(30).select('id', 'recurrence_date', 'status');
   }
-  return { ...task, checklist: labelled, stage_assignees: stageAssignees, stage_tracked: stageTracked, xlr8_stages, xlr8_final_approval, recurring_days };
+  const sp = await import('./stagePlan');
+  const stage_plan = task.ticket_type_id ? await sp.ticketPlan(db, Number(task.id)) : [];
+  const delay_summary = task.ticket_type_id ? await sp.delaySummary(db, Number(task.id)).catch(() => null) : null;
+  // Held after 6 pm: who may take it now (the next stage's people)
+  const held_next_user_ids = task.xlr8_status === 'held' ? await (await import('./xlr8')).heldNextPeople(db, task).catch(() => []) : [];
+  return { ...task, checklist: labelled, stage_assignees: stageAssignees, stage_tracked: stageTracked, xlr8_stages, xlr8_final_approval, recurring_days, stage_plan, delay_summary, held_next_user_ids };
 }
 
 // ── Create ──
@@ -447,6 +455,8 @@ async function updateTaskInTx(db: Knex, actor: Actor, taskId: number | string, b
   }
 
   if (Object.keys(updates).length) await db('tasks').where({ id: taskId }).update(updates);
+  // A ticket's stage plan follows its deadline and priority
+  if (taskForCheck?.ticket_type_id && ['due_date', 'due_time', 'priority'].some((k) => k in updates)) await (await import('./stagePlan')).replan(db, Number(taskId));
 
   // Close any open timer sessions when task moves to in_review or completed
   if (status === 'in_review' || status === 'completed') {

@@ -6,6 +6,7 @@ import { getDB, createNotification } from '../db';
 import { stageChecklistItems, refreshChecklistCounts, uncheckedItems, uncheckedError } from '../utils/checklist';
 import { Actor, ServiceError, canSeeTask, canManageTask } from './access';
 import { handoverAt } from '../utils/workHours';
+import { replan, markPlanDone } from './stagePlan';
 
 type Db = Knex | any;
 type Result = { ok: true; next?: string; [k: string]: unknown };
@@ -101,6 +102,7 @@ async function sendBack(db: Db, ticket: any, stages: any[], requested: any): Pro
   // Hide future-stage pre-assignment prompts until the task reaches those stages again
   await db('task_assignees').where({ task_id: ticket.id }).where('stage_idx', '>', targetIdx).whereIn('acceptance_status', ['pending']).update({ acceptance_status: 'pre_pending' });
   await refreshChecklistCounts(db, ticket.id);
+  await replan(db, ticket.id);
   scheduleTask(ticket.id, db);
   return { targetIdx, assigneeId };
 }
@@ -377,6 +379,7 @@ export async function activateTicket(db: Db, id: number, actor: { id: number; na
   for (const sa of allStageEmployees) {
     await createNotification(sa.user_id, `You've been pre-assigned to stage ${(sa.stage_idx ?? 0) + 1} of "${title}" — please accept or decline`, 'task', project_id);
   }
+  await replan(db, id);
   scheduleTask(id, db);
 }
 
@@ -553,6 +556,7 @@ export async function createTicket(db: Db, actor: Actor, body: any): Promise<Rec
 
   const [id] = await db('tasks').insert({
     title: title.trim(), description: description || null, project_id, created_by: actor.id, due_date: due_date || null,
+    due_time: body?.due_time ? String(body.due_time).slice(0, 5) : null,
     status: actor.role === 'employee' ? 'pending_approval' : 'todo',
     ticket_type_id, xlr8_stage_idx: 0,
     xlr8_status: actor.role === 'employee' ? 'pending_approval' : 'pending_manager',
@@ -697,6 +701,7 @@ export async function updateStageAssignments(db: Db, actor: Actor, id: number | 
 
   await skipPastSkippedStage(db, ticket.id, actor);
   await startIfAccepted(db, ticket.id, actor);
+  await replan(db, ticket.id);
   scheduleTask(ticket.id, db);
   return { ok: true };
 }
@@ -758,6 +763,7 @@ export async function assignTicket(db: Db, actor: Actor, id: number | string, bo
   const assignee = await db('users').where({ id: assignee_id }).first();
   if (!assignee) throw new ServiceError(404, 'User not found');
   await assignToEmployee(db, ticket, assignee, actor, stage, 'manual');
+  await replan(db, ticket.id);
   return { ok: true };
 }
 
@@ -938,10 +944,16 @@ export async function markStageDone(db: Db, actor: Actor, id: number | string, n
   const holdUntil = await afterHoursHold(ticket, now);
   return claimed(db, ticket.id, 'in_progress', 'This stage was already submitted', async () => {
     await appendLog(ticket.id, actor, 'work_done', 'in_progress', null);
+    await markPlanDone(db, ticket.id, (ticket.xlr8_stage_idx ?? 0) + 1, now.getTime());
     if (holdUntil) {
       // Done on time for this person; the next person gets it at 9 am (nobody is on duty for it overnight)
       await db('tasks').where({ id: ticket.id }).update({ xlr8_status: 'held', xlr8_hold_until: holdUntil, xlr8_assignee_id: null, assigned_to: null, status: 'in_review' });
-      await appendLog(ticket.id, actor, 'held_after_hours', 'in_progress', 'held', `Goes to the next stage at ${holdUntil.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' })}`);
+      const at = holdUntil.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' });
+      await appendLog(ticket.id, actor, 'held_after_hours', 'in_progress', 'held', `Goes to the next stage at ${at}`);
+      // Ask the next person: it is theirs at 9 am, or now if they want to take it up now
+      for (const uid of await heldNextPeople(db, ticket)) {
+        if (uid !== Number(actor.id)) await createNotification(uid, `${actor.name} finished their stage of "${ticket.title}" after 6 pm. It comes to you at ${at}, or open the ticket and choose "Take it now" to start now.`, 'task', ticket.project_id);
+      }
       return { ok: true, held_until: holdUntil.toISOString() } as any;
     }
     return advanceToStage(db, ticket, stages, finalApproval, (ticket.xlr8_stage_idx ?? 0) + 1, actor, 'in_progress');
@@ -960,6 +972,31 @@ async function afterHoursHold(ticket: any, now: Date): Promise<Date | null> {
     if (due !== null && due <= at) return null;
   }
   return new Date(at);
+}
+
+// The people on the next stage that will run after a held ticket: they are asked whether they want to take it before 9 am
+export async function heldNextPeople(db: Db, t: any): Promise<number[]> {
+  const skipped = await fullySkippedIdxs(db, t.id);
+  const { stages } = await loadType(db, t);
+  let i = Number(t.xlr8_stage_idx ?? 0) + 1;
+  while (i < stages.length && skipped.has(i)) i++;
+  if (i >= stages.length) return [];
+  const rows = await db('task_assignees').where({ task_id: t.id, stage_idx: i });
+  return rows.filter((r: any) => r.user_id != null && !r.skipped && r.acceptance_status !== 'declined').map((r: any) => Number(r.user_id));
+}
+
+// The next stage's person (or a manager / admin over the ticket) takes a held ticket now instead of at 9 am
+export async function takeHeldNow(db: Db, actor: Actor, id: number | string): Promise<Result> {
+  const t = await db('tasks').where({ id, xlr8_status: 'held' }).first();
+  if (!t) throw new ServiceError(404, 'This ticket is not waiting for 9 am any more');
+  const mine = (await heldNextPeople(db, t)).includes(Number(actor.id));
+  if (!mine && !(['admin', 'manager'].includes(actor.role) && await canManageTask(db, actor, t.id))) throw new ServiceError(403, "Only the next stage's person can take it early");
+  const { stages, finalApproval } = await loadType(db, t);
+  return claimed(db, t.id, 'held', 'This ticket has already moved on', async () => {
+    await db('tasks').where({ id: t.id }).update({ xlr8_hold_until: null });
+    await appendLog(t.id, actor, 'taken_early', 'held', null, 'Taken before 9 am');
+    return advanceToStage(db, t, stages, finalApproval, (t.xlr8_stage_idx ?? 0) + 1, actor, 'held');
+  });
 }
 
 // Releases held tickets once their time comes: the normal hand-over to the next stage, as if submitted at 9 am
@@ -1030,18 +1067,20 @@ export async function reviewTicket(db: Db, actor: Actor, id: number | string, bo
   if (!inReviewMode) throw new ServiceError(400, 'Ticket is in assignment mode, not review mode');
 
   if (action === 'decline') {
-    await db('task_sessions').where({ task_id: ticket.id }).whereNull('ended_at').update({ ended_at: new Date() });
-    // Mark approval as rejected so it leaves the manager's pending queue
-    await db('approvals').where({ task_id: ticket.id }).whereNotIn('status', ['approved', 'rejected']).update({ status: 'rejected' });
-    const back = await sendBack(db, ticket, stages, body.target_stage_idx);
-    if (!back) throw new ServiceError(400, 'Invalid stage to send back to');
-    const { targetIdx, assigneeId: prevAssigneeId } = back;
-    await appendLog(ticket.id, actor, 'manager_declined', 'pending_manager', 'in_progress', comment, { from: currentStageIdx, to: targetIdx });
-    if (prevAssigneeId) {
-      await createNotification(prevAssigneeId, `Ticket "${ticket.title}" was declined — please redo and resubmit${comment ? ': ' + comment : ''}`, 'task', ticket.project_id);
-    }
-    for (const a of await db('users').where({ role: 'admin' }).select('id')) await createNotification(a.id, `${actor.name} rejected ticket "${ticket.title}"${comment ? ': ' + comment : ''}`, 'task', ticket.project_id);
-    return { ok: true };
+    // One step: the ticket moves back first; only then is the review closed (a failed move used to leave the approval
+    // "rejected" while the ticket stayed in review with the reviewer). Claimed, so a double click can't run it twice.
+    return claimed(db, ticket.id, 'pending_manager', 'This review was already handled', async () => {
+      const back = await sendBack(db, ticket, stages, body.target_stage_idx);
+      if (!back) throw new ServiceError(400, 'That stage can no longer be sent back to. Close this and try again.');
+      await db('approvals').where({ task_id: ticket.id }).whereNotIn('status', ['approved', 'rejected']).update({ status: 'rejected' });
+      const { targetIdx, assigneeId: prevAssigneeId } = back;
+      await appendLog(ticket.id, actor, 'manager_declined', 'pending_manager', 'in_progress', comment, { from: currentStageIdx, to: targetIdx });
+      if (prevAssigneeId) {
+        await createNotification(prevAssigneeId, `Ticket "${ticket.title}" was declined — please redo and resubmit${comment ? ': ' + comment : ''}`, 'task', ticket.project_id);
+      }
+      for (const a of await db('users').where({ role: 'admin' }).select('id')) await createNotification(a.id, `${actor.name} rejected ticket "${ticket.title}"${comment ? ': ' + comment : ''}`, 'task', ticket.project_id);
+      return { ok: true };
+    });
   }
 
   const openReview = await uncheckedItems(db, ticket.id);
@@ -1099,19 +1138,21 @@ export async function adminDeclineTicket(db: Db, actor: Actor, id: number | stri
   const { stages } = await loadType(db, ticket);
   const currentStageIdx = ticket.xlr8_stage_idx ?? 0;
 
-  await db('approvals').where({ task_id: ticket.id }).whereNotIn('status', ['approved', 'rejected']).update({ status: 'rejected' });
-  const back = await sendBack(db, ticket, stages, body?.target_stage_idx);
-  if (!back) throw new ServiceError(400, 'Invalid stage to send back to');
-  const { targetIdx, assigneeId: prevAssigneeId } = back;
-  await appendLog(ticket.id, actor, 'admin_declined', 'pending_admin', 'in_progress', body?.comment, { from: currentStageIdx, to: targetIdx });
-  if (prevAssigneeId) {
-    await createNotification(prevAssigneeId, `Ticket "${ticket.title}" was declined by admin — please redo your work`, 'task', ticket.project_id);
-  } else {
-    for (const m of await projectManagers(db, ticket.project_id)) {
-      if (m.id !== actor.id) await createNotification(m.id, `Ticket "${ticket.title}" was declined by admin — please reassign stage ${targetIdx + 1}`, 'task', ticket.project_id);
+  return claimed(db, ticket.id, 'pending_admin', 'This review was already handled', async () => {
+    const back = await sendBack(db, ticket, stages, body?.target_stage_idx);
+    if (!back) throw new ServiceError(400, 'That stage can no longer be sent back to. Close this and try again.');
+    await db('approvals').where({ task_id: ticket.id }).whereNotIn('status', ['approved', 'rejected']).update({ status: 'rejected' });
+    const { targetIdx, assigneeId: prevAssigneeId } = back;
+    await appendLog(ticket.id, actor, 'admin_declined', 'pending_admin', 'in_progress', body?.comment, { from: currentStageIdx, to: targetIdx });
+    if (prevAssigneeId) {
+      await createNotification(prevAssigneeId, `Ticket "${ticket.title}" was declined by admin — please redo your work`, 'task', ticket.project_id);
+    } else {
+      for (const m of await projectManagers(db, ticket.project_id)) {
+        if (m.id !== actor.id) await createNotification(m.id, `Ticket "${ticket.title}" was declined by admin — please reassign stage ${targetIdx + 1}`, 'task', ticket.project_id);
+      }
     }
-  }
-  return { ok: true };
+    return { ok: true };
+  });
 }
 
 export async function adminSendToClient(db: Db, actor: Actor, id: number | string, body: any): Promise<Result> {
@@ -1181,6 +1222,8 @@ export async function closeTicket(db: Db, actor: Actor, id: number | string, bod
 
 // Moves the ticket to the stage at targetIdx, or to final approval if past all stages
 export async function advanceToStage(db: Db, ticket: any, stages: any[], finalApproval: any, targetIdx: number, actor: any, fromState: string): Promise<Result> {
+  // Stages left behind are done (a held stage was already stamped when it was handed in)
+  await markPlanDone(db, ticket.id, targetIdx);
   const result = await advance(db, ticket, stages, finalApproval, targetIdx, actor, fromState);
   // Checklist badge follows the stage
   await refreshChecklistCounts(db, ticket.id).catch(() => {});

@@ -422,6 +422,9 @@ export const xlr8Api = {
   // Tickets
   getTickets: (project_id?: number) => api.get('/xlr8/tickets', { params: project_id ? { project_id } : {} }),
   createTicket: (data: any) => api.post('/xlr8/tickets', data),
+  planPreview: (data: any) => api.post('/xlr8/tickets/plan-preview', data),
+  myPlan: () => api.get('/xlr8/my-plan'),
+  takeNow: (id: number) => api.post(`/xlr8/tickets/${id}/take-now`),
   setFinalSkips: (id: number, data: { skip_admin?: boolean; skip_client?: boolean }) => api.put(`/xlr8/tickets/${id}/final-skips`, data),
   getTicket: (id: number) => api.get(`/xlr8/tickets/${id}`),
   getTicketLog: (id: number) => api.get(`/xlr8/tickets/${id}/log`),

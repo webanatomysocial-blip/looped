@@ -15,14 +15,14 @@ export const timeInWorkHours = (hm: string) => hm >= WORK_START && hm <= WORK_EN
 
 // Minutes between two instants that fall inside 09:00–19:00 India time, Monday to Friday. A 6:30 pm deadline is 30 min late at 7 pm,
 // still 30 min late at 9 am next day, and 4 hours late at 12:30 pm.
-export function workMinutesBetween(fromMs: number, toMs: number): number {
+export function workMinutesBetween(fromMs: number, toMs: number, endMin = END_MIN): number {
   if (!(toMs > fromMs)) return 0;
   let total = 0;
   // Walk India-time days; each contributes its overlap with the 9–7 window
   let dayStart = Math.floor((fromMs + IST_MS) / DAY_MS) * DAY_MS - IST_MS;
   for (; dayStart < toMs; dayStart += DAY_MS) {
     const a = Math.max(fromMs, dayStart + START_MIN * 60_000);
-    const b = Math.min(toMs, dayStart + END_MIN * 60_000);
+    const b = Math.min(toMs, dayStart + endMin * 60_000);
     if (b > a && weekday(dayStart)) total += b - a;
   }
   return Math.floor(total / 60_000);
@@ -39,3 +39,30 @@ export function handoverAt(ms: number): number | null {
   while (!weekday(day + 12 * 3_600_000)) day += DAY_MS;
   return day + START_MIN * 60_000;
 }
+
+// India-time calendar date ("YYYY-MM-DD") of an instant
+export const istYmd = (ms: number) => new Date(ms + IST_MS).toISOString().slice(0, 10);
+
+// The 9–7 working spans from an instant onwards, one per working day (at most `days` calendar days ahead)
+export function* workSpans(fromMs: number, days = 400, endMin = END_MIN): Generator<[number, number]> {
+  let day = Math.floor((fromMs + IST_MS) / DAY_MS) * DAY_MS - IST_MS;
+  for (let i = 0; i < days; i++, day += DAY_MS) {
+    if (!weekday(day + 12 * 3_600_000)) continue;
+    const s = Math.max(fromMs, day + START_MIN * 60_000), e = day + endMin * 60_000;
+    if (e > s) yield [s, e];
+  }
+}
+
+// The instant `minutes` working minutes after `fromMs` (inverse of workMinutesBetween)
+export function addWorkMinutes(fromMs: number, minutes: number, endMin = END_MIN): number {
+  if (!(minutes > 0)) return fromMs;
+  let left = minutes * 60_000;
+  for (const [s, e] of workSpans(fromMs, 400, endMin)) {
+    if (e - s >= left) return s + left;
+    left -= e - s;
+  }
+  return fromMs;
+}
+
+// India-time midnight of the day an instant falls on
+export const istDayStart = (ms: number) => Math.floor((ms + IST_MS) / DAY_MS) * DAY_MS - IST_MS;

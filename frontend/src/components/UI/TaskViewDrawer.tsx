@@ -7,7 +7,8 @@ import XLR8StageFlow, { fmtSec } from './XLR8StageFlow';
 import MentionField, { renderMentions, Person } from './MentionField';
 import { tasksApi, xlr8Api, calendarApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
-import { fmtDate } from '../../utils/date';
+import { fmtDate, fmtDateTime } from '../../utils/date';
+import { DelaySummary } from './StagePlan';
 import { MiniAvatar } from './Avatar';
 import TaskApprovalSection from '../approvals/TaskApprovalSection';
 import { taskStage, reworkFromLog, TASK_STAGE_LABELS, TASK_STAGE_BADGE } from '../../utils/taskStatus';
@@ -306,6 +307,24 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
               })()}
               {/* Review stage: the reviewer's timer, approve and send back, right here (they were only on other pages) */}
               {user && task.ticket_type_id && <ReviewPanel task={task} me={user} onDone={() => { setReloadKey(k => k + 1); onChanged?.(); }} />}
+              {/* Done after 6 pm: waits for 9 am, unless the next stage's person takes it now */}
+              {user && task.ticket_type_id && task.xlr8_status === 'held' && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', background: 'rgba(99,102,241,0.07)', border: '1.5px solid rgba(99,102,241,0.3)', borderRadius: 10, padding: '12px 14px' }}>
+                  <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
+                    The previous stage was finished after 6 pm. It goes to the next stage at {fmtDateTime(task.xlr8_hold_until)}
+                    {(task.held_next_user_ids ?? []).includes(user.id) ? ', or you can take it up now.' : '.'}
+                  </span>
+                  {((task.held_next_user_ids ?? []).includes(user.id) || ['manager', 'admin'].includes(user.role)) && (
+                    <button disabled={accepting} style={{ padding: '7px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer', border: 'none', background: '#4f46e5', color: '#fff' }}
+                      onClick={async () => {
+                        setAccepting(true);
+                        try { await xlr8Api.takeNow(task.id); setReloadKey(k => k + 1); onChanged?.(); }
+                        catch (e: any) { alert(e?.response?.data?.error || 'Something went wrong — please try again'); }
+                        finally { setAccepting(false); }
+                      }}>{(task.held_next_user_ids ?? []).includes(user.id) ? 'Take it now' : 'Hand it over now'}</button>
+                  )}
+                </div>
+              )}
               {/* Working stage: its assignee finishes it here to send it to the next stage (same rule as the server) */}
               {user && task.ticket_type_id && task.xlr8_status === 'in_progress' && task.xlr8_assignee_id === user.id && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', background: 'rgba(34,197,94,0.07)', border: '1.5px solid rgba(34,197,94,0.35)', borderRadius: 10, padding: '12px 14px' }}>
@@ -506,6 +525,7 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
                       try { await xlr8Api.setFinalSkips(task.id, { [k]: v }); setReloadKey(r => r + 1); onChanged?.(); }
                       catch (e: any) { alert(e.response?.data?.error || 'Could not change this'); }
                     } : undefined} />
+                  <DelaySummary s={task.delay_summary} />
                 </div>
               )}
 
