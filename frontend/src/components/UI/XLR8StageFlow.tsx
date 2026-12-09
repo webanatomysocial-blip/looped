@@ -4,7 +4,7 @@ import { format } from 'date-fns';
 import { CheckCircle2, XCircle, RefreshCw, Circle, MinusCircle, Clock } from 'lucide-react';
 import { MiniAvatar } from './Avatar';
 import { fmtVersion, ticketVersion } from '../../utils/ticketVersion';
-import { planStatus, windowText, when, TONE } from './StagePlan';
+import { planStatus, startText, when, TONE } from './StagePlan';
 
 export function fmtSec(s: number) {
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
@@ -202,7 +202,7 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
                       const st = planStatus(p, (isCurrent || isRedoTarget) && !isCompleted);
                       return (
                         <div style={{ fontSize: 10, color: 'var(--ink-muted)', borderTop: '1px dashed #e2e8f0', paddingTop: 5, display: 'flex', flexDirection: 'column', gap: 2 }}>
-                          <span title="Planned work time, from this person's free hours">Plan: {windowText(Number(p.start_ms), Number(p.end_ms))}</span>
+                          <span title="From this person's free hours">{startText(p)}</span>
                           <span style={{ fontWeight: 700, color: 'var(--ink)' }}>Finish by {when(Number(p.due_ms))}</span>
                           {st && <span style={{ alignSelf: 'flex-start', fontSize: 9, fontWeight: 800, borderRadius: 99, padding: '1px 6px', ...TONE[st.tone] }}>{st.label}</span>}
                         </div>

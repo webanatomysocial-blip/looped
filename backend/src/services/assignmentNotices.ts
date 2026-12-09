@@ -5,7 +5,7 @@ import { recordEscalation } from './escalations';
 import { Knex } from 'knex';
 import { inWorkHours, workMinutesBetween, WORK_END } from '../utils/workHours';
 import { renderCard, Card } from './reportCard';
-import { planLine, fmtWhen, delaySummary, delayCauseText } from './stagePlan';
+import { planLine, fmtWhen, delaySummary, delayCauseText, latestStart, workDur } from './stagePlan';
 import { loadNotificationGroup } from '../assistant/settingsStore';
 import { getDB } from '../db';
 import { compose, heading, field, bold, clean, italic, priority, dateTime, plural, ICON } from './waMessage';
@@ -88,12 +88,10 @@ const mentionsOf = (people: { mention: string | null }[]) => people.map((p) => p
 export function buildAssignmentText(args: {
   kind: 'assigned' | 'reassigned'; title: string; project: string; priority: string | null; due: string | null;
   people: { name: string; mention: string | null }[]; status?: string | null; ticket?: boolean; createdBy?: string | null; link?: string | null;
-  plans?: { person: { name: string; mention: string | null }; window: string }[];   // ticket stage plan, one line per person
 }): { text: string; mentions: string[]; tags: Tag[]; card: Card; caption: string } {
-  const plan = args.plans?.length ? `\n\n🗓️ *Plan to avoid overdues and delays:*\n${args.plans.map((p) => `${names([p.person])} – start and complete your work between ${p.window}`).join('\n')}` : '';
   const status = args.status || null;   // from the saved task only; left out when unknown
   const what = args.ticket ? 'ticket' : 'task';
-  const open = `${plan}${args.link ? `\n\n🔗 ${args.link}` : ''}`;
+  const open = `${args.link ? `\n\n🔗 ${args.link}` : ''}`;
   // Urgent work is announced louder, so it stands out in the group and the private chat
   const urgent = args.priority === 'urgent';
   const head = args.kind === 'reassigned' ? heading(ICON.reassigned, `${urgent ? 'URGENT ' : ''}${args.ticket ? 'Ticket' : 'Task'} reassigned`) : heading(urgent ? '🚨' : ICON.task, urgent ? `URGENT ${what} – act now` : args.ticket ? 'New ticket created' : 'New task assigned');
@@ -787,9 +785,7 @@ export async function enqueueTicketNotices(db: Knex, now: Date = new Date(), min
       const allIds = [Number(t.xlr8_assignee_id), ...[...new Set(others)].filter((id) => otherPpl.has(id))];
       const waitingNames = allIds.filter((id) => unaccepted.has(id)).map((id) => (id === Number(t.xlr8_assignee_id) ? person : otherPpl.get(id)!).name);
       if (await insertRow(db, { event_key: `tassign:${base}`, kind: 'assigned', task_id: Number(t.id), now,
-        payload: buildAssignmentText({ ...common, people: everyone, status: statusLabel(t, waitingNames),
-          plans: (await Promise.all(allIds.map(async (id, k) => ({ person: everyone[k], window: await personPlanLine(db, Number(t.id), id) }))))
-            .filter((x): x is { person: typeof person; window: string } => !!x.window) }) })) queued++;
+        payload: buildAssignmentText({ ...common, people: everyone, status: statusLabel(t, waitingNames) }) })) queued++;
       for (const p of pending) if (p.mention && await insertRow(db, { event_key: `dm:tassign:${base}:${p.id}`, kind: 'assigned', task_id: Number(t.id), now,
         payload: { ...buildDirectAssignment({ ...common, name: p.name, status: 'Waiting for your acceptance', plan: await personPlanLine(db, Number(t.id), p.id) }), to: p.mention } })) queued++;
     }
@@ -1261,23 +1257,26 @@ export const PLAN_START_GRACE_MIN = 30;
 const PLAN_STATES = ['pending_assignee', 'in_progress'];
 export async function personPlanLine(db: Knex, taskId: number, userId: number): Promise<string | null> {
   const p = await db('task_stage_plan as p').join('tasks as t', 't.id', 'p.task_id').where({ 'p.task_id': taskId, 'p.user_id': userId }).whereNull('p.done_ms')
-    .whereRaw('p.stage_idx >= COALESCE(t.xlr8_stage_idx, 0)').orderBy('p.stage_idx').first('p.start_ms', 'p.end_ms', 'p.due_ms').catch(() => null);
-  return p ? `${fmtWhen(Number(p.start_ms))} and ${fmtWhen(Number(p.due_ms))}` : null;
+    .whereRaw('p.stage_idx >= COALESCE(t.xlr8_stage_idx, 0)').orderBy('p.stage_idx').first('p.start_ms', 'p.end_ms', 'p.due_ms', 'p.hours').catch(() => null);
+  return p ? planLine(p) : null;
 }
 // One sentence, placed just above the link
-const planSentence = (window: string | null | undefined) => (window ? `\n\n🗓️ *Plan to avoid delays:* start and complete your work between ${window}.` : '');
+const planSentence = (window: string | null | undefined) => (window ? `\n\n🗓️ *Plan to avoid delays:* ${window}.` : '');
 async function planStageOpen(db: Knex, taskId: number, stageIdx: number, userId: number): Promise<boolean> {
   const t = await db('tasks').where({ id: taskId }).first('status', 'xlr8_status', 'xlr8_stage_idx', 'xlr8_assignee_id');
   if (!t || ['completed', 'cancelled'].includes(t.status) || !PLAN_STATES.includes(t.xlr8_status)) return false;
   if (Number(t.xlr8_stage_idx ?? 0) !== Number(stageIdx) || Number(t.xlr8_assignee_id) !== Number(userId)) return false;
   return !!(await db('task_stage_plan').where({ task_id: taskId, stage_idx: stageIdx }).whereNull('done_ms').first('id'));
 }
-export function buildStagePlanText(args: { kind: 'start' | 'late'; name: string; title: string; project: string; stage: string; plan: string; finishBy: string; lateMin?: number; link?: string | null }) {
+export function buildStagePlanText(args: { kind: 'start' | 'delay' | 'late'; name: string; title: string; project: string; stage: string; plan: string; finishBy: string; work?: string; lateMin?: number; link?: string | null }) {
   const hi = `Hi ${firstName(args.name)},`;
   const lateBy = args.lateMin ? `${Math.floor(args.lateMin / 60)}h ${String(args.lateMin % 60).padStart(2, '0')}m` : '';
-  const head = args.kind === 'start' ? heading('⏱️', 'Time to start your stage') : heading('⚠️', 'Your stage is past its finish-by time');
+ const head = args.kind === 'start' ? heading('⏱️', 'Last moment to start your stage')
+    : args.kind === 'delay' ? heading('🚨', 'Not started: this stage will be delayed') : heading('⚠️', 'Your stage is past its finish-by time');
   const ask = (args.kind === 'start'
-    ? `${hi} your planned time for this stage has started and the timer is not running yet. Please start it now so you finish by ${args.finishBy} and the next stage stays on time.`
+    ? `${hi} your start window closes now. This stage needs ${args.work} of working time and must be finished by ${args.finishBy}, so start it now. The timer is not running yet.`
+    : args.kind === 'delay'
+    ? `${hi} it's ${PLAN_START_GRACE_MIN} minutes past the latest start and the timer is still not running. This stage will now miss its finish-by time of ${args.finishBy} and delay the next stages. Please start right away, or tell your manager what is blocking it.`
     : `${hi} this stage was planned to be finished by ${args.finishBy}${lateBy ? ` (${lateBy} working time ago)` : ''}. The next stages and the ticket deadline depend on it. Please finish it now, or tell your manager what is blocking it.`)
     + (args.link ? `\n\n🔗 ${args.link}` : '');
   const text = compose(head, ask, [field('Title', clean(args.title)), args.project ? field('Project', clean(args.project)) : '', field('Your stage', clean(args.stage, 60)), field('Your plan', args.plan)]);
@@ -1289,8 +1288,8 @@ export async function enqueueStagePlanNotices(db: Knex, now: Date = new Date()):
   const rows = await db('task_stage_plan as p').join('tasks as t', 't.id', 'p.task_id').leftJoin('projects as pr', 'pr.id', 't.project_id')
     .whereNull('p.done_ms').whereRaw('p.stage_idx = COALESCE(t.xlr8_stage_idx, 0)').whereRaw('p.user_id = t.xlr8_assignee_id')
     .whereIn('t.xlr8_status', PLAN_STATES).whereNotIn('t.status', ['completed', 'cancelled'])
-    .where('p.start_ms', '<=', nowMs - PLAN_START_GRACE_MIN * 60_000)
-    .select('p.task_id', 'p.stage_idx', 'p.user_id', 'p.start_ms', 'p.end_ms', 'p.due_ms', 'p.planned_ms', 't.title', 't.ticket_type_id', 'pr.name as project_name');
+    .where('p.start_ms', '<=', nowMs)
+    .select('p.task_id', 'p.stage_idx', 'p.user_id', 'p.start_ms', 'p.end_ms', 'p.due_ms', 'p.hours', 'p.planned_ms', 't.title', 't.ticket_type_id', 'pr.name as project_name');
   let queued = 0;
   for (const r of rows) {
     const who = (await peopleFor(db, [Number(r.user_id)])).get(Number(r.user_id));
@@ -1307,11 +1306,16 @@ export async function enqueueStagePlanNotices(db: Knex, now: Date = new Date()):
       if (await insertRow(db, { event_key: `plate:${key}`, kind: 'stage_plan', task_id: Number(r.task_id), now, payload: { ...buildStagePlanText({ ...base, kind: 'late', lateMin }), ...extra } })) queued++;
       continue;
     }
+    // The window is theirs to use: first reminder at the latest start (finish-by minus the stage's exact working hours),
+    // the second PLAN_START_GRACE_MIN later, when missing the finish-by time is certain
+    const latest = latestStart(r);
+    if (nowMs < latest) continue;
     // Not started: no timer on this stage by this person since the plan was made (a running timer counts)
     const started = await db('task_sessions').where({ task_id: r.task_id, user_id: r.user_id })
       .where((q: any) => q.whereNull('stage_idx').orWhere('stage_idx', r.stage_idx)).orderBy('id', 'desc').first('started_at', 'ended_at');
     if (started && (started.ended_at == null || toMs(started.started_at) >= Number(r.planned_ms))) continue;
-    if (await insertRow(db, { event_key: `pstart:${key}`, kind: 'stage_plan', task_id: Number(r.task_id), now, payload: { ...buildStagePlanText({ ...base, kind: 'start' }), ...extra } })) queued++;
+    const kind = nowMs >= latest + PLAN_START_GRACE_MIN * 60_000 ? 'delay' : 'start';
+    if (await insertRow(db, { event_key: `${kind === 'delay' ? 'pdelay' : 'pstart'}:${key}`, kind: 'stage_plan', task_id: Number(r.task_id), now, payload: { ...buildStagePlanText({ ...base, kind, work: workDur(Number(r.hours)) }), ...extra } })) queued++;
   }
   return queued;
 }

@@ -101,14 +101,22 @@ test('a new ticket is planned around the windows already promised to the same pe
 test('stage nudges: a private start reminder when the timer has not started, and one when the finish-by time has passed', async () => {
   const t = await ticket([{ u: 'a', h: 2 }]);
   await db()('tasks').where({ id: t.id }).update({ xlr8_status: 'in_progress', xlr8_assignee_id: U.a });
-  const now = new Date(IST('2026-12-14T12:00:00'));
-  await db()('task_stage_plan').where({ task_id: t.id }).update({ start_ms: IST('2026-12-14T11:00:00'), end_ms: IST('2026-12-14T13:00:00'), due_ms: IST('2026-12-14T16:00:00'), planned_ms: IST('2026-12-14T08:00:00') });
+  // 2h stage due 4 pm: lunch 1–3 counts half, so the latest start is 1 pm. 12 pm: nothing; 1:10 pm: start; 1:40 pm: delay
+  const now = new Date(IST('2026-12-14T13:10:00'));
+  await db()('task_stage_plan').where({ task_id: t.id }).update({ start_ms: IST('2026-12-14T11:00:00'), end_ms: IST('2026-12-14T13:00:00'), due_ms: IST('2026-12-14T16:00:00'), hours: 2, planned_ms: IST('2026-12-14T08:00:00') });
+  await enqueueStagePlanNotices(db(), new Date(IST('2026-12-14T12:00:00')));
+  assert.equal(await db()('whatsapp_outbox').where('event_key', 'like', `pstart:${t.id}:%`).first(), undefined, 'not before the latest start');
   await enqueueStagePlanNotices(db(), now);
   const start = await db()('whatsapp_outbox').where('event_key', 'like', `pstart:${t.id}:%`).first();
   assert.ok(start, 'start nudge queued');
-  assert.match(JSON.parse(start.payload).text, /Time to start/);
+  assert.match(JSON.parse(start.payload).text, /start your stage/);
   await enqueueStagePlanNotices(db(), now);
   assert.equal((await db()('whatsapp_outbox').where('event_key', 'like', `pstart:${t.id}:%`)).length, 1, 'sent once');
+  assert.equal(await db()('whatsapp_outbox').where('event_key', 'like', `pdelay:${t.id}:%`).first(), undefined, 'no delay warning yet');
+  await enqueueStagePlanNotices(db(), new Date(IST('2026-12-14T13:40:00')));
+  const delay = await db()('whatsapp_outbox').where('event_key', 'like', `pdelay:${t.id}:%`).first();
+  assert.ok(delay, 'delay warning 30 min after the latest start');
+  assert.match(JSON.parse(delay.payload).text, /will now miss its finish-by time/);
 
   await enqueueStagePlanNotices(db(), new Date(IST('2026-12-14T17:30:00')));
   const late = await db()('whatsapp_outbox').where('event_key', 'like', `plate:${t.id}:%`).first();

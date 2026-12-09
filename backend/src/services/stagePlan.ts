@@ -217,7 +217,9 @@ export async function previewPlan(db: Db, body: any, now = new Date()): Promise<
     return sa ? { user_id: Array.isArray(sa.user_ids) && sa.user_ids.length ? Number(sa.user_ids[0]) : null, hours: Number(sa.est_hours) || 0, skipped: !!sa.skipped } : null;
   });
   const deadlineMs = body?.due_date ? deadlineInstant(String(body.due_date).slice(0, 10), body.due_time ? String(body.due_time).slice(0, 5) : null) : null;
-  return withNames(db, await computePlan(db, { stages: inputs, deadlineMs, nowMs: now.getTime(), urgent: body?.priority === 'urgent' }));
+  const plan = await withNames(db, await computePlan(db, { stages: inputs, deadlineMs, nowMs: now.getTime(), urgent: body?.priority === 'urgent' }));
+  plan.stages.forEach((s: any) => { s.latest_start_ms = latestStart(s); });
+  return plan;
 }
 
 // Plans a live ticket from its current stage on and saves it (earlier stages keep their rows as history).
@@ -265,6 +267,7 @@ export async function markPlanDone(db: Db, taskId: number, beforeIdx: number, no
 export async function ticketPlan(db: Db, taskId: number): Promise<any[]> {
   return db('task_stage_plan as p').leftJoin('users as u', 'u.id', 'p.user_id').where('p.task_id', taskId).orderBy('p.stage_idx')
     .select('p.stage_idx', 'p.user_id', 'u.name as user_name', 'p.hours', 'p.start_ms', 'p.end_ms', 'p.due_ms', 'p.done_ms', 'p.queued_min')
+    .then((rows: any[]) => rows.map((r) => ({ ...r, latest_start_ms: latestStart(r) })))
     .catch(() => [] as any[]);
 }
 
@@ -278,6 +281,7 @@ export async function myPlan(db: Db, userId: number): Promise<any[]> {
   // A ticket held after 6 pm that comes to this person next: they may take it now
   const { heldNextPeople } = await import('./xlr8');
   for (const r of rows) {
+    r.latest_start_ms = latestStart(r);
     r.take_now = r.xlr8_status === 'held' && (await heldNextPeople(db, { id: r.task_id, ticket_type_id: (await db('tasks').where({ id: r.task_id }).first('ticket_type_id'))?.ticket_type_id, xlr8_stage_idx: r.xlr8_stage_idx })).includes(Number(userId))
       && !rows.some((o: any) => o.task_id === r.task_id && o.stage_idx < r.stage_idx);
   }
@@ -288,10 +292,21 @@ const IST: Intl.DateTimeFormatOptions = { timeZone: 'Asia/Kolkata' };
 export const fmtWhen = (m: number) => new Date(m).toLocaleString('en-IN', { ...IST, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 const fmtTime = (m: number) => new Date(m).toLocaleString('en-IN', { ...IST, hour: 'numeric', minute: '2-digit' });
 // "Tue 9 Dec, 11:00 am – 2:00 pm · finish by Tue 9 Dec, 4:30 pm"
-export function planLine(p: { start_ms: any; end_ms: any; due_ms: any }): string {
-  const s = Number(p.start_ms), e = Number(p.end_ms), d = Number(p.due_ms);
-  const end = istYmd(s) === istYmd(e) ? fmtTime(e) : fmtWhen(e);
-  return `${fmtWhen(s)} – ${end} · finish by ${fmtWhen(d)}`;
+// The latest a stage can start and still be done by its finish-by time (its hours of working time before it)
+export function latestStart(p: { start_ms: any; due_ms: any; hours: any }): number {
+  const s = Number(p.start_ms), d = Number(p.due_ms), min = Math.round(Number(p.hours) * 60);
+  let lo = s, hi = d;
+  for (let i = 0; i < 40 && hi - lo > 60_000; i++) {
+    const mid = Math.floor((lo + hi) / 2);
+    const end = book(mid, min, [], new Set())?.[1] ?? Infinity;
+    if (end <= d) lo = mid; else hi = mid;
+  }
+  return lo;
+}
+export const workDur = (h: number) => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`; };
+// "start any time between Wed 9 Dec, 5:16 pm and Thu 10 Dec, 3:36 pm (about 2h of work) and finish by Thu 10 Dec, 5:36 pm"
+export function planLine(p: { start_ms: any; due_ms: any; hours: any }): string {
+  return `start any time between ${fmtWhen(Number(p.start_ms))} and ${fmtWhen(latestStart(p))} (about ${workDur(Number(p.hours))} of work) and finish by ${fmtWhen(Number(p.due_ms))}`;
 }
 
 // ── Delay summary: where a late ticket lost its time ──

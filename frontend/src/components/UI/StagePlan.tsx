@@ -8,6 +8,8 @@ const day = (ms: number) => new Date(ms).toLocaleDateString('en-IN', { ...IST, w
 const time = (ms: number) => new Date(ms).toLocaleTimeString('en-IN', { ...IST, hour: 'numeric', minute: '2-digit' });
 export const when = (ms: number) => `${day(ms)}, ${time(ms)}`;
 // "Tue 9 Dec, 11:00 am – 2:00 pm" (the end's day only when it differs)
+// "Start any time between Wed 9 Dec, 5:16 pm and Thu 10 Dec, 3:36 pm"
+export const startText = (p: any) => `Start any time between ${when(Number(p.start_ms))} and ${when(Number(p.latest_start_ms ?? p.start_ms))}`;
 export const windowText = (s: number, e: number) => `${when(s)} – ${day(s) === day(e) ? time(e) : when(e)}`;
 export const workDur = (min: number) => { const h = Math.floor(min / 60), m = Math.round(min % 60); return h ? `${h}h${m ? ` ${m}m` : ''}` : `${m}m`; };
 
@@ -36,7 +38,7 @@ export function planStatus(p: PlanRow, current: boolean, now = Date.now()): { la
   }
   if (!current) return null;
   if (now > due) return { label: `Late ${workDur(workMinutesBetween(due, now))}`, tone: 'bad' };
-  if (now > Number(p.start_ms)) return { label: 'Should be working now', tone: 'warn' };
+  if (now > Number((p as any).latest_start_ms ?? p.start_ms)) return { label: 'Should have started', tone: 'warn' };
   return null;
 }
 export const TONE = {
@@ -76,7 +78,7 @@ export function StagePlanPreview({ body }: { body: Record<string, unknown> | nul
         <thead>
           <tr style={{ textAlign: 'left', color: 'var(--ink-muted)', fontSize: 11 }}>
             <th style={{ fontWeight: 600, padding: '2px 6px 4px 0' }}>Stage</th>
-            <th style={{ fontWeight: 600, padding: '2px 6px 4px' }}>Work in</th>
+            <th style={{ fontWeight: 600, padding: '2px 6px 4px' }}>Start any time between</th>
             <th style={{ fontWeight: 600, padding: '2px 0 4px 6px' }}>Finish by</th>
           </tr>
         </thead>
@@ -88,7 +90,7 @@ export function StagePlanPreview({ body }: { body: Record<string, unknown> | nul
                 <div style={{ color: 'var(--ink-muted)', fontSize: 11 }}>{s.user_name || 'Not assigned yet'} · {workDur(Number(s.hours) * 60)}</div>
               </td>
               <td style={{ padding: '5px 6px', verticalAlign: 'top' }}>
-                {windowText(s.start_ms, s.end_ms)}
+                {when(s.start_ms)} – {when(s.latest_start_ms ?? s.start_ms)}
                 {s.queued_min > 0 && <div style={{ color: 'var(--ink-muted)', fontSize: 11 }}>after their current work</div>}
               </td>
               <td style={{ padding: '5px 0 5px 6px', verticalAlign: 'top', fontWeight: 600 }}>{when(s.due_ms)}</td>
@@ -97,7 +99,7 @@ export function StagePlanPreview({ body }: { body: Record<string, unknown> | nul
         </tbody>
       </table>
       <div style={{ color: 'var(--ink-muted)', fontSize: 11, marginTop: 6 }}>
-        Worked out from each person's free working hours (9 am–6 pm, Mon–Fri), their tickets already planned, their open work and approved leave. Spare time before the deadline is shared between the stages. Everyone gets their times on WhatsApp and in Loop.
+        Worked out from each person's free working hours (9 am–6 pm, Mon–Fri), their tickets already planned, their open work and approved leave. Each person can start any time in their window; starting later than it makes the next stages late. Everyone gets their times on WhatsApp and in Loop.
       </div>
     </div>
   );
@@ -133,7 +135,7 @@ export function MyStagePlan({ onOpen }: { onOpen?: (taskId: number) => void }) {
               <span style={{ minWidth: 0 }}>
                 <span style={{ display: 'block', fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</span>
                 <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-muted)' }}>
-                  {r.project_name ? `${r.project_name} · ` : ''}Stage {Number(r.stage_idx) + 1}{current ? '' : ' (coming up)'} · work {windowText(Number(r.start_ms), Number(r.end_ms))}
+                  {r.project_name ? `${r.project_name} · ` : ''}Stage {Number(r.stage_idx) + 1}{current ? '' : ' (coming up)'} · {startText(r).toLowerCase()} · {workDur(Number(r.hours) * 60)} of work
                 </span>
               </span>
               <span style={{ textAlign: 'right', flexShrink: 0, fontSize: 12 }}>
