@@ -153,7 +153,7 @@ router.get('/days', async (req: AuthRequest, res: Response) => {
   const { from, to } = req.query as Record<string, string>;
   if ((from && !DATE_RE.test(from)) || (to && !DATE_RE.test(to))) { res.status(400).json({ error: 'Dates must be YYYY-MM-DD' }); return; }
   try {
-    const q = getDB()('hr_attendance_daily as d').join('users as u', 'u.id', 'd.user_id').select('d.*', 'u.name as user_name', 'u.role as user_role').orderBy('d.date', 'desc').limit(1000);
+    const q = getDB()('hr_attendance_daily as d').join('users as u', 'u.id', 'd.user_id').select('d.*', 'u.name as user_name', 'u.role as user_role').orderBy('d.date', 'desc').limit(5000);   // a month for the whole team, for the insights charts
     if (req.user!.role === 'employee') q.where('d.user_id', req.user!.id);
     else { if (req.user!.role !== 'admin') q.whereNot('u.role', 'admin'); if (req.query.user_id) q.where('d.user_id', Number(req.query.user_id)); }
     if (from) q.where('d.date', '>=', from); if (to) q.where('d.date', '<=', to);

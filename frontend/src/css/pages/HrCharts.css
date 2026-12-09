@@ -1,0 +1,28 @@
+/* HR charts (components/UI/HrCharts.tsx) */
+.hrc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-top: 16px; }
+.hrc-panel { padding: 16px; }
+.hrc-panel h4 { margin: 0 0 12px; font-size: 13px; font-weight: 800; color: var(--ink); }
+.hrc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.hrc-kpi { background: var(--surface, #fff); border: 1px solid var(--border, #e5e7eb); border-top: 4px solid; border-radius: 12px; padding: 12px 14px; }
+.hrc-kpi__label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-muted); }
+.hrc-kpi__value { font-size: 26px; font-weight: 800; margin-top: 4px; }
+.hrc-kpi__hint { font-size: 11px; color: var(--ink-muted); margin-top: 2px; }
+.hrc-cols { display: flex; align-items: stretch; gap: 3px; }
+.hrc-col { flex: 1; min-width: 0; display: flex; flex-direction: column; cursor: default; }
+.hrc-col__stack { flex: 1; display: flex; flex-direction: column-reverse; border-radius: 4px 4px 0 0; overflow: hidden; transition: opacity .15s; }
+.hrc-col__stack > div { transition: height .4s ease; }
+.hrc-col__label { font-size: 10px; color: var(--ink-muted); text-align: center; height: 14px; margin-top: 4px; white-space: nowrap; overflow: visible; }
+.hrc-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--ink-muted); margin-top: 10px; min-height: 18px; }
+.hrc-legend i, .hrc-donut__list i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.hrc-donut { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.hrc-donut circle { transition: stroke-dasharray .4s ease; }
+.hrc-donut__list { flex: 1; min-width: 150px; display: grid; gap: 6px; font-size: 13px; }
+.hrc-donut__list div { display: flex; align-items: center; gap: 4px; }
+.hrc-donut__list b { margin-left: auto; }
+.hrc-donut__list small { width: 38px; text-align: right; color: var(--ink-muted); }
+.hrc-rank { display: grid; gap: 8px; }
+.hrc-rank__row { display: grid; grid-template-columns: 120px 1fr auto; align-items: center; gap: 10px; font-size: 13px; }
+.hrc-rank__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hrc-rank__track { height: 10px; background: var(--border, #eef0f3); border-radius: 999px; overflow: hidden; }
+.hrc-rank__track span { display: block; height: 100%; border-radius: 999px; transition: width .4s ease; }
+.hrc-empty { color: var(--ink-muted); font-size: 13px; }

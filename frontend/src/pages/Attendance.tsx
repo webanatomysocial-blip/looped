@@ -8,6 +8,7 @@ import { notify, confirmBox } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
 import { attendanceApi, hrMastersApi, leaveApi, usersApi } from '../services/api';
 import { position, useLiveHours } from '../components/UI/ClockCard';
+import AttendanceInsights from '../components/UI/AttendanceInsights';
 import '../css/admin/UserManagement.css';
 import '../css/pages/Attendance.css';
 
@@ -238,6 +239,8 @@ export default function Attendance() {
           </aside>
         </div>
         )}
+
+        {canManage && days && <AttendanceInsights days={days} from={range.from} to={range.to} />}
 
         <h3 style={{ margin: '28px 0 0', fontSize: 16, fontWeight: 700 }}>History and requests</h3>
         <div style={{ display: 'flex', gap: 8, margin: '16px 0 8px' }} role="tablist">

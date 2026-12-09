@@ -8,6 +8,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { hrPayrollApi } from '../services/api';
 import '../css/admin/UserManagement.css';
 import '../css/pages/Hr.css';
+import PayrollInsights from '../components/UI/PayrollInsights';
 import { IndianRupee, TrendingUp, Briefcase, Home, FileText, Calendar, Users, Printer, History, Trash2 } from 'lucide-react';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -101,6 +102,7 @@ export default function Payroll() {
             </div>
           ))}
         </div>
+        {isAdmin && <PayrollInsights slips={slips} />}
         {!canManage && !salary?.ctc && <p className="hr-empty">Earnings are not available yet. Your salary has not been set up.</p>}
 
         {isAdmin && (
