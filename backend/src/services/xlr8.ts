@@ -5,6 +5,7 @@ import { Knex } from 'knex';
 import { getDB, createNotification } from '../db';
 import { stageChecklistItems, refreshChecklistCounts, uncheckedItems, uncheckedError } from '../utils/checklist';
 import { Actor, ServiceError, canSeeTask, canManageTask } from './access';
+import { handoverAt } from '../utils/workHours';
 
 type Db = Knex | any;
 type Result = { ok: true; next?: string; [k: string]: unknown };
@@ -911,8 +912,7 @@ export async function declineCurrentStage(db: Db, actor: Actor, id: number | str
 // ── Tickets: work done, reviews, final approval ─────────────────────────────
 
 // Stage person finishes their stage: closes their timer, then the ticket moves to the next stage / review
-export async function markStageDone(db: Db, actor: Actor, id: number | string): Promise<Result> {
-  const now = new Date();
+export async function markStageDone(db: Db, actor: Actor, id: number | string, now: Date = new Date()): Promise<Result> {
   const today = now.toISOString().slice(0, 10);
   const ticket = await db('tasks').where({ id, xlr8_status: 'in_progress', xlr8_assignee_id: actor.id }).first();
   if (!ticket) throw new ServiceError(404, 'Ticket not found or not in progress by you');
@@ -935,10 +935,50 @@ export async function markStageDone(db: Db, actor: Actor, id: number | string): 
     }
   }
   const { stages, finalApproval } = await loadType(db, ticket);
+  const holdUntil = await afterHoursHold(ticket, now);
   return claimed(db, ticket.id, 'in_progress', 'This stage was already submitted', async () => {
     await appendLog(ticket.id, actor, 'work_done', 'in_progress', null);
+    if (holdUntil) {
+      // Done on time for this person; the next person gets it at 9 am (nobody is on duty for it overnight)
+      await db('tasks').where({ id: ticket.id }).update({ xlr8_status: 'held', xlr8_hold_until: holdUntil, xlr8_assignee_id: null, assigned_to: null, status: 'in_review' });
+      await appendLog(ticket.id, actor, 'held_after_hours', 'in_progress', 'held', `Goes to the next stage at ${holdUntil.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' })}`);
+      return { ok: true, held_until: holdUntil.toISOString() } as any;
+    }
     return advanceToStage(db, ticket, stages, finalApproval, (ticket.xlr8_stage_idx ?? 0) + 1, actor, 'in_progress');
   });
+}
+
+// After 6 pm, before 9 am or at the weekend, the hand-over waits for 9 am on the next working day, unless the ticket is
+// urgent or its deadline comes before then (it must not sit unseen while its deadline passes).
+async function afterHoursHold(ticket: any, now: Date): Promise<Date | null> {
+  if (process.env.HANDOVER_HOLD === 'off') return null;   // tests that don't depend on the time of day
+  const at = handoverAt(now.getTime());
+  if (at === null || ticket.priority === 'urgent') return null;
+  if (ticket.due_date) {
+    const { deadlineInstant } = await import('./assignmentNotices');
+    const due = deadlineInstant(String(ticket.due_date).slice(0, 10), ticket.due_time ? String(ticket.due_time).slice(0, 5) : null);
+    if (due !== null && due <= at) return null;
+  }
+  return new Date(at);
+}
+
+// Releases held tickets once their time comes: the normal hand-over to the next stage, as if submitted at 9 am
+export async function releaseHeldTickets(db: Db, now: Date = new Date()): Promise<number> {
+  const due = await db('tasks').where({ xlr8_status: 'held' }).where('xlr8_hold_until', '<=', now).select('*');
+  let n = 0;
+  for (const ticket of due) {
+    try {
+      const { stages, finalApproval } = await loadType(db, ticket);
+      const submitter = await db('xlr8_ticket_log').where({ task_id: ticket.id, action: 'work_done' }).orderBy('id', 'desc').first('actor_id', 'actor_name');
+      const actor = { id: submitter?.actor_id ?? null, name: submitter?.actor_name ?? 'System' };
+      await claimed(db, ticket.id, 'held', 'already released', async () => {
+        await db('tasks').where({ id: ticket.id }).update({ xlr8_hold_until: null });
+        return advanceToStage(db, ticket, stages, finalApproval, (ticket.xlr8_stage_idx ?? 0) + 1, actor, 'held');
+      });
+      n++;
+    } catch (e: any) { if (e?.status !== 409) console.error('[xlr8] releasing held ticket failed', ticket.id, e?.message); }
+  }
+  return n;
 }
 
 // Manager review (or an employee who is the designated reviewer of this stage): approve → next stage; decline → send back

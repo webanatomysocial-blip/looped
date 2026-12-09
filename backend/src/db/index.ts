@@ -1380,6 +1380,8 @@ async function createSchema(): Promise<void> {
   const hasTicketTypeId  = await db.schema.hasColumn('tasks', 'ticket_type_id');
   const hasXlr8StageIdx  = await db.schema.hasColumn('tasks', 'xlr8_stage_idx');
   const hasXlr8Status    = await db.schema.hasColumn('tasks', 'xlr8_status');
+  // Work finished after hours waits here until the next working morning before going to the next stage
+  if (!(await db.schema.hasColumn('tasks', 'xlr8_hold_until'))) await db.schema.alterTable('tasks', (t) => t.timestamp('xlr8_hold_until').nullable());
   const hasXlr8AssigneeId = await db.schema.hasColumn('tasks', 'xlr8_assignee_id');
   if (!hasTicketTypeId || !hasXlr8StageIdx || !hasXlr8Status || !hasXlr8AssigneeId) {
     await db.schema.table('tasks', (t) => {

@@ -1,3 +1,4 @@
+import { notify } from '../components/UI/dialogs';
 import axios from 'axios';
 
 const api = axios.create({ baseURL: '/api' });
@@ -432,7 +433,11 @@ export const xlr8Api = {
   employeeDecline: (id: number, comment?: string) => api.post(`/xlr8/tickets/${id}/employee-decline`, { comment }),
   stagePreAccept: (id: number, stage_idx?: number) => api.post(`/xlr8/tickets/${id}/stage-pre-accept`, stage_idx == null ? {} : { stage_idx }),
   stagePreDecline: (id: number, comment?: string, stage_idx?: number) => api.post(`/xlr8/tickets/${id}/stage-pre-decline`, { comment, ...(stage_idx == null ? {} : { stage_idx }) }),
-  markDone: (id: number) => api.post(`/xlr8/tickets/${id}/done`),
+  // Finished after 6 pm: done for this person, handed to the next stage at 9 am (told once here, for every caller)
+  markDone: (id: number) => api.post(`/xlr8/tickets/${id}/done`).then((r) => {
+    if (r.data?.held_until) notify(`Saved as done. It's after working hours, so the next stage gets it at ${new Date(r.data.held_until).toLocaleString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' })}.`, 'good');
+    return r;
+  }),
   sendBack: (id: number, comment: string, target_stage_idx?: number | null) => api.post(`/xlr8/tickets/${id}/send-back`, { comment, target_stage_idx }),
   reviewTicket: (id: number, action: 'approve' | 'decline', comment?: string, skip_admin?: boolean, target_stage_idx?: number | null) =>
     api.post(`/xlr8/tickets/${id}/review`, { action, comment, skip_admin, target_stage_idx }),

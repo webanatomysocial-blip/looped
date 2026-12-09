@@ -266,3 +266,35 @@ test('employee reviewer sends back: the ticket returns to the work stage person 
   const theirs = (await expectStatus('emp1', 'GET', '/api/capacity/daily', 200)).body.tasks.filter((x: any) => x.id === X);
   assert.equal(theirs.length, 1, 'on the work stage person\'s dashboard');
 });
+
+test('a stage finished after 6 pm is held until 9 am, then goes to the next person; urgent work is not held', async () => {
+  const x = await import('./xlr8');
+  const prev = process.env.HANDOVER_HOLD; delete process.env.HANDOVER_HOLD;
+  try {
+    const mk = async (title: string, priority: string) => {
+      const id = (await expectStatus('mgr1', 'POST', '/api/xlr8/tickets', 201, { title, project_id: P1, ticket_type_id: TT_A, priority, due_date: '2099-01-01',
+        stage_assignments: [{ stage_idx: 0, user_ids: [U.emp1.id] }, { stage_idx: 1, user_ids: [U.emp3.id] }] })).body.id;
+      await call('emp3', 'POST', `/api/xlr8/tickets/${id}/stage-pre-accept`, {});
+      await expectStatus('emp1', 'POST', `/api/xlr8/tickets/${id}/employee-accept`, 200);
+      return id;
+    };
+    const evening = new Date('2030-11-26T18:30:00+05:30');   // Tuesday
+    const H = await mk('Late finish', 'medium');
+    const r: any = await x.markStageDone(getDB(), { id: U.emp1.id, role: 'employee', name: 'emp1' } as any, H, evening);
+    assert.equal(r.held_until, new Date('2030-11-27T09:00:00+05:30').toISOString());
+    let t = await ticket(H);
+    assert.equal(t.xlr8_status, 'held'); assert.equal(t.xlr8_assignee_id, null, 'nobody holds it overnight');
+    assert.equal(await x.releaseHeldTickets(getDB(), new Date('2030-11-27T08:59:00+05:30')), 0, 'not before 9 am');
+    assert.equal(await x.releaseHeldTickets(getDB(), new Date('2030-11-27T09:00:00+05:30')), 1);
+    t = await ticket(H);
+    assert.equal(Number(t.xlr8_stage_idx), 1); assert.equal(Number(t.xlr8_assignee_id), U.emp3.id); assert.equal(t.xlr8_hold_until, null);
+    const U2 = await mk('Urgent finish', 'urgent');
+    const u: any = await x.markStageDone(getDB(), { id: U.emp1.id, role: 'employee', name: 'emp1' } as any, U2, evening);
+    assert.ok(!u.held_until, 'urgent goes on at once');
+    assert.equal(Number((await ticket(U2)).xlr8_stage_idx), 1);
+    const D = await mk('Due tonight', 'medium');
+    await getDB()('tasks').where({ id: D }).update({ due_date: '2030-11-26', due_time: '19:00' });
+    const d: any = await x.markStageDone(getDB(), { id: U.emp1.id, role: 'employee', name: 'emp1' } as any, D, evening);
+    assert.ok(!d.held_until, 'deadline before 9 am: handed over at once');
+  } finally { if (prev !== undefined) process.env.HANDOVER_HOLD = prev; }
+});

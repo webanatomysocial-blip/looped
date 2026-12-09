@@ -27,3 +27,15 @@ export function workMinutesBetween(fromMs: number, toMs: number): number {
   }
   return Math.floor(total / 60_000);
 }
+
+// Hand-overs after 6 pm (or before 9 am, or at the weekend) wait for the next working morning: the next person is not
+// on duty then. Returns when to hand over (9 am India time, next working day), or null to hand over now.
+export const HANDOVER_CUTOFF_MIN = 18 * 60;
+export function handoverAt(ms: number): number | null {
+  const m = istMinute(ms);
+  if (weekday(ms) && m >= START_MIN && m < HANDOVER_CUTOFF_MIN) return null;
+  let day = Math.floor((ms + IST_MS) / DAY_MS) * DAY_MS - IST_MS;   // India-time midnight of this day
+  if (!(weekday(ms) && m < START_MIN)) day += DAY_MS;               // before 9 am on a weekday: this morning
+  while (!weekday(day + 12 * 3_600_000)) day += DAY_MS;
+  return day + START_MIN * 60_000;
+}

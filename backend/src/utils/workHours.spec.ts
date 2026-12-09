@@ -28,3 +28,12 @@ test('send window and deadline times', () => {
   assert.throws(() => assertDeadlineAhead('2030-11-20', '08:30'), /between 9:00 am and 7:00 pm/);
   assertDeadlineAhead('2030-11-20', '18:30');
 });
+
+test('hand-over time: now during 9 am–6 pm on weekdays, else 9 am on the next working day', async () => {
+  const { handoverAt } = await import('./workHours');
+  assert.equal(handoverAt(ist('2030-11-26T17:59:00')), null, 'Tuesday 5:59 pm: now');
+  assert.equal(handoverAt(ist('2030-11-26T18:00:00')), ist('2030-11-27T09:00:00'), 'Tuesday 6 pm: Wednesday 9 am');
+  assert.equal(handoverAt(ist('2030-11-27T07:30:00')), ist('2030-11-27T09:00:00'), 'early Wednesday: that morning');
+  assert.equal(handoverAt(ist('2030-11-29T19:00:00')), ist('2030-12-02T09:00:00'), 'Friday evening: Monday');
+  assert.equal(handoverAt(ist('2030-11-30T11:00:00')), ist('2030-12-02T09:00:00'), 'Saturday: Monday');
+});

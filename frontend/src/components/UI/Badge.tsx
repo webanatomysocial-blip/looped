@@ -12,6 +12,7 @@ const LABELS: Record<string, string> = {
   stage_done:        'Stage done',
   pending_approval:  'Awaiting approval',
   pending_manager:   'Awaiting manager',
+  held:              'Held until 9 am',
   pending_admin:     'Awaiting admin',
   pending_client:    'Awaiting client',
   approved:          'Approved',

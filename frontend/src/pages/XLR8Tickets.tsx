@@ -26,6 +26,7 @@ interface Ticket {
 
 const STATUS_LABELS: Record<string, string> = {
   pending_manager: 'Needs Manager',
+  held: 'Held until 9 am',
   pending_assignee: 'Waiting',
   in_progress: 'Working',
   pending_admin: 'Admin Review',
@@ -39,6 +40,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 const STATUS_COLOR: Record<string, string> = {
   pending_manager: 'var(--orange)',
+  held: 'var(--ink-muted)',
   pending_assignee: 'var(--blue)',
   in_progress: 'var(--green)',
   pending_admin: '#7c3aed',
