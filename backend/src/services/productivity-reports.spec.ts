@@ -340,7 +340,7 @@ test('tickets: overdue only counts for the people on the stage the ticket is at 
   await d('task_assignees').where({ task_id: id }).del(); await d('tasks').where({ id }).del();
 });
 
-test('morning roll call: in time by 9:15, late after (or not in yet), leave left out, linked people tagged', async () => {
+test('morning roll call: in time by 9:15, late after (or not in yet), leave listed by name, linked people tagged', async () => {
   const { employeePods, morningAttendance } = await import('./productivityReports');
   const d = db(); const day = '2026-11-27';
   const [sam] = await d('users').insert({ name: 'Sam Leave', email: 'sam@rep.test', password_hash: 'x', role: 'employee', pod: 'pod1' });
@@ -351,7 +351,8 @@ test('morning roll call: in time by 9:15, late after (or not in yet), leave left
   const a = await morningAttendance(d, p1, day);
   assert.match(a.text, /In time:\* @555/);
   assert.match(a.text, /Late:\*.*Ravi \(09:22\)/);
-  assert.ok(!/Sam Leave/.test(a.text), 'on approved leave: not listed');
+  assert.match(a.text, /On leave:\* Sam Leave$/m, 'on approved leave: listed, not tagged, not late');
+  assert.ok(!/Late:\*.*Sam Leave/.test(a.text));
   assert.match(a.text, /Late:\*.*Mia/, 'the pod 1 manager is in the roll call too (not clocked in yet)');
   assert.deepEqual(a.mentions, ['555@lid']);
   await d('hr_holidays').insert({ name: 'Test holiday', date: day });

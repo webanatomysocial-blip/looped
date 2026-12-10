@@ -290,7 +290,6 @@ export async function myPlan(db: Db, userId: number): Promise<any[]> {
 
 const IST: Intl.DateTimeFormatOptions = { timeZone: 'Asia/Kolkata' };
 export const fmtWhen = (m: number) => new Date(m).toLocaleString('en-IN', { ...IST, weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-const fmtTime = (m: number) => new Date(m).toLocaleString('en-IN', { ...IST, hour: 'numeric', minute: '2-digit' });
 // "Tue 9 Dec, 11:00 am – 2:00 pm · finish by Tue 9 Dec, 4:30 pm"
 // The latest a stage can start and still be done by its finish-by time (its hours of working time before it)
 export function latestStart(p: { start_ms: any; due_ms: any; hours: any }): number {
@@ -305,6 +304,11 @@ export function latestStart(p: { start_ms: any; due_ms: any; hours: any }): numb
 }
 export const workDur = (h: number) => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`; };
 // "start any time between Wed 9 Dec, 5:16 pm and Thu 10 Dec, 3:36 pm (about 2h of work) and finish by Thu 10 Dec, 5:36 pm"
+// Short form for the group message: "2h · start by Thu 3:36 pm · done by Thu 5:36 pm"
+const fmtShort = (m: number) => new Date(m).toLocaleString('en-IN', { ...IST, weekday: 'short', hour: 'numeric', minute: '2-digit' });
+export function shortPlanLine(p: { start_ms: any; due_ms: any; hours: any }): string {
+  return `${workDur(Number(p.hours))} · start by ${fmtShort(latestStart(p))} · done by ${fmtShort(Number(p.due_ms))}`;
+}
 export function planLine(p: { start_ms: any; due_ms: any; hours: any }): string {
   return `start any time between ${fmtWhen(Number(p.start_ms))} and ${fmtWhen(latestStart(p))} (about ${workDur(Number(p.hours))} of work) and finish by ${fmtWhen(Number(p.due_ms))}`;
 }

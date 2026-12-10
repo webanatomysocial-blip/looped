@@ -233,7 +233,7 @@ export async function withPodManagers(db: Knex, pod: Pod, r: ReportOut) {
 }
 
 // Morning clock-in roll call for a pod: in time (clocked in by 9:15) and late (clocked in after, or not yet by 9:16).
-// People on approved leave are left out; on a holiday there is no roll call. Everyone listed is tagged when linked.
+// People on approved leave are listed under "On leave" (by name, not tagged); on a holiday there is no roll call. Everyone listed is tagged when linked.
 export async function morningAttendance(db: Knex, pod: Pod, date: string) {
   const none = { text: '', mentions: [] as string[], tags: [] as { jid: string; name: string }[] };
   if (!pod.ids.length || await db('hr_holidays').where({ date }).first('id')) return none;
@@ -249,13 +249,13 @@ export async function morningAttendance(db: Knex, pod: Pod, date: string) {
   const jids = await jidsFor(db, people.map((p: any) => Number(p.id)));
   const tags: { jid: string; name: string }[] = [];
   const who = (p: any) => { const j = jids.get(Number(p.id)); if (j) tags.push({ jid: j, name: clean(p.name, 40) }); return j ? mentionTag(j, p.name) : clean(p.name, 40); };
-  const onTime: string[] = []; const late: string[] = [];
+  const onTime: string[] = []; const late: string[] = []; const away: string[] = [];
   for (const p of people) {
-    if (onLeave.has(Number(p.id))) continue;
+    if (onLeave.has(Number(p.id))) { away.push(clean(p.name, 40)); continue; }
     const t = inAt.get(Number(p.id));
     if (t && t <= ON_TIME_BY) onTime.push(who(p)); else late.push(who(p) + (t ? ` (${t.slice(0, 5)})` : ''));
   }
-  const text = [onTime.length ? `${ICON.completed} *In time:* ${onTime.join(', ')}` : '', late.length ? `⏰ *Late:* ${late.join(', ')}` : ''].filter(Boolean).join('\n');
+  const text = [onTime.length ? `${ICON.completed} *In time:* ${onTime.join(', ')}` : '', late.length ? `⏰ *Late:* ${late.join(', ')}` : '', away.length ? `🌴 *On leave:* ${away.join(', ')}` : ''].filter(Boolean).join('\n');
   return { text, mentions: tags.map((t) => t.jid), tags };
 }
 

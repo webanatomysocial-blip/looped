@@ -129,6 +129,13 @@ async function multiPodHold(title: string) {
   return id;
 }
 
+test('a new cross-pod ticket waiting on a pod can be approved by that pod\'s manager, even with no stake in the project', async () => {
+  const [id] = await db()('tasks').insert({ title: 'Cross-pod new', project_id: P.P2, created_by: U.mgr2.id, status: 'pending_approval', priority: 'medium', crosspod_pods: JSON.stringify(['pod3']) });
+  await expectStatus(managerApproveTask(db(), A('mgr1'), id, { action: 'approve' }), [403]);
+  await managerApproveTask(db(), A('mgr3'), id, { action: 'approve' });
+  assert.notEqual((await row(id)).status, 'pending_approval');
+});
+
 test('multi-pod: the pods waiting are recorded, and only those managers can decide', async () => {
   const id = await multiPodHold('Multi pod A');
   assert.deepEqual(sorted((await row(id)).crosspod_pods), ['pod2', 'pod3']);

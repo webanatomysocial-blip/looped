@@ -5,7 +5,7 @@ import { recordEscalation } from './escalations';
 import { Knex } from 'knex';
 import { inWorkHours, workMinutesBetween, WORK_END } from '../utils/workHours';
 import { renderCard, Card } from './reportCard';
-import { planLine, fmtWhen, delaySummary, delayCauseText, latestStart, workDur } from './stagePlan';
+import { planLine, fmtWhen, delaySummary, delayCauseText, latestStart, workDur, shortPlanLine } from './stagePlan';
 import { loadNotificationGroup } from '../assistant/settingsStore';
 import { getDB } from '../db';
 import { compose, heading, field, bold, clean, italic, priority, dateTime, plural, ICON } from './waMessage';
@@ -88,10 +88,12 @@ const mentionsOf = (people: { mention: string | null }[]) => people.map((p) => p
 export function buildAssignmentText(args: {
   kind: 'assigned' | 'reassigned'; title: string; project: string; priority: string | null; due: string | null;
   people: { name: string; mention: string | null }[]; status?: string | null; ticket?: boolean; createdBy?: string | null; link?: string | null;
+  plans?: { person: { name: string; mention: string | null }; window: string }[];   // ticket stage plan, one line per person
 }): { text: string; mentions: string[]; tags: Tag[]; card: Card; caption: string } {
   const status = args.status || null;   // from the saved task only; left out when unknown
   const what = args.ticket ? 'ticket' : 'task';
-  const open = `${args.link ? `\n\n🔗 ${args.link}` : ''}`;
+  const plan = args.plans?.length ? `\n\n🗓️ *Plan:*\n${args.plans.map((p) => `${names([p.person])} – ${p.window}`).join('\n')}` : '';
+  const open = `${plan}${args.link ? `\n\n🔗 ${args.link}` : ''}`;
   // Urgent work is announced louder, so it stands out in the group and the private chat
   const urgent = args.priority === 'urgent';
   const head = args.kind === 'reassigned' ? heading(ICON.reassigned, `${urgent ? 'URGENT ' : ''}${args.ticket ? 'Ticket' : 'Task'} reassigned`) : heading(urgent ? '🚨' : ICON.task, urgent ? `URGENT ${what} – act now` : args.ticket ? 'New ticket created' : 'New task assigned');
@@ -785,7 +787,9 @@ export async function enqueueTicketNotices(db: Knex, now: Date = new Date(), min
       const allIds = [Number(t.xlr8_assignee_id), ...[...new Set(others)].filter((id) => otherPpl.has(id))];
       const waitingNames = allIds.filter((id) => unaccepted.has(id)).map((id) => (id === Number(t.xlr8_assignee_id) ? person : otherPpl.get(id)!).name);
       if (await insertRow(db, { event_key: `tassign:${base}`, kind: 'assigned', task_id: Number(t.id), now,
-        payload: buildAssignmentText({ ...common, people: everyone, status: statusLabel(t, waitingNames) }) })) queued++;
+        payload: buildAssignmentText({ ...common, people: everyone, status: statusLabel(t, waitingNames),
+          plans: (await Promise.all(allIds.map(async (id, k) => ({ person: everyone[k], window: await personPlanLine(db, Number(t.id), id, shortPlanLine) }))))
+            .filter((x): x is { person: typeof person; window: string } => !!x.window) }) })) queued++;
       for (const p of pending) if (p.mention && await insertRow(db, { event_key: `dm:tassign:${base}:${p.id}`, kind: 'assigned', task_id: Number(t.id), now,
         payload: { ...buildDirectAssignment({ ...common, name: p.name, status: 'Waiting for your acceptance', plan: await personPlanLine(db, Number(t.id), p.id) }), to: p.mention } })) queued++;
     }
@@ -1255,10 +1259,10 @@ export async function enqueueEvaluatorNotices(db: Knex, now: Date = new Date()):
 // get no WhatsApp reminders).
 export const PLAN_START_GRACE_MIN = 30;
 const PLAN_STATES = ['pending_assignee', 'in_progress'];
-export async function personPlanLine(db: Knex, taskId: number, userId: number): Promise<string | null> {
+export async function personPlanLine(db: Knex, taskId: number, userId: number, fmt: (p: any) => string = planLine): Promise<string | null> {
   const p = await db('task_stage_plan as p').join('tasks as t', 't.id', 'p.task_id').where({ 'p.task_id': taskId, 'p.user_id': userId }).whereNull('p.done_ms')
     .whereRaw('p.stage_idx >= COALESCE(t.xlr8_stage_idx, 0)').orderBy('p.stage_idx').first('p.start_ms', 'p.end_ms', 'p.due_ms', 'p.hours').catch(() => null);
-  return p ? planLine(p) : null;
+  return p ? fmt(p) : null;
 }
 // One sentence, placed just above the link
 const planSentence = (window: string | null | undefined) => (window ? `\n\n🗓️ *Plan to avoid delays:* ${window}.` : '');

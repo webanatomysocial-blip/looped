@@ -31,10 +31,11 @@ async function managerApproveTaskInTx(db: Db, actor: Actor, taskId: number | str
   if (!task) throw new ServiceError(404, 'Ticket not found');
   if (task.status !== 'pending_approval') throw new ServiceError(400, 'Ticket is not pending approval');
   // Seeing a pod's task is not the same as deciding on it: managers decide only within their scope (S5/approval)
-  // A pod waiting on a held reassignment has no member on the ticket yet, so manage-scope cannot cover it.
+  // A pod whose approval is awaited may have no member on the ticket yet, so manage-scope cannot cover it.
   // Its manager may decide because their pod is listed as waiting (checked below); they can still see the ticket.
   const myPod = (await db('users').where({ id: actor.id }).select('pod').first())?.pod;
-  const waitingOnMyPod = !!task.pending_assign && JSON.parse(task.crosspod_pods || '[]').includes(myPod);
+  // (a held reassignment, or a new ticket that puts this pod's people on a stage)
+  const waitingOnMyPod = !!myPod && JSON.parse(task.crosspod_pods || '[]').includes(myPod);
   if (waitingOnMyPod) await assertCanSeeTask(db, actor, task.id);
   else await assertCanManageTask(db, actor, task.id);
 
