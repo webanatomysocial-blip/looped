@@ -25,3 +25,16 @@
 .hrc-filters label { display: grid; gap: 4px; font-size: 11px; font-weight: 700; color: var(--ink-muted); text-transform: uppercase; letter-spacing: .04em; }
 .hrc-filters .form-input { min-width: 150px; }
 @media (max-width: 640px) { .hrc-cols { gap: 4px; } .hrc-col__label { font-size: 9px; } .hrc-filters .form-input { min-width: 0; width: 100%; } .hrc-filters label { flex: 1 1 140px; } }
+
+/* Team Capacity → Statistics */
+.perf-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+.perf-table th, .perf-table td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--border, #eef0f3); white-space: nowrap; }
+.perf-table th:first-child, .perf-table td:first-child { text-align: left; position: sticky; left: 0; background: var(--surface, #fff); z-index: 1; }
+.perf-table th { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-muted); vertical-align: bottom; }
+.perf-table small { display: block; font-size: 10px; font-weight: 500; color: var(--ink-muted); text-transform: none; letter-spacing: 0; }
+.perf-table--people th:not(:first-child) { white-space: normal; min-width: 84px; }
+.perf-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; text-align: left; }
+.perf-link:hover { text-decoration: underline; }
+.perf-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
+.perf-list--good li::marker { color: var(--green); }
+.perf-list--bad li::marker { color: var(--red); }

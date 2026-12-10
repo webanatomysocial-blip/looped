@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import TaskViewDrawer from '../components/UI/TaskViewDrawer';
 import { RefreshCw, Users } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
+import PerformanceStats from '../components/UI/PerformanceStats';
 
 const PAGE_SIZE = 1e9;   // one scrolling list, no pages
 import Avatar from '../components/UI/Avatar';
@@ -57,6 +58,7 @@ export default function TeamCapacityPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [subTab, setSubTab] = useState<SubTab>('capacity');
   const [viewTask, setViewTask] = useState<number | null>(null);
+  const [mode, setMode] = useState<'live' | 'stats'>('live');
   const range = period === 'today' ? [ymd(new Date()), ymd(new Date())] : period === '7d' ? [daysAgo(6), ymd(new Date())] : period === '30d' ? [daysAgo(29), ymd(new Date())] : [customFrom, customTo];
   const customInvalid = period === 'custom' && (!customFrom || !customTo || customTo < customFrom);
   const dateFilter = '';
@@ -103,6 +105,11 @@ export default function TeamCapacityPage() {
     <Layout>
       <div className="page-wrap">
 
+        <div className="filter-bar" role="tablist" aria-label="View" style={{ marginBottom: 12 }}>
+          <button role="tab" aria-selected={mode === 'live'} className={`filter-tab${mode === 'live' ? ' active' : ''}`} onClick={() => setMode('live')}>Live</button>
+          <button role="tab" aria-selected={mode === 'stats'} className={`filter-tab${mode === 'stats' ? ' active' : ''}`} onClick={() => setMode('stats')}>Statistics</button>
+        </div>
+        {mode === 'stats' ? <><h2 className="page-title" style={{ marginBottom: 12 }}>Team statistics</h2><PerformanceStats /></> : <>
         {/* Page header */}
         <div className="tc-page-header">
           <div>
@@ -407,6 +414,7 @@ export default function TeamCapacityPage() {
             )}
           </>
         )}
+        </>}
         {viewTask && <TaskViewDrawer taskId={viewTask} onClose={() => setViewTask(null)} />}
       </div>
     </Layout>

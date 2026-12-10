@@ -868,4 +868,49 @@ router.get('/team', requireRoles('admin', 'manager'), async (req: AuthRequest, r
   }
 });
 
+// ── Performance statistics ──
+// Admins see everyone. Managers see their own pod's people in full, and only totals for other pods and the company.
+async function perfScope(req: AuthRequest) {
+  const db = getDB();
+  const { performancePeople } = await import('../services/performance');
+  const all = await performancePeople(db);
+  if (req.user!.role === 'admin') return { all, visible: all };
+  const myPod = (await db('users').where({ id: req.user!.id }).first('pod'))?.pod;
+  const pod = myPod ? String(myPod).trim().toLowerCase() : null;
+  return { all, visible: pod ? all.filter((p) => p.pod === pod) : all.filter((p) => p.id === req.user!.id) };
+}
+
+// GET /api/capacity/performance?from=YYYY-MM-DD&to=YYYY-MM-DD
+router.get('/performance', requireRoles('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const { from, to } = req.query as Record<string, string>;
+  if (!isYmd(from) || !isYmd(to) || from > to) { res.status(400).json({ error: 'from and to must be YYYY-MM-DD, from first' }); return; }
+  if ((Date.parse(to) - Date.parse(from)) / 86400000 > 400) { res.status(400).json({ error: 'Pick a range of at most 13 months' }); return; }
+  try {
+    const { personStats, sumCounts } = await import('../services/performance');
+    const { all, visible } = await perfScope(req);
+    const rows = await personStats(getDB(), all, from, to);
+    const seeIds = new Set(visible.map((p) => p.id));
+    const pods = [...new Set(all.map((p) => p.pod ?? 'none'))].sort().map((pod) => {
+      const members = rows.filter((r) => (r.pod ?? 'none') === pod);
+      return { pod, members: members.length, counts: sumCounts(members) };
+    });
+    res.json({ from, to, people: rows.filter((r) => seeIds.has(r.id)), pods, company: { members: rows.length, counts: sumCounts(rows) } });
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Could not load statistics' }); }
+});
+
+// GET /api/capacity/performance/trend?scope=company|pod:<key>|user:<id>  (last 6 months)
+router.get('/performance/trend', requireRoles('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  try {
+    const { monthlyTrend } = await import('../services/performance');
+    const { all, visible } = await perfScope(req);
+    const scope = String(req.query.scope || 'company');
+    const group = scope === 'company' ? all
+      : scope.startsWith('pod:') ? all.filter((p) => (p.pod ?? 'none') === scope.slice(4))
+      : scope.startsWith('user:') ? visible.filter((p) => p.id === Number(scope.slice(5))) : null;
+    if (!group) { res.status(400).json({ error: 'Unknown scope' }); return; }
+    if (scope.startsWith('user:') && !group.length) { res.status(403).json({ error: 'Not your pod' }); return; }
+    res.json(await monthlyTrend(getDB(), group));
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Could not load the trend' }); }
+});
+
 export default router;
