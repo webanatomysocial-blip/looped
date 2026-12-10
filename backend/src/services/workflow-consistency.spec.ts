@@ -117,3 +117,12 @@ test('a normal ticket (no pending approval) can still be started, paused and fin
   await timerAction(db(), A('emp1'), id, { action: 'done' });
   assert.equal((await db()('tasks').where({ id }).first()).status, 'in_review');
 });
+
+test('starting a running timer again (double click, second tab) keeps one open session', async () => {
+  const id = await ticket('PX', 'emp1', 'Double start');
+  await acceptTask(db(), A('emp1'), id, { action: 'accept' }).catch(() => undefined);
+  await timerAction(db(), A('emp1'), id, { action: 'start' });
+  await timerAction(db(), A('emp1'), id, { action: 'start' });
+  const open = await db()('task_sessions').where({ task_id: id }).whereNull('ended_at');
+  assert.equal(open.length, 1);
+});

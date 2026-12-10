@@ -132,7 +132,7 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
               const stageAssignee = stageRows.filter((a: any) => a.user_id && !a.skipped);
               const rawTracked = stageTracked.find((t: any) => t.stage_idx === i)?.tracked_seconds ?? 0;
               const stageIsActive = stageAssignees.some((a: any) => a.stage_idx === i && a.is_active);
-              const trackedSec = Number(rawTracked) + (stageIsActive ? drawerElapsed : 0);
+              const trackedSec = Number(rawTracked) + (stageIsActive && !isDone ? drawerElapsed : 0);
               const estSec = stageAssignee.reduce((s: number, a: any) => s + (Number(a.est_hours) || 0) * 3600, 0);
               const overSec = trackedSec > 0 && estSec > 0 ? Math.max(0, trackedSec - estSec) : 0;
               const label = stage.type === 'admin' ? 'Admin Review' : stage.type === 'manager' ? 'Manager Review' : stage.category_name;

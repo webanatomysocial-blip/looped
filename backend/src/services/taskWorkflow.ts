@@ -213,6 +213,9 @@ export async function timerAction(db: Db, actor: Actor, taskId: number | string,
         }
       }
     }
+    // Already running here (double click, second tab): don't open a second session that nothing would close
+    const running = await db('task_sessions').where({ task_id: id, user_id: userId }).whereNull('ended_at').first();
+    if (running) return { ok: true };
     // Tickets: tagged with the stage being worked, so time stays on that stage
     await db('task_sessions').insert({ task_id: id, user_id: userId, started_at: now, ended_at: null, session_date: today, stage_idx: held.ticket_type_id ? (held.xlr8_stage_idx ?? 0) : null });
 

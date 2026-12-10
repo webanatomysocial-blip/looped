@@ -926,8 +926,9 @@ export async function markStageDone(db: Db, actor: Actor, id: number | string, n
   if (open.length) throw new ServiceError(400, uncheckedError(open), { unchecked: open });
 
   // Close open timer and log time
-  const openSession = await db('task_sessions').where({ task_id: ticket.id, user_id: actor.id }).whereNull('ended_at').first();
-  if (openSession) {
+  // Every open session, not just the first: a leftover one would keep counting on the finished stage
+  const openSessions = await db('task_sessions').where({ task_id: ticket.id, user_id: actor.id }).whereNull('ended_at');
+  for (const openSession of openSessions) {
     await db('task_sessions').where({ id: openSession.id }).update({ ended_at: now });
     const hrs = (now.getTime() - new Date(openSession.started_at).getTime()) / 3600000;
     if (hrs >= 0.001) {
