@@ -1,7 +1,7 @@
 // Team attendance at a glance for admins and managers, with its own filters: period, and company / pod / one employee.
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Timer, UserX } from 'lucide-react';
-import { attendanceApi } from '../../services/api';
+import { capacityApi } from '../../services/api';
 import { Kpis, StackedColumns, Donut, RankBars, Series } from './HrCharts';
 
 const SERIES: Series[] = [
@@ -9,6 +9,7 @@ const SERIES: Series[] = [
   { key: 'late', label: 'Late', color: 'var(--orange)' },
   { key: 'half_day', label: 'Half day', color: 'var(--blue)' },
   { key: 'absent', label: 'Absent', color: 'var(--red)' },
+  { key: 'leave', label: 'On leave', color: 'var(--ink-muted)' },
 ];
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -34,25 +35,28 @@ function bucketOf(date: string, span: number): { key: string; label: string } {
   return { key: date.slice(0, 7), label: monthName(date) };
 }
 
-export default function AttendanceInsights({ people }: { people: { id: number; name: string; pod?: string | null }[] }) {
+// One row per person per working day from the server (absent when they never clocked in, leave when approved);
+// admins and deactivated people are not counted, so these match Team Capacity → Statistics
+export default function AttendanceInsights({ people: everyone }: { people: { id: number; name: string; role?: string; pod?: string | null }[] }) {
+  const people = everyone.filter((p) => p.role !== 'admin');
   const [period, setPeriod] = useState<Period>('month');
   const [range, setRange] = useState(() => periodRange('month'));
   const [scope, setScope] = useState('all');   // all | pod:<key> | user:<id>
   const [days, setDays] = useState<any[] | null>(null);
   useEffect(() => {
     setDays(null);
-    attendanceApi.days({ ...range, ...(scope.startsWith('user:') ? { user_id: Number(scope.slice(5)) } : {}) }).then((r) => setDays(r.data)).catch(() => setDays([]));
-  }, [range.from, range.to, scope]);
+    capacityApi.performanceAttendance(range.from, range.to).then((r) => setDays(r.data)).catch(() => setDays([]));
+  }, [range.from, range.to]);
 
   const pods = [...new Set(people.map((p) => (p.pod || '').trim().toLowerCase()).filter(Boolean))].sort();
-  const podOf = new Map(people.map((p) => [p.id, (p.pod || '').trim().toLowerCase()]));
-  const rows = (days ?? []).filter((d) => !scope.startsWith('pod:') || podOf.get(d.user_id) === scope.slice(4));
+  const rows = (days ?? []).filter((d) => scope === 'all' || (scope.startsWith('pod:') ? d.pod === scope.slice(4) : `user:${d.user_id}` === scope));
+  const due = rows.filter((d) => d.status !== 'leave');   // working days they were expected in
   const span = Math.round((at(range.to).getTime() - at(range.from).getTime()) / 86400000) + 1;
 
   const count = (s: string) => rows.filter((d) => d.status === s).length;
-  const attended = rows.filter((d) => d.status !== 'absent');
-  const worked = attended.filter((d) => Number(d.total_working_hours) > 0);
-  const avgHours = worked.length ? worked.reduce((n, d) => n + Number(d.total_working_hours), 0) / worked.length : 0;
+  const attended = due.filter((d) => d.status !== 'absent');
+  const worked = attended.filter((d) => Number(d.hours) > 0);
+  const avgHours = worked.length ? worked.reduce((n, d) => n + Number(d.hours), 0) / worked.length : 0;
   const buckets = new Map<string, { label: string; values: Record<string, number> }>();
   for (const d of [...rows].sort((a, b) => a.date.localeCompare(b.date))) {
     const b = bucketOf(d.date, span);
@@ -64,7 +68,7 @@ export default function AttendanceInsights({ people }: { people: { id: number; n
     const p = per.get(d.user_name) ?? { late: 0, absent: 0, hours: 0, n: 0 };
     if (d.status === 'late') p.late++;
     if (d.status === 'absent') p.absent++;
-    if (Number(d.total_working_hours) > 0) { p.hours += Number(d.total_working_hours); p.n++; }
+    if (Number(d.hours) > 0) { p.hours += Number(d.hours); p.n++; }
     per.set(d.user_name, p);
   }
   const top = (f: (p: { late: number; absent: number; hours: number; n: number }) => number) =>
@@ -91,11 +95,11 @@ export default function AttendanceInsights({ people }: { people: { id: number; n
             <optgroup label="Employee">{people.map((p) => <option key={p.id} value={`user:${p.id}`}>{p.name}</option>)}</optgroup>
           </select></label>
       </div>
-      <p className="page-subtitle" style={{ margin: '0 0 12px' }}>{scopeName} · {short(range.from)} – {short(range.to)} · {days == null ? 'Loading…' : `${per.size} ${per.size === 1 ? 'person' : 'people'} · ${rows.length} attendance days`}</p>
+      <p className="page-subtitle" style={{ margin: '0 0 12px' }}>{scopeName} · {short(range.from)} – {short(range.to)} · {days == null ? 'Loading…' : `${per.size} ${per.size === 1 ? 'person' : 'people'} · ${due.length} working days`}</p>
 
       {days != null && !rows.length ? <p className="hrc-empty">No attendance recorded for this selection.</p> : <>
         <Kpis items={[
-          { label: 'Attendance rate', value: pct(attended.length, rows.length), hint: `${attended.length} of ${rows.length} days attended`, color: 'var(--green)', icon: <CheckCircle2 size={22} /> },
+          { label: 'Attendance rate', value: pct(attended.length, due.length), hint: `${attended.length} of ${due.length} working days · ${count('leave')} on leave`, color: 'var(--green)', icon: <CheckCircle2 size={22} /> },
           { label: 'On time', value: pct(count('present'), attended.length), hint: `${count('late')} late arrivals`, color: 'var(--blue)', icon: <Clock size={22} /> },
           { label: 'Avg hours / day', value: hrs(avgHours), hint: 'on days with time recorded', color: 'var(--purple)', icon: <Timer size={22} /> },
           { label: 'Absences', value: String(count('absent')), hint: `${count('half_day')} half days`, color: 'var(--red)', icon: <UserX size={22} /> },
@@ -107,7 +111,7 @@ export default function AttendanceInsights({ people }: { people: { id: number; n
           </div>
           <div className="card hrc-panel">
             <h4>Status mix</h4>
-            <Donut center={pct(attended.length, rows.length)} sub="attended" parts={SERIES.map((s) => ({ label: s.label, value: count(s.key), color: s.color }))} />
+            <Donut center={pct(attended.length, due.length)} sub="attended" parts={SERIES.map((s) => ({ label: s.label, value: count(s.key), color: s.color }))} />
           </div>
           {!scope.startsWith('user:') && <>
             <div className="card hrc-panel"><h4>Most late arrivals</h4><RankBars rows={top((p) => p.late)} color="var(--orange)" empty="No late arrivals in this period" /></div>

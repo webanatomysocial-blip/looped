@@ -29,10 +29,10 @@ export const METRICS: Metric[] = [
   { key: 'sent_back', label: 'Sent back', group: 'Quality', value: (c) => c.sent_back, fmt: num, better: 'low', hint: 'Times their stage was sent back' },
   { key: 'estimate', label: 'Time vs estimate', group: 'Quality', value: (c) => ratio(c.actual_hours, c.est_hours, 1), fmt: (n) => `${n.toFixed(2)}×`, better: 'low', hint: 'Actual hours ÷ estimated (1.00× is exact)' },
   { key: 'escalations', label: 'Escalations', group: 'Quality', value: (c) => c.escalations, fmt: num, better: 'low', hint: 'Not rejected' },
-  { key: 'attendance', label: 'Attendance', group: 'Attendance', value: (c) => ratio(c.days_present, c.days_present + c.days_absent, MIN_DAYS), fmt: pct, better: 'high', hint: 'Days present ÷ working days recorded' },
+  { key: 'attendance', label: 'Attendance', group: 'Attendance', value: (c) => ratio(c.days_present, c.days_present + c.days_absent, MIN_DAYS), fmt: pct, better: 'high', hint: 'Days present ÷ working days (holidays and approved leave left out; no clock-in counts as absent)' },
   { key: 'punctual', label: 'On-time arrival', group: 'Attendance', value: (c) => (c.days_present >= MIN_DAYS ? 1 - c.days_late / c.days_present : null), fmt: pct, better: 'high', hint: 'Clocked in by 9:15' },
   { key: 'office', label: 'Avg office hours', group: 'Attendance', value: (c) => ratio(c.office_hours, c.days_present, MIN_DAYS), fmt: hrs, better: 'high', hint: 'Per day present' },
-  { key: 'leave', label: 'Leave days', group: 'Attendance', value: (c) => c.leave_days, fmt: num, better: 'low', hint: 'Approved, weekdays' },
+  { key: 'leave', label: 'Leave days', group: 'Attendance', value: (c) => c.leave_days, fmt: num, better: 'low', hint: 'Approved, working days only' },
   { key: 'reviews', label: 'Reviews done', group: 'Reviewing', value: (c) => c.reviews, fmt: num, better: 'high', hint: 'Approvals and send-backs decided' },
   { key: 'review_back', label: 'Send-back rate', group: 'Reviewing', value: (c) => ratio(c.reviews_sent_back, c.reviews, MIN_STAGES), fmt: pct, better: 'low', hint: 'Share of reviews sent back' },
 ];
@@ -122,6 +122,7 @@ export default function PerformanceStats() {
         ]} />
         <div className="card hrc-panel" style={{ overflowX: 'auto' }}>
           <h4>Pods compared</h4>
+          <p className="page-subtitle" style={{ margin: '0 0 8px' }}>Work counts everything done on the pod's projects, including help from the other pod. Attendance counts the pod's own people.</p>
           <table className="perf-table">
             <thead><tr><th>Metric</th>{pods.map((p) => <th key={p.pod}>{podName(p.pod)}<small>{p.members} people</small></th>)}<th>Company<small>{data.company.members} people</small></th></tr></thead>
             <tbody>{METRICS.map((m) => (

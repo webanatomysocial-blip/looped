@@ -886,14 +886,16 @@ router.get('/performance', requireRoles('admin', 'manager'), async (req: AuthReq
   if (!isYmd(from) || !isYmd(to) || from > to) { res.status(400).json({ error: 'from and to must be YYYY-MM-DD, from first' }); return; }
   if ((Date.parse(to) - Date.parse(from)) / 86400000 > 400) { res.status(400).json({ error: 'Pick a range of at most 13 months' }); return; }
   try {
-    const { personStats, sumCounts } = await import('../services/performance');
+    const { personStats, sumCounts, podCounts } = await import('../services/performance');
     const { all, visible } = await perfScope(req);
     const rows = await personStats(getDB(), all, from, to);
     const seeIds = new Set(visible.map((p) => p.id));
-    const pods = [...new Set(all.map((p) => p.pod ?? 'none'))].sort().map((pod) => {
+    // A pod: its members' attendance, plus all work on its projects (a cross-pod helper's hours count for the pod they helped)
+    const pods = await Promise.all([...new Set(all.map((p) => p.pod ?? 'none'))].sort().map(async (pod) => {
       const members = rows.filter((r) => (r.pod ?? 'none') === pod);
-      return { pod, members: members.length, counts: sumCounts(members) };
-    });
+      const counts = pod === 'none' ? sumCounts(members) : podCounts(members, await personStats(getDB(), all, from, to, Date.now(), pod));
+      return { pod, members: members.length, counts };
+    }));
     res.json({ from, to, people: rows.filter((r) => seeIds.has(r.id)), pods, company: { members: rows.length, counts: sumCounts(rows) } });
   } catch (e) { console.error(e); res.status(500).json({ error: 'Could not load statistics' }); }
 });
@@ -909,8 +911,22 @@ router.get('/performance/trend', requireRoles('admin', 'manager'), async (req: A
       : scope.startsWith('user:') ? visible.filter((p) => p.id === Number(scope.slice(5))) : null;
     if (!group) { res.status(400).json({ error: 'Unknown scope' }); return; }
     if (scope.startsWith('user:') && !group.length) { res.status(403).json({ error: 'Not your pod' }); return; }
-    res.json(await monthlyTrend(getDB(), group));
+    res.json(scope.startsWith('pod:') ? await monthlyTrend(getDB(), all, 6, Date.now(), scope.slice(4)) : await monthlyTrend(getDB(), group));
   } catch (e) { console.error(e); res.status(500).json({ error: 'Could not load the trend' }); }
+});
+
+// GET /api/capacity/performance/attendance?from&to — one status per person per working day (absent when they never
+// clocked in, leave when approved), for active employees and managers: the same numbers Statistics uses
+router.get('/performance/attendance', requireRoles('admin', 'manager'), async (req: AuthRequest, res: Response) => {
+  const { from, to } = req.query as Record<string, string>;
+  if (!isYmd(from) || !isYmd(to) || from > to) { res.status(400).json({ error: 'from and to must be YYYY-MM-DD, from first' }); return; }
+  if ((Date.parse(to) - Date.parse(from)) / 86400000 > 400) { res.status(400).json({ error: 'Pick a range of at most 13 months' }); return; }
+  try {
+    const { attendanceDays } = await import('../services/performance');
+    const { all } = await perfScope(req);
+    const byId = new Map(all.map((p) => [p.id, p]));
+    res.json((await attendanceDays(getDB(), all, from, to)).map((d) => ({ ...d, user_name: byId.get(d.user_id)!.name, pod: byId.get(d.user_id)!.pod })));
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Could not load attendance' }); }
 });
 
 export default router;

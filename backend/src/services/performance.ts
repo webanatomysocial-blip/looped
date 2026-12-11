@@ -2,17 +2,15 @@
 // whole company from the same rows (rates are recomputed from the sums, never averaged). Read-only.
 import { Knex } from 'knex';
 import { toMs } from '../db';
-import { workMinutesBetween } from '../utils/workHours';
+import { workMinutesBetween, WORK_END } from '../utils/workHours';
 import { latestStart } from './stagePlan';
 import { employeeTasks } from './productivityReports';
 import { HR_PLACEHOLDER_ROLE } from '../hr/schema';
+import { workingDayChecker } from '../hr/masters';
 
 const DAY = 86_400_000;
 const dayStart = (ymd: string) => Date.parse(`${ymd}T00:00:00+05:30`);
 const istYmd = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
-const weekdaysBetween = (a: string, b: string) => {   // inclusive, Mon–Fri
-  let n = 0; for (let t = dayStart(a); t <= dayStart(b); t += DAY) { const d = new Date(t + 5.5 * 3600_000).getUTCDay(); if (d > 0 && d < 6) n++; } return n;
-};
 
 // Counts only: every rate is derived from these, so pods and the company add up exactly
 export interface Counts {
@@ -37,7 +35,51 @@ export async function performancePeople(db: Knex): Promise<{ id: number; name: s
     .map((u: any) => ({ id: Number(u.id), name: String(u.name), role: String(u.role), pod: u.pod ? String(u.pod).trim().toLowerCase() : null }));
 }
 
-export async function personStats(db: Knex, people: { id: number; name: string; role: string; pod: string | null }[], from: string, to: string, nowMs = Date.now()): Promise<PersonStats[]> {
+type Person = { id: number; name: string; role: string; pod: string | null };
+export type DayStatus = 'present' | 'late' | 'half_day' | 'absent' | 'leave';
+
+// One status per person per working day (weekends, holidays and days before joining are not working days):
+// approved leave wins, then the clock-in row, and a working day with neither is absent. Today counts only once the
+// workday is over, unless they already clocked in.
+export async function attendanceDays(db: Knex, people: { id: number }[], from: string, to: string, nowMs = Date.now()) {
+  const ids = people.map((p) => p.id);
+  const today = istYmd(nowMs);
+  const last = to < today ? to : today;
+  const out: { user_id: number; date: string; status: DayStatus; hours: number }[] = [];
+  if (!ids.length || last < from) return out;
+  const dayOver = new Date(nowMs + 5.5 * 3600_000).toISOString().slice(11, 16) >= WORK_END;
+  const isWorking = await workingDayChecker(db, from, last);
+  const rows = new Map((await db('hr_attendance_daily').whereIn('user_id', ids).whereBetween('date', [from, last]).select('user_id', 'date', 'status', 'total_working_hours'))
+    .map((d: any) => [`${d.user_id}|${String(ymdOf(d.date))}`, d]));
+  const leaves = await db('hr_leave_requests').whereIn('user_id', ids).where('status', 'approved').where('start_date', '<=', last).where('end_date', '>=', from).select('user_id', 'start_date', 'end_date');
+  const onLeave = (uid: number, d: string) => leaves.some((l: any) => Number(l.user_id) === uid && ymdOf(l.start_date) <= d && ymdOf(l.end_date) >= d);
+  const joined = new Map((await db('hr_employee_profiles').whereIn('user_id', ids).whereNotNull('joining_date').select('user_id', 'joining_date').catch(() => []))
+    .map((r: any) => [Number(r.user_id), ymdOf(r.joining_date)]));
+  for (let d = from; d <= last; d = istYmd(dayStart(d) + DAY)) {
+    if (!isWorking(d)) continue;
+    for (const uid of ids) {
+      if ((joined.get(uid) ?? '') > d) continue;
+      const row = rows.get(`${uid}|${d}`);
+      if (onLeave(uid, d)) out.push({ user_id: uid, date: d, status: 'leave', hours: 0 });
+      else if (row) out.push({ user_id: uid, date: d, status: row.status as DayStatus, hours: Number(row.total_working_hours) || 0 });
+      else if (d < today || dayOver) out.push({ user_id: uid, date: d, status: 'absent', hours: 0 });
+    }
+  }
+  return out;
+}
+const ymdOf = (v: any) => (v instanceof Date ? istYmd(v.getTime()) : String(v).slice(0, 10));
+
+// Kept from each pod's own members; every other count is the work done on the pod's projects, by anyone
+const MEMBER_KEYS: (keyof Counts)[] = ['office_hours', 'days_present', 'days_late', 'days_absent', 'days_half', 'leave_days', 'escalations', 'open_now', 'overdue_now'];
+export function podCounts(members: Counts[], podWork: Counts[]): Counts {
+  const m = sumCounts(members), out = sumCounts(podWork);
+  for (const k of MEMBER_KEYS) out[k] = m[k];
+  return out;
+}
+
+// projectPod: count only work on that pod's projects (attendance and member-only counts are left at zero)
+export async function personStats(db: Knex, people: Person[], from: string, to: string, nowMs = Date.now(), projectPod: string | null = null): Promise<PersonStats[]> {
+  const onPod = (q: any, projectCol: string) => (projectPod ? q.join('projects as pp', 'pp.id', projectCol).where('pp.pod', projectPod) : q);
   const ids = people.map((p) => p.id);
   const start = dayStart(from), end = Math.min(dayStart(to) + DAY, nowMs);
   const inRange = (ms: number) => ms >= start && ms < end;
@@ -46,32 +88,29 @@ export async function personStats(db: Knex, people: { id: number; name: string; 
   const loose = new Date(start - DAY);   // stored times may be server-local: widen, then clip exactly in JS
 
   // Hours: timer sessions clipped to the range, plus manual entries
-  const sessions = await db('task_sessions').whereIn('user_id', ids).where('started_at', '<', new Date(end + DAY))
-    .where((q) => q.whereNull('ended_at').orWhere('ended_at', '>=', loose)).select('user_id', 'started_at', 'ended_at');
+  const sessions = await onPod(db('task_sessions').join('tasks as st', 'st.id', 'task_sessions.task_id'), 'st.project_id').whereIn('task_sessions.user_id', ids).where('task_sessions.started_at', '<', new Date(end + DAY))
+    .where((q: any) => q.whereNull('task_sessions.ended_at').orWhere('task_sessions.ended_at', '>=', loose)).select('task_sessions.user_id', 'task_sessions.started_at', 'task_sessions.ended_at');
   for (const s of sessions) {
     const a = toMs(s.started_at), b = s.ended_at == null ? nowMs : toMs(s.ended_at);
     const ms = Math.min(b, end) - Math.max(a, start);
     if (ms > 0) out.get(Number(s.user_id))!.hours += ms / 3600_000;
   }
-  for (const l of await db('time_logs').whereIn('user_id', ids).whereNull('task_session_id').whereBetween('log_date', [from, to]).select('user_id', 'hours'))
+  for (const l of await onPod(db('time_logs'), 'time_logs.project_id').whereIn('time_logs.user_id', ids).whereNull('time_logs.task_session_id').whereBetween('time_logs.log_date', [from, to]).select('time_logs.user_id', 'time_logs.hours'))
     out.get(Number(l.user_id))!.hours += Number(l.hours) || 0;
 
-  // Attendance and leave
-  for (const d of await db('hr_attendance_daily').whereIn('user_id', ids).whereBetween('date', [from, to]).select('user_id', 'status', 'total_working_hours')) {
-    const p = out.get(Number(d.user_id))!;
+  // Attendance and leave: the same day-by-day statuses the Attendance page shows
+  if (!projectPod) for (const d of await attendanceDays(db, people, from, to, nowMs)) {
+    const p = out.get(d.user_id)!;
+    if (d.status === 'leave') { p.leave_days++; continue; }
     if (d.status === 'absent') p.days_absent++; else { p.days_present++; if (d.status === 'late') p.days_late++; if (d.status === 'half_day') p.days_half++; }
-    p.office_hours += Number(d.total_working_hours) || 0;
-  }
-  for (const l of await db('hr_leave_requests').whereIn('user_id', ids).where('status', 'approved').where('start_date', '<=', to).where('end_date', '>=', from).select('user_id', 'start_date', 'end_date')) {
-    const a = String(l.start_date).slice(0, 10), b = String(l.end_date).slice(0, 10);
-    out.get(Number(l.user_id))!.leave_days += weekdaysBetween(a > from ? a : from, b < to ? b : to);
+    p.office_hours += d.hours;
   }
 
   // Ticket log: stages handed in, reviews decided, send-backs (charged to whoever holds the stage it went back to)
-  const log = (await db('xlr8_ticket_log').whereIn('action', ['work_done', 'manager_approved', 'admin_approved', 'manager_declined', 'admin_declined'])
-    .where('created_at', '>=', loose).select('task_id', 'actor_id', 'action', 'to_stage_idx', 'created_at')).filter((r: any) => inRange(toMs(r.created_at)));
+  const log = (await onPod(db('xlr8_ticket_log').join('tasks as lt', 'lt.id', 'xlr8_ticket_log.task_id'), 'lt.project_id').whereIn('xlr8_ticket_log.action', ['work_done', 'manager_approved', 'admin_approved', 'manager_declined', 'admin_declined'])
+    .where('xlr8_ticket_log.created_at', '>=', loose).select('xlr8_ticket_log.task_id', 'xlr8_ticket_log.actor_id', 'xlr8_ticket_log.action', 'xlr8_ticket_log.to_stage_idx', 'xlr8_ticket_log.created_at')).filter((r: any) => inRange(toMs(r.created_at)));
   const backs = log.filter((r: any) => r.action.endsWith('_declined'));
-  const holders = backs.length ? await db('task_assignees').whereIn('task_id', [...new Set(backs.map((b: any) => b.task_id))]).where('assignee_role', 'employee')
+  const holders = backs.length ? await db('task_assignees').whereIn('task_id', [...new Set<number>(backs.map((b: any) => Number(b.task_id)))]).where('assignee_role', 'employee')
     .where((q) => q.whereNull('skipped').orWhere('skipped', 0)).select('task_id', 'user_id', 'stage_idx') : [];
   for (const r of log) {
     const actor = out.get(Number(r.actor_id));
@@ -82,13 +121,13 @@ export async function personStats(db: Knex, people: { id: number; name: string; 
   }
 
   // Tickets completed in the range that the person worked on
-  const done = await db('task_assignees as ta').join('tasks as t', 't.id', 'ta.task_id').whereIn('ta.user_id', ids).where('ta.assignee_role', 'employee')
+  const done = await onPod(db('task_assignees as ta').join('tasks as t', 't.id', 'ta.task_id'), 't.project_id').whereIn('ta.user_id', ids).where('ta.assignee_role', 'employee')
     .where('t.status', 'completed').where('t.completed_at', '>=', loose).select('ta.user_id', 't.id', 't.completed_at');
   const seen = new Set<string>();
   for (const r of done) if (inRange(toMs(r.completed_at)) && !seen.has(`${r.user_id}:${r.id}`)) { seen.add(`${r.user_id}:${r.id}`); out.get(Number(r.user_id))!.tickets_completed++; }
 
   // Stage plans finished in the range: on time, how late, start discipline, estimate vs actual, by kind of stage
-  const plans = (await db('task_stage_plan as p').join('tasks as t', 't.id', 'p.task_id').whereIn('p.user_id', ids).whereNotNull('p.done_ms')
+  const plans = (await onPod(db('task_stage_plan as p').join('tasks as t', 't.id', 'p.task_id'), 't.project_id').whereIn('p.user_id', ids).whereNotNull('p.done_ms')
     .where('p.done_ms', '>=', start).where('p.done_ms', '<', end).select('p.*', 't.ticket_type_id').catch(() => [])) as any[];
   if (plans.length) {
     const types = new Map((await db('xlr8_ticket_types').whereIn('id', [...new Set(plans.map((p) => p.ticket_type_id))]).select('id', 'stages'))
@@ -110,6 +149,7 @@ export async function personStats(db: Knex, people: { id: number; name: string; 
     }
   }
 
+  if (projectPod) return finish(out);
   // Escalations confirmed or waiting (rejected ones were wrong)
   for (const e of await db('employee_escalations').whereIn('user_id', ids).whereNot('status', 'rejected').where('created_at', '>=', loose).select('user_id', 'created_at').catch(() => []))
     if (inRange(toMs(e.created_at))) out.get(Number(e.user_id))!.escalations++;
@@ -119,18 +159,24 @@ export async function personStats(db: Knex, people: { id: number; name: string; 
     const { tasks } = await employeeTasks(db, nowMs, null, ids);
     for (const [uid, list] of tasks) { const p = out.get(uid); if (!p) continue; p.open_now = list.filter((t) => t.open).length; p.overdue_now = list.filter((t) => t.overdue).length; }
   }
+  return finish(out);
+}
+function finish(out: Map<number, PersonStats>): PersonStats[] {
   for (const p of out.values()) { p.hours = Math.round(p.hours * 100) / 100; p.actual_hours = Math.round(p.actual_hours * 100) / 100; p.office_hours = Math.round(p.office_hours * 100) / 100; }
   return [...out.values()];
 }
 
 // Monthly series (oldest first) of the same counts for a group of people
-export async function monthlyTrend(db: Knex, people: { id: number; name: string; role: string; pod: string | null }[], months = 6, nowMs = Date.now()) {
+// For a pod pass everyone as people and the pod: its members' attendance plus all work on its projects
+export async function monthlyTrend(db: Knex, people: Person[], months = 6, nowMs = Date.now(), pod: string | null = null) {
   const today = istYmd(nowMs); const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
   const out: { month: string; counts: Counts }[] = [];
   for (let i = months - 1; i >= 0; i--) {
     const d = new Date(Date.UTC(y, m - 1 - i, 1)); const e = new Date(Date.UTC(y, m - i, 0));
     const from = d.toISOString().slice(0, 10), to = e.toISOString().slice(0, 10) < today ? e.toISOString().slice(0, 10) : today;
-    out.push({ month: from.slice(0, 7), counts: sumCounts(await personStats(db, people, from, to, nowMs)) });
+    const members = pod ? people.filter((p) => p.pod === pod) : people;
+    const base = await personStats(db, members, from, to, nowMs);
+    out.push({ month: from.slice(0, 7), counts: pod ? podCounts(base, await personStats(db, people, from, to, nowMs, pod)) : sumCounts(base) });
   }
   return out;
 }

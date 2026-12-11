@@ -238,6 +238,7 @@ export const capacityApi = {
   team: (pod?: 'pod1' | 'pod2', date?: string, overdue?: boolean) => api.get('/capacity/team', { params: { ...(pod ? { pod } : {}), ...(date ? { date } : {}), ...(overdue ? { overdue: 'true' } : {}) } }),
   declinedStages: () => api.get('/capacity/declined-stages'),
   performance: (from: string, to: string) => api.get('/capacity/performance', { params: { from, to } }),
+  performanceAttendance: (from: string, to: string) => api.get('/capacity/performance/attendance', { params: { from, to } }),
   performanceTrend: (scope: string) => api.get('/capacity/performance/trend', { params: { scope } }),
 };
 

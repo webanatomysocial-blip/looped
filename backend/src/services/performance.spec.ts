@@ -3,7 +3,7 @@ process.env.SQLITE_FILE = ':memory:';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { initDB, getDB } from '../db';
-import { personStats, sumCounts, performancePeople, monthlyTrend } from './performance';
+import { personStats, sumCounts, performancePeople, monthlyTrend, attendanceDays, podCounts } from './performance';
 
 const IST = (s: string) => Date.parse(`${s}+05:30`);
 const db = () => getDB();
@@ -64,7 +64,8 @@ test('per person: hours, stages, send-backs charged to the stage holder, plan on
   assert.equal(r('ana').by_stage.Design.on_time, 1); assert.equal(r('ben').by_stage.Video.done, 1);
   assert.equal(r('ben').est_hours, 1); assert.equal(r('ben').actual_hours, 2, '2h against a 1h estimate');
   assert.equal(r('ana').tickets_completed, 1); assert.equal(r('mgr').tickets_completed, 0, 'reviewing is not working on it');
-  assert.equal(r('ben').days_late, 1); assert.equal(r('ben').days_absent, 1); assert.equal(r('ben').office_hours, 7);
+  assert.equal(r('ben').days_late, 1); assert.equal(r('ben').days_absent, 3, 'a short day plus Thu 3 and Fri 4 with no clock-in (Sat 5 is not a working day)'); assert.equal(r('ben').office_hours, 7);
+  assert.equal(r('cy').days_absent, 2, 'leave days are never absent');
   assert.equal(r('cy').leave_days, 2, 'only the weekdays inside the range (Mon 1, Tue 2 Dec)');
   const total = sumCounts(rows);
   assert.equal(total.stages_done, 3); assert.equal(total.hours, 7);
@@ -76,4 +77,30 @@ test('monthly trend: one row per month, oldest first', async () => {
   const trend = await monthlyTrend(db(), people, 2, IST('2026-12-06T12:00:00'));
   assert.deepEqual(trend.map((m) => m.month), ['2026-11', '2026-12']);
   assert.equal(trend[0].counts.stages_done, 1); assert.equal(trend[1].counts.stages_done, 3);
+});
+
+test('attendance: holidays and days before joining are not working days; today is absent only once the workday is over', async () => {
+  await db()('hr_holidays').insert({ name: 'Fest', date: '2026-12-04', type: 'public' });
+  await db()('hr_employee_profiles').insert({ user_id: U.ana, joining_date: '2026-12-03' }).catch(async () => db()('hr_employee_profiles').where({ user_id: U.ana }).update({ joining_date: '2026-12-03' }));
+  const days = await attendanceDays(db(), [{ id: U.ana }, { id: U.ben }], '2026-12-01', '2026-12-05', IST('2026-12-06T12:00:00'));
+  const of = (u: number) => days.filter((d) => d.user_id === u).map((d) => `${d.date}:${d.status}`);
+  assert.deepEqual(of(U.ana), ['2026-12-03:absent'], 'joined on the 3rd; the 4th is a holiday, the 5th a Saturday');
+  assert.deepEqual(of(U.ben), ['2026-12-01:late', '2026-12-02:absent', '2026-12-03:absent']);
+  const midday = await attendanceDays(db(), [{ id: U.ben }], '2026-12-07', '2026-12-07', IST('2026-12-07T12:00:00'));
+  assert.equal(midday.length, 0, 'not absent before the workday ends');
+  await db()('hr_holidays').where({ date: '2026-12-04' }).del();
+  await db()('hr_employee_profiles').where({ user_id: U.ana }).del();
+});
+
+test('pod totals: members attendance, plus all work on the pod projects (a pod2 helper on a pod1 project counts for pod1)', async () => {
+  const mine = new Set(Object.values(U));
+  const all = (await performancePeople(db())).filter((p) => mine.has(p.id));
+  const now = IST('2026-12-06T12:00:00');
+  const rows = await personStats(db(), all, '2026-12-01', '2026-12-05', now);
+  const pod1 = podCounts(rows.filter((r) => r.pod === 'pod1'), await personStats(db(), all, '2026-12-01', '2026-12-05', now, 'pod1'));
+  const pod2 = podCounts(rows.filter((r) => r.pod === 'pod2'), await personStats(db(), all, '2026-12-01', '2026-12-05', now, 'pod2'));
+  assert.equal(pod1.hours, 7, "cy's 3h on the pod1 project counts for pod1");
+  assert.equal(pod2.hours, 0, 'and not for pod2');
+  assert.equal(pod2.leave_days, 2, "cy's leave stays with cy's own pod");
+  assert.equal(pod1.days_absent, rows.filter((r) => r.pod === 'pod1').reduce((n, r) => n + r.days_absent, 0));
 });
