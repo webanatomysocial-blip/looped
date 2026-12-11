@@ -239,11 +239,15 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
               const adminSkipped = lastAdminEvent?.action === 'admin_skipped';
               const adminOff = !!Number(task.skip_admin), clientOff = !!Number(task.skip_client);
               const canToggle = !!onSkip && !allStagesDone;
-              if ((fa.adminRequired || adminOff) && !adminSkipped) {
-                cards.push({ key: 'admin', label: 'Admin Approval', color: '#ea580c', accentColor: 'rgba(234,88,12,0.08)', isDone: isCompleted || task.xlr8_status === 'pending_client', isActive: task.xlr8_status === 'pending_admin' });
+              // The final steps start only after the last stage; an admin-review stage inside the flow also reads 'pending_admin'
+              const pastStages = (task.xlr8_stage_idx ?? 0) >= stages.length;
+              // A skipped final admin step next to the flow's own admin stage is just a duplicate: shown only while it can be switched back on
+              const hasAdminStage = stages.some((st: any) => st.type === 'admin');
+              if ((fa.adminRequired || adminOff) && !adminSkipped && !(adminOff && hasAdminStage && !canToggle)) {
+                cards.push({ key: 'admin', label: 'Admin Approval', color: '#ea580c', accentColor: 'rgba(234,88,12,0.08)', isDone: !adminOff && (isCompleted || task.xlr8_status === 'pending_client'), isActive: !adminOff && pastStages && task.xlr8_status === 'pending_admin' });
               }
               if (fa.clientOptional || clientOff) {
-                cards.push({ key: 'client', label: 'Client Approval', color: '#0891b2', accentColor: 'rgba(8,145,178,0.08)', isDone: isCompleted, isActive: task.xlr8_status === 'pending_client' });
+                cards.push({ key: 'client', label: 'Client Approval', color: '#0891b2', accentColor: 'rgba(8,145,178,0.08)', isDone: !clientOff && isCompleted, isActive: !clientOff && pastStages && task.xlr8_status === 'pending_client' });
               }
               if (cards.length === 0) return null;
               return cards.map((c, ci) => (

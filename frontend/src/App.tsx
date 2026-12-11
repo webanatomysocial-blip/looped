@@ -1,55 +1,58 @@
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { canSeeSeo, canSeeAds } from './utils/pageAccess';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { SocketProvider } from './contexts/SocketContext';
 
-import Login from './pages/Login';
-import ResetPassword from './pages/ResetPassword';
-import ChangePassword from './pages/ChangePassword';
-import Home from './pages/Home';
-import Projects from './pages/Projects';
-import Tasks from './pages/Tasks';
-import Approvals from './pages/Approvals';
-import AssetLibrary from './pages/AssetLibrary';
-import Reports from './pages/Reports';
-import Notifications from './pages/Notifications';
-import Messages from './pages/Messages';
-import Settings from './pages/Settings';
-import UserManagement from './pages/admin/UserManagement';
-import AuditLog from './pages/admin/AuditLog';
-import Escalations from './pages/admin/Escalations';
-import HrIdentity from './pages/admin/HrIdentity';
-import Holidays from './pages/Holidays';
-import Attendance from './pages/Attendance';
-import Leave from './pages/Leave';
-import HrDesk from './pages/HrDesk';
-import Payroll from './pages/Payroll';
-import MyInterviews from './pages/MyInterviews';
-import ContactFormProjects from './pages/admin/ContactFormProjects';
-import ContactFormProjectDetail from './pages/admin/ContactFormProjectDetail';
-import ContactFormSubmissions from './pages/admin/ContactFormSubmissions';
-import ContactFormEdit from './pages/admin/ContactFormEdit';
-import ContactFormTest from './pages/admin/ContactFormTest';
-import ContentAutomation from './pages/ContentAutomation';
-import SEO from './pages/SEO';
-import LocalSEO from './pages/LocalSEO';
-import ShareReport from './pages/ShareReport';
-import ShareAdsReport from './pages/ShareAdsReport';
-import ShareTask from './pages/ShareTask';
-import Ads from './pages/Ads';
-import TeamCapacityPage from './pages/TeamCapacity';
-import ProjectReports from './pages/ProjectReports';
-import XLR8Page from './pages/XLR8Page';
-import XLR8Tickets from './pages/XLR8Tickets';
-import TicketTypes from './pages/admin/TicketTypes';
-import AssistantControl from './pages/admin/AssistantControl';
-import Recruitment from './pages/Recruitment';
-import Careers, { CareerJob, CareerTrack, CareerReschedule } from './pages/Careers';
-import CareerInterview from './pages/CareerInterview';
-import LandingPage from './pages/LandingPage';
-import CalendarPage from './pages/Calendar';
-import RegularisationPage from './pages/Regularisation';
+const Login = lazy(() => import('./pages/Login'));
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+const ChangePassword = lazy(() => import('./pages/ChangePassword'));
+const Home = lazy(() => import('./pages/Home'));
+const Projects = lazy(() => import('./pages/Projects'));
+const Tasks = lazy(() => import('./pages/Tasks'));
+const Approvals = lazy(() => import('./pages/Approvals'));
+const AssetLibrary = lazy(() => import('./pages/AssetLibrary'));
+const Reports = lazy(() => import('./pages/Reports'));
+const Notifications = lazy(() => import('./pages/Notifications'));
+const Messages = lazy(() => import('./pages/Messages'));
+const Settings = lazy(() => import('./pages/Settings'));
+const UserManagement = lazy(() => import('./pages/admin/UserManagement'));
+const AuditLog = lazy(() => import('./pages/admin/AuditLog'));
+const Escalations = lazy(() => import('./pages/admin/Escalations'));
+const HrIdentity = lazy(() => import('./pages/admin/HrIdentity'));
+const Holidays = lazy(() => import('./pages/Holidays'));
+const Attendance = lazy(() => import('./pages/Attendance'));
+const Leave = lazy(() => import('./pages/Leave'));
+const HrDesk = lazy(() => import('./pages/HrDesk'));
+const Payroll = lazy(() => import('./pages/Payroll'));
+const MyInterviews = lazy(() => import('./pages/MyInterviews'));
+const ContactFormProjects = lazy(() => import('./pages/admin/ContactFormProjects'));
+const ContactFormProjectDetail = lazy(() => import('./pages/admin/ContactFormProjectDetail'));
+const ContactFormSubmissions = lazy(() => import('./pages/admin/ContactFormSubmissions'));
+const ContactFormEdit = lazy(() => import('./pages/admin/ContactFormEdit'));
+const ContactFormTest = lazy(() => import('./pages/admin/ContactFormTest'));
+const ContentAutomation = lazy(() => import('./pages/ContentAutomation'));
+const SEO = lazy(() => import('./pages/SEO'));
+const LocalSEO = lazy(() => import('./pages/LocalSEO'));
+const ShareReport = lazy(() => import('./pages/ShareReport'));
+const ShareAdsReport = lazy(() => import('./pages/ShareAdsReport'));
+const ShareTask = lazy(() => import('./pages/ShareTask'));
+const Ads = lazy(() => import('./pages/Ads'));
+const TeamCapacityPage = lazy(() => import('./pages/TeamCapacity'));
+const ProjectReports = lazy(() => import('./pages/ProjectReports'));
+const XLR8Page = lazy(() => import('./pages/XLR8Page'));
+const XLR8Tickets = lazy(() => import('./pages/XLR8Tickets'));
+const TicketTypes = lazy(() => import('./pages/admin/TicketTypes'));
+const AssistantControl = lazy(() => import('./pages/admin/AssistantControl'));
+const Recruitment = lazy(() => import('./pages/Recruitment'));
+const Careers = lazy(() => import('./pages/Careers'));
+const CareerJob = lazy(() => import('./pages/Careers').then((m) => ({ default: m.CareerJob })));
+const CareerTrack = lazy(() => import('./pages/Careers').then((m) => ({ default: m.CareerTrack })));
+const CareerReschedule = lazy(() => import('./pages/Careers').then((m) => ({ default: m.CareerReschedule })));
+const CareerInterview = lazy(() => import('./pages/CareerInterview'));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const CalendarPage = lazy(() => import('./pages/Calendar'));
+const RegularisationPage = lazy(() => import('./pages/Regularisation'));
 
 function PrivateRoute({ children, roles, guard }: { children: React.ReactNode; roles?: string[]; guard?: (user: any) => boolean }) {
   const { user, loading, refreshUser } = useAuth();
@@ -83,6 +86,8 @@ function PrivateRoute({ children, roles, guard }: { children: React.ReactNode; r
 function AppRoutes() {
   const { user } = useAuth();
   return (
+    // Each page is its own file, downloaded when first opened
+    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-gray-400">Loading...</div>}>
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/reset-password" element={<ResetPassword />} />
@@ -336,6 +341,7 @@ function AppRoutes() {
         <PrivateRoute roles={['admin', 'manager']}><RegularisationPage /></PrivateRoute>
       } />
     </Routes>
+    </Suspense>
   );
 }
 

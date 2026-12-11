@@ -262,13 +262,15 @@ app.use('/uploads', guardUploads, express.static(path.join(__dirname, '../upload
 // Serve built frontend in production (frontend/dist → backend/public via build script)
 if (process.env.NODE_ENV === 'production') {
   const frontendDist = path.join(__dirname, '../public');
-  app.use(express.static(frontendDist));
+  // Built files have a hash in their name, so they never change: cache for a year. index.html always revalidates.
+  app.use('/assets', express.static(path.join(frontendDist, 'assets'), { immutable: true, maxAge: '365d', index: false }));
+  app.use(express.static(frontendDist, { setHeaders: (res, file) => { if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); } }));
   // SPA fallback — use app.use (Express 5 no longer accepts '*' wildcard in app.get)
   app.use((req, res) => {
     if (req.path.startsWith('/api/') || req.path.startsWith('/uploads/')) {
       res.status(404).json({ error: 'Not found' });
     } else {
-      
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(frontendDist, 'index.html'));
     }
   });
