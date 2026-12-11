@@ -746,20 +746,22 @@ router.get('/team', requireRoles('admin', 'manager'), async (req: AuthRequest, r
       .where(function () {
         this.whereIn('ta.assignee_role', ['employee']).orWhereNull('ta.assignee_role');
       })
-      .whereNotIn('t.status', ['completed']).where(onlyPod);
+      .whereNotIn('t.status', ['completed', 'cancelled', 'draft', 'pending_approval']).where(onlyPod);
 
     if (isOverdue) {
-      taskQuery = taskQuery.where('t.due_date', '<', today).whereNotNull('t.due_date');
+      // Today's tickets too: the due time is checked below (no time = 7 pm)
+      taskQuery = taskQuery.where('t.due_date', '<=', today).whereNotNull('t.due_date');
     } else {
       taskQuery = taskQuery.where('t.due_date', today);
     }
 
-    const regularTasks = await taskQuery.select(
+    const deadlinePassed = (t: any) => Date.parse(`${String(t.due_date).slice(0, 10)}T${t.due_time ? String(t.due_time).slice(0, 5) : '19:00'}:00+05:30`) < Date.now();
+    const regularTasks = (await taskQuery.select(
         't.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours',
         'p.name as project_name',
         'ta.user_id as assignee_user_id',
         'ta.acceptance_status', 'ta.assignee_role'
-      );
+      )).filter((t: any) => !isOverdue || deadlinePassed(t));
 
     // XLR8 tickets assigned via xlr8_assignee_id — always show regardless of due date
     const xlr8TeamTasks = await db('tasks as t')

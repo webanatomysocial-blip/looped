@@ -1,4 +1,4 @@
-import { isPastDue } from '../utils/taskStatus';
+import { isPastDue, isOverdue } from '../utils/taskStatus';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { forCurrentStage } from '../components/UI/ChecklistEditor';
 import { format } from 'date-fns';
@@ -314,7 +314,7 @@ export default function Home() {
   const allTasks = allTasksRaw.filter(t => t.status !== 'completed' && t.status !== 'pending_approval');
   // Overdue = past the deadline (date, and time when one is set). Going over the estimate is not a missed deadline.
   // Only work that is with you now: a later stage you've pre-accepted isn't late on your side
-  const overdueTasks  = allTasks.filter(t => isPastDue(t) && (t.acceptance_status as string) !== 'upcoming' && !(t as any).future_stage);
+  const overdueTasks  = allTasks.filter(t => isOverdue(t) && (t.acceptance_status as string) !== 'upcoming' && !(t as any).future_stage);
   // Pending = waiting for you to accept, or sent back to you; the same tickets as "To accept" above. Everything else is Accepted.
   const isPending = (t: any) => (t.acceptance_status === 'pending' && !Array.isArray(t.waiting_on)) || t.acceptance_status == null || (!!t.rejection_log && t.acceptance_status !== 'review');
   const pendingTasks  = allTasks.filter(isPending);

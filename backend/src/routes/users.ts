@@ -643,11 +643,9 @@ router.get('/:id/profile', async (req: AuthRequest, res: Response) => {
     }
 
     // Overdue tasks
-    const overdueRow = await db('task_assignees as ta')
-      .join('tasks as t', 'ta.task_id', 't.id')
-      .where('ta.user_id', uid).where('t.status', 'overdue')
-      .count('t.id as n').first();
-    const overdue_tasks = Number((overdueRow as any)?.n ?? 0);
+    // Same rule as the dashboard and the WhatsApp reports
+    const { employeeTasks } = await import('../services/productivityReports');
+    const overdue_tasks = ((await employeeTasks(db, Date.now(), null, [uid])).tasks.get(uid) ?? []).filter((t) => t.overdue).length;
 
     // Achievements: completed tasks where logged hours < estimated_hours
     const achieveRow = await db('task_assignees as ta')
