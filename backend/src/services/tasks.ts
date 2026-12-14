@@ -16,13 +16,28 @@ function scheduleLater(taskId: number) {
 // Session belongs to this stage row (untagged sessions = plain tasks, match any row)
 export const sameStage = (j: any) => j.on('ts.stage_idx', 'ta.stage_idx').orOnNull('ts.stage_idx');
 
+// Timers still running late at night were forgotten: stop them at the person's clock-out that day (if after the start),
+// otherwise now. Runs every few minutes; does nothing before 23:30 IST.
+export async function stopForgottenTimers(db: any, now = new Date()): Promise<number> {
+  const ist = new Date(now.getTime() + 5.5 * 3600_000).toISOString();
+  if (ist.slice(11, 16) < '23:30') return 0;
+  const date = ist.slice(0, 10);
+  const users: number[] = [...new Set<number>((await db('task_sessions').whereNull('ended_at').pluck('user_id')).map(Number))];
+  for (const uid of users) {
+    const out = (await db('hr_attendance_daily').where({ user_id: uid, date }).first('last_clock_out'))?.last_clock_out;
+    await pauseActiveSession(db, uid, 'Stopped: timer was still running at night', out ? new Date(`${date}T${String(out).slice(0, 8)}+05:30`) : null);
+  }
+  return users.length;
+}
+
 // Pause any active timer sessions for a user and write time_logs
-export async function pauseActiveSession(db: any, userId: number): Promise<void> {
-  const now = new Date();
+// endAt: stop the clock at that moment instead of now (a session that started after it stops now)
+export async function pauseActiveSession(db: any, userId: number, note = 'Auto-paused — urgent/high priority task assigned', endAt: Date | null = null): Promise<void> {
   const open = await db('task_sessions').where({ user_id: userId }).whereNull('ended_at').select('*');
   for (const s of open) {
-    await db('task_sessions').where({ id: s.id }).update({ ended_at: now });
     const startMs = isNaN(Number(s.started_at)) ? new Date(s.started_at).getTime() : Number(s.started_at);
+    const now = endAt && endAt.getTime() > startMs ? endAt : new Date();
+    await db('task_sessions').where({ id: s.id }).update({ ended_at: now });
     const hrs = (now.getTime() - startMs) / 3600000;
     if (hrs >= 0.001) {
       const taskRow = await db('tasks').where({ id: s.task_id }).select('project_id').first();
@@ -32,7 +47,7 @@ export async function pauseActiveSession(db: any, userId: number): Promise<void>
       if (taskRow) {
         await db('time_logs').insert({
           task_id: s.task_id, project_id: taskRow.project_id, user_id: userId, log_date: s.session_date,
-          hours: Math.round(hrs * 1000) / 1000, notes: 'Auto-paused — urgent/high priority task assigned',
+          hours: Math.round(hrs * 1000) / 1000, notes: note,
           task_session_id: s.id, hourly_rate: hourlyRate,
         });
       }

@@ -7,6 +7,7 @@ import { calendarApi, usersApi, projectsApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { ChevronDown, ChevronLeft, ChevronRight, Users, Calendar, Clock, Repeat, CheckCircle, Zap, TrendingUp, Minus, AlertTriangle, FolderOpen, Lock, Pin } from 'lucide-react';
 import '../css/pages/Calendar.css';
+import { planStatus, workDur, TONE as PLAN_TONE } from '../components/UI/StagePlan';
 import { fmtDate as fmtDDMMYYYY } from '../utils/date';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -194,6 +195,54 @@ function dropVerdict(o: { title: string; startH: number; endH: number; day: stri
   return { tone: 'ok', what: `Free time — ${fmtClock(o.startH)}–${fmtClock(o.endH)}`, why: 'Nothing else is booked then. The due date is not affected.', fix: '' };
 }
 
+// ─── Today's plan ────────────────────────────────────────────────────────────
+// The day as a guide: every planned stage and task for today in order, with when to start, when it must be done and
+// where it stands, and the next thing to do at the top. Same times as the WhatsApp reminders (the stage plan).
+const istDate = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
+const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+const dayClock = (ms: number, today: string) => (istDate(ms) === today ? clock(ms) : new Date(ms).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', hour: 'numeric', minute: '2-digit' }));
+
+function TodayPlan({ data, onOpen }: { data: any; onOpen: (task: any) => void }) {
+  const now = Date.now(); const today = istDate(now);
+  if (!data.days.includes(today)) return null;
+  const off = data.off?.[today];
+  const dayEnd = Date.parse(`${today}T23:59:59+05:30`);
+  // Stages planned to start by today's end and not finished before today
+  const stages = (data.plan ?? []).filter((p: any) => p.start_ms <= dayEnd && (p.done_ms == null || istDate(p.done_ms) === today))
+    .map((p: any) => ({ key: `p${p.task_id}-${p.stage_idx}`, id: p.task_id, title: p.title, project: p.project_name, from: p.start_ms, by: p.latest_start_ms, due: p.due_ms, hours: Number(p.hours), st: planStatus(p, Number(p.stage_idx) === Number(p.xlr8_stage_idx ?? 0), now), done: p.done_ms != null, waiting: Number(p.stage_idx) > Number(p.xlr8_stage_idx ?? 0), raw: { ...p, id: p.task_id, event_type: 'task' } }));
+  const planned = new Set(stages.map((s: any) => s.id));
+  // Other work on today's column (plain tasks, recurring) that has no stage plan
+  const others = (data.byDay[today] ?? []).filter((t: any) => !planned.has(t.id) && !t.is_overview && !t.is_placeholder && t.status !== 'completed')
+    .map((t: any) => ({ key: `t${t.slot_id ?? t.id}`, id: t.id, title: t.title, project: t.project_name, from: null, by: null, due: null, hours: Number(t.slot_hours ?? t.estimated_hours) || 0, st: null, done: false, waiting: false, raw: t }));
+  const rows = [...stages.sort((a: any, b: any) => Number(a.done) - Number(b.done) || a.from - b.from), ...others];
+  const next = rows.find((r: any) => !r.done && !r.waiting);
+  const left = rows.filter((r: any) => !r.done).reduce((n: number, r: any) => n + r.hours, 0);
+  return (
+    <div className="card" style={{ padding: 14, marginBottom: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+        <div style={{ fontWeight: 800, fontSize: 15 }}>Today's plan</div>
+        <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{rows.length ? `${rows.filter((r: any) => !r.done).length} to do · about ${workDur(left * 60)} of work` : 'Nothing planned'}</div>
+      </div>
+      {off && <div style={{ fontSize: 13, fontWeight: 700, color: '#b45309', background: 'rgba(245,158,11,0.12)', borderRadius: 8, padding: '6px 10px', marginBottom: 8 }}>{off === 'On leave' ? 'You are on leave today' : `Holiday: ${off}`}</div>}
+      {next && <div style={{ fontSize: 13, background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.25)', borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}>
+        <b>Next:</b> {next.title}{next.by ? (now > next.by ? ' — start now' : ` — start by ${dayClock(next.by, today)}`) : ''}{next.due ? `, done by ${dayClock(next.due, today)}` : ''}
+      </div>}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {rows.map((r: any) => (
+          <button key={r.key} type="button" onClick={() => onOpen(r.raw)} style={{ display: 'grid', gridTemplateColumns: '120px 1fr auto', gap: 10, alignItems: 'center', textAlign: 'left', background: 'var(--surface)', border: '1px solid var(--sand-border)', borderRadius: 8, padding: '7px 10px', cursor: 'pointer', opacity: r.done ? 0.6 : 1 }}>
+            <span style={{ fontSize: 12, fontWeight: 700 }}>{r.from ? `${dayClock(r.from, today)}` : 'Any time'}{r.by && r.by !== r.from ? <span style={{ display: 'block', fontWeight: 500, color: 'var(--ink-muted)' }}>start by {dayClock(r.by, today)}</span> : null}</span>
+            <span style={{ minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: r.done ? 'line-through' : 'none' }}>{r.title}</span>
+              <span style={{ display: 'block', fontSize: 11, color: 'var(--ink-muted)' }}>{[r.project, r.hours ? workDur(r.hours * 60) : null, r.due ? `done by ${dayClock(r.due, today)}` : null, r.waiting ? 'waiting for the earlier stage' : null].filter(Boolean).join(' · ')}</span>
+            </span>
+            {r.st ? <span style={{ fontSize: 10, fontWeight: 700, borderRadius: 99, padding: '2px 8px', whiteSpace: 'nowrap', ...PLAN_TONE[r.st.tone as 'good' | 'warn' | 'bad'] }}>{r.st.label}</span> : <span />}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ─── Weekly view ─────────────────────────────────────────────────────────────
 const GRID_START_H = 0;
 const GRID_END_H   = 24;
@@ -202,7 +251,7 @@ const ROW_PX       = 60;
 function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Date; onTaskClick: (task: any) => void; refreshKey?: number; viewUserId?: number }) {
   const { user } = useAuth();
   const isOverview = !viewUserId && (user?.role === 'admin' || user?.role === 'manager');
-  const [data, setData] = useState<{ days: string[]; byDay: Record<string, any[]>; health?: Record<string, Health> } | null>(null);
+  const [data, setData] = useState<{ days: string[]; byDay: Record<string, any[]>; health?: Record<string, Health>; plan?: any[]; off?: Record<string, string> } | null>(null);
   const [showHealth, setShowHealth] = useState<null | 'bad' | 'risk' | 'ok'>(null);
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'bad'; undo?: () => void } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -383,6 +432,7 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
           )}
         </div>
       )}
+      {data && !isOverview && <TodayPlan data={data} onOpen={onTaskClick} />}
       {/* Time grid — Google Calendar style */}
       {(() => {
         const fmtHour = (h: number) => { const hr = Math.floor(h); const min = Math.round((h - hr) * 60); const disp = hr % 12 || 12; const ampm = hr < 12 ? 'am' : 'pm'; return min > 0 ? `${disp}:${String(min).padStart(2,'0')}${ampm}` : `${disp}${ampm}`; };
@@ -477,6 +527,7 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
                   <div key={day} style={{ background: isToday ? 'var(--ink)' : 'var(--bg-sand)', padding: '10px 0 8px', textAlign: 'center', borderLeft: '1px solid var(--sand-border)' }}>
                     <div style={{ fontSize: 11, fontWeight: 800, color: isToday ? 'rgba(255,255,255,0.7)' : 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{DAY_LABELS[i]}</div>
                     <div style={{ fontSize: 20, fontWeight: 800, color: isToday ? '#fff' : 'var(--ink)', lineHeight: 1.2 }}>{d.getDate()}</div>
+                    {data.off?.[day] && <div style={{ fontSize: 10, fontWeight: 800, color: isToday ? '#fde68a' : '#b45309', margin: '2px 6px 0' }}>{data.off[day] === 'On leave' ? 'On leave' : data.off[day]}</div>}
                     <CapacityBar tasks={data.byDay[day] || []} showOver={!isOverview} />
                     {crossDrag && day !== dragRef.current!.day && (() => {
                       const o = options?.[day];

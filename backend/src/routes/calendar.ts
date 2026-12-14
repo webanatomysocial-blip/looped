@@ -618,7 +618,33 @@ router.get('/week', async (req: AuthRequest, res: Response) => {
       });
     }
 
-    res.json({ days, byDay, health, cap: DAY_CAP, workStart: WORK_START_H, workEnd: WORK_END_H });
+    // The stage plan is the day's guide: a ticket block sits at its planned start (unless pinned by hand) and carries
+    // its latest start and finish-by, the same times as the WhatsApp reminders
+    const { latestStart } = await import('../services/stagePlan');
+    const wkFrom = Date.parse(`${weekStart}T00:00:00+05:30`), wkTo = Date.parse(`${weekEnd}T23:59:59+05:30`);
+    const planRows = await db('task_stage_plan as sp').join('tasks as t', 't.id', 'sp.task_id').leftJoin('projects as p', 'p.id', 't.project_id')
+      .where('sp.user_id', user.id).where('sp.start_ms', '<=', wkTo).where('sp.due_ms', '>=', wkFrom).whereNotIn('t.status', ['cancelled', 'draft'])
+      .select('sp.task_id', 'sp.stage_idx', 'sp.hours', 'sp.start_ms', 'sp.end_ms', 'sp.due_ms', 'sp.done_ms', 't.title', 't.xlr8_stage_idx', 't.status', 't.priority', 'p.name as project_name')
+      .catch(() => [] as any[]);
+    const plan = planRows.map((r: any) => ({ ...r, start_ms: Number(r.start_ms), end_ms: Number(r.end_ms), due_ms: Number(r.due_ms), done_ms: r.done_ms == null ? null : Number(r.done_ms), latest_start_ms: latestStart(r) }));
+    const istDay = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
+    const istHour = (ms: number) => { const d = new Date(ms + 5.5 * 3600_000); return d.getUTCHours() + Math.round(d.getUTCMinutes() / 15) / 4; };
+    for (const d of days) byDay[d] = byDay[d].map((r: any) => {
+      const pl = plan.find((x: any) => Number(x.task_id) === Number(r.id) && Number(x.stage_idx) === Number(r.scheduled_stage ?? r.xlr8_stage_idx ?? 0));
+      if (!pl) return r;
+      const extra = { plan_start_ms: pl.start_ms, plan_latest_start_ms: pl.latest_start_ms, plan_due_ms: pl.due_ms, plan_done_ms: pl.done_ms };
+      return r.is_manual || r.custom_start_hour != null || istDay(pl.start_ms) !== d ? { ...r, ...extra } : { ...r, ...extra, custom_start_hour: istHour(pl.start_ms) };
+    });
+
+    // Days off this week: holidays for everyone, approved leave for this person
+    const off: Record<string, string> = {};
+    for (const h of await db('hr_holidays').whereBetween('date', [weekStart, weekEnd]).select('date', 'name').catch(() => [] as any[])) off[String(h.date instanceof Date ? localDate(h.date) : h.date).slice(0, 10)] = String(h.name);
+    for (const l of await db('hr_leave_requests').where({ user_id: user.id, status: 'approved' }).where('start_date', '<=', weekEnd).where('end_date', '>=', weekStart).select('start_date', 'end_date').catch(() => [] as any[])) {
+      const a = String(l.start_date instanceof Date ? localDate(l.start_date) : l.start_date).slice(0, 10), b = String(l.end_date instanceof Date ? localDate(l.end_date) : l.end_date).slice(0, 10);
+      for (const d of days) if (d >= a && d <= b && !off[d]) off[d] = 'On leave';
+    }
+
+    res.json({ days, byDay, health, cap: DAY_CAP, workStart: WORK_START_H, workEnd: WORK_END_H, plan, off });
   } catch (e: any) {
     console.error('week error:', e?.message);
     res.status(500).json({ error: e?.message || 'Server error' });

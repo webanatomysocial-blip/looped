@@ -298,6 +298,8 @@ initDB()
     // Stages finished after hours are handed to the next person at 9 am on the next working day (checked every minute)
     const release = () => require('./services/xlr8').releaseHeldTickets(getDB()).catch(() => console.error('[xlr8] held ticket release failed'));
     release(); setInterval(release, 60_000).unref();
+    // Task timers left running at night are stopped (at the clock-out time when there is one)
+    setInterval(() => require('./services/tasks').stopForgottenTimers(getDB()).catch(() => console.error('[timers] night stop failed')), 10 * 60_000).unref();
     // Recordings that were being built when the server stopped are built again (their uploaded chunks are kept)
     require('./services/recruitment').resumeProcessing(getDB()).catch(() => console.error('[recruitment] recording processing could not resume'));
     scheduleWaitingReviewers(getDB()).catch((err) => console.error('[scheduler] Waiting reviews error:', err));

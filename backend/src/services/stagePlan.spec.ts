@@ -169,3 +169,26 @@ test('delay summary: the stage that lost the time is named, a later stage that o
   const s2 = (await delaySummary(db(), t.id, d1 + 4 * H))!;
   assert.deepEqual(s2.causes.map((c) => c.user_name), ['A Person']);
 });
+
+test('custom stages (an edited ticket type): stored as a private stage set, people, checklists and plan per stage', async () => {
+  const stages = [
+    { type: 'employee', category_id: 1, category_name: 'Design', checklist: [{ text: 'Brief read' }] },
+    { type: 'employee', category_id: 2, category_name: 'Build' },
+    { type: 'employee', category_id: 9, category_name: 'Pod Manager', reviewer: true },
+  ];
+  const r: any = await createTicket(db(), { ...mgr, id: U.m }, {
+    title: 'Custom', project_id: U.P, due_date: farDay(), due_time: '17:00',
+    custom_stages: { name: 'T (edited)', stages, final_approval: { adminRequired: true } },
+    stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }, { stage_idx: 1, user_ids: [U.b], est_hours: 2 }, { stage_idx: 2, user_ids: [U.m], est_hours: 0.5 }],
+  });
+  const t = await db()('tasks').where({ id: r.id }).first();
+  const tt = await db()('xlr8_ticket_types').where({ id: t.ticket_type_id }).first();
+  assert.ok(tt.is_custom, 'its own hidden stage set');
+  assert.deepEqual(JSON.parse(tt.stages).map((s: any) => s.category_name), ['Design', 'Build', 'Pod Manager']);
+  assert.equal(JSON.parse(tt.stages)[2].reviewer, true);
+  const people = await db()('task_assignees').where({ task_id: r.id }).orderBy('stage_idx').select('stage_idx', 'user_id');
+  assert.deepEqual(people.map((p: any) => [p.stage_idx, p.user_id]), [[0, U.a], [1, U.b], [2, U.m]]);
+  assert.ok((await db()('task_checklist').where({ task_id: r.id, stage_idx: 0 })).some((c: any) => c.text === 'Brief read'));
+  assert.equal((await planOf(r.id)).length, 3, 'every stage gets a plan');
+});
+

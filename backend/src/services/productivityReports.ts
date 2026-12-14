@@ -249,13 +249,13 @@ export async function morningAttendance(db: Knex, pod: Pod, date: string) {
   const jids = await jidsFor(db, people.map((p: any) => Number(p.id)));
   const tags: { jid: string; name: string }[] = [];
   const who = (p: any) => { const j = jids.get(Number(p.id)); if (j) tags.push({ jid: j, name: clean(p.name, 40) }); return j ? mentionTag(j, p.name) : clean(p.name, 40); };
-  const onTime: string[] = []; const late: string[] = []; const away: string[] = [];
+  const onTime: string[] = []; const late: string[] = []; const notIn: string[] = []; const away: string[] = [];
   for (const p of people) {
     if (onLeave.has(Number(p.id))) { away.push(clean(p.name, 40)); continue; }
     const t = inAt.get(Number(p.id));
-    if (t && t <= ON_TIME_BY) onTime.push(who(p)); else late.push(who(p) + (t ? ` (${t.slice(0, 5)})` : ''));
+    if (!t) notIn.push(who(p)); else if (t <= ON_TIME_BY) onTime.push(who(p)); else late.push(`${who(p)} (${t.slice(0, 5)})`);
   }
-  const text = [onTime.length ? `${ICON.completed} *In time:* ${onTime.join(', ')}` : '', late.length ? `⏰ *Late:* ${late.join(', ')}` : '', away.length ? `🌴 *On leave:* ${away.join(', ')}` : ''].filter(Boolean).join('\n');
+  const text = [onTime.length ? `${ICON.completed} *In time:* ${onTime.join(', ')}` : '', late.length ? `⏰ *Late:* ${late.join(', ')}` : '', notIn.length ? `❗ *Not clocked in:* ${notIn.join(', ')}` : '', away.length ? `🌴 *On leave:* ${away.join(', ')}` : ''].filter(Boolean).join('\n');
   return { text, mentions: tags.map((t) => t.jid), tags };
 }
 

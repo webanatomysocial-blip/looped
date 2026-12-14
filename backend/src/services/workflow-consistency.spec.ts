@@ -126,3 +126,18 @@ test('starting a running timer again (double click, second tab) keeps one open s
   const open = await db()('task_sessions').where({ task_id: id }).whereNull('ended_at');
   assert.equal(open.length, 1);
 });
+
+test('a timer still running at night is stopped at the clock-out time; nothing happens before 23:30', async () => {
+  const { stopForgottenTimers } = await import('./tasks');
+  const id = await ticket('PX', 'emp1', 'Forgotten timer');
+  const IST = (s: string) => new Date(Date.parse(`${s}+05:30`));
+  await db()('task_sessions').where({ user_id: U.emp1.id }).whereNull('ended_at').update({ ended_at: new Date() });
+  const [sid] = await db()('task_sessions').insert({ task_id: id, user_id: U.emp1.id, started_at: IST('2026-12-10T10:00:00'), ended_at: null, session_date: '2026-12-10' });
+  await db()('hr_attendance_daily').insert({ user_id: U.emp1.id, date: '2026-12-10', status: 'present', last_clock_out: '18:00:00', total_working_hours: 8 });
+  assert.equal(await stopForgottenTimers(db(), IST('2026-12-10T22:00:00')), 0);
+  assert.equal((await db()('task_sessions').where({ id: sid }).first()).ended_at, null);
+  await stopForgottenTimers(db(), IST('2026-12-10T23:40:00'));
+  const s = await db()('task_sessions').where({ id: sid }).first();
+  assert.equal(new Date(Number(s.ended_at) || s.ended_at).getTime(), IST('2026-12-10T18:00:00').getTime());
+  assert.equal(Number((await db()('time_logs').where({ task_session_id: sid }).first()).hours), 8);
+});

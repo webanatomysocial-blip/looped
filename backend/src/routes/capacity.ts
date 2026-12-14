@@ -755,13 +755,16 @@ router.get('/team', requireRoles('admin', 'manager'), async (req: AuthRequest, r
       taskQuery = taskQuery.where('t.due_date', today);
     }
 
+    // Overdue only for whoever holds it now: the person on the ticket's current stage; a plain task in review is the reviewer's
+    // (same rule as the WhatsApp reports)
+    const withThem = (t: any) => t.ticket_type_id == null ? t.status !== 'in_review' : Number(t.stage_idx ?? 0) === Number(t.xlr8_stage_idx ?? 0);
     const deadlinePassed = (t: any) => Date.parse(`${String(t.due_date).slice(0, 10)}T${t.due_time ? String(t.due_time).slice(0, 5) : '19:00'}:00+05:30`) < Date.now();
     const regularTasks = (await taskQuery.select(
         't.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours',
         'p.name as project_name',
         'ta.user_id as assignee_user_id',
-        'ta.acceptance_status', 'ta.assignee_role'
-      )).filter((t: any) => !isOverdue || deadlinePassed(t));
+        'ta.acceptance_status', 'ta.assignee_role', 'ta.stage_idx', 't.ticket_type_id', 't.xlr8_stage_idx'
+      )).filter((t: any) => !isOverdue || (deadlinePassed(t) && withThem(t)));
 
     // XLR8 tickets assigned via xlr8_assignee_id — always show regardless of due date
     const xlr8TeamTasks = await db('tasks as t')

@@ -141,6 +141,8 @@ async function clock(req: AuthRequest, res: Response, type: 'in' | 'out') {
       return { time: now, working_hours: await refreshDay(trx, me, date), verification_method: where.method };
     });
     if ('error' in out) { res.status(409).json(out); return; }
+    // Clocking out stops a running task timer
+    if (type === 'out') await (await import('../services/tasks')).pauseActiveSession(db, me, 'Stopped at clock-out').catch(() => undefined);
     res.json(out);
   } catch { res.status(500).json({ error: `Clock-${type} failed` }); }
   finally { busy.delete(me); }
