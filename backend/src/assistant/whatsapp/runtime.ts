@@ -105,7 +105,11 @@ async function own(db: Knex, options: WhatsAppHandlerOptions, config: WhatsAppCo
   await adapter.start();
   await markNoticesStart(db).catch(() => undefined);   // first start only: nothing from before this moment is announced
   // Assignment notices: sent from the outbox to the configured group only, while connected (owner only, so never twice)
+  // One pass at a time: a slow pass (images, reconnects) must not overlap the next and send the same rows twice
+  let passing = false;
   const outbox = setInterval(() => {
+    if (passing) return;
+    passing = true;
     enqueueAcceptanceReminders(db)
       .then(() => enqueueTicketNotices(db))
       .then(() => enqueueDeadlineAlerts(db))
@@ -119,7 +123,8 @@ async function own(db: Knex, options: WhatsAppHandlerOptions, config: WhatsAppCo
       .then(() => enqueueHeldOffers(db))
       .then(() => enqueueScheduledReports(db))
       .catch(() => console.error('[whatsapp-notice] reminder queue pass failed'))
-      .finally(() => { processOutbox(db, adapter).catch(() => console.error('[whatsapp-notice] outbox pass failed')); });
+      .then(() => processOutbox(db, adapter).catch(() => console.error('[whatsapp-notice] outbox pass failed')))
+      .finally(() => { passing = false; });
   }, 10_000);
   outbox.unref?.();
   // Every 10 seconds: keep ownership and publish the status (and QR) for the other copies' dashboards

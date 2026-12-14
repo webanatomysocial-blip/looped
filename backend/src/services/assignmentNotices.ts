@@ -345,15 +345,21 @@ export async function processOutbox(db: Knex, sender: GroupSender, now: Date = n
       const stillNeeded = !!a && a.acceptance_status !== 'accepted' && !Number(a.skipped);
       if (!stillNeeded) { await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue; }
     }
-    let ok = false;
+    // Claim it first: only the pass that flips it from pending sends it (no double sends from overlapping passes or copies)
+    if (!(await db('whatsapp_outbox').where({ id: row.id, status: 'pending' }).update({ status: 'sending' }))) continue;
+    let ok = false; let unsure = false;
     // A report with a card goes as an image with a short caption; if the image cannot be drawn, the full text is sent
     let image: Buffer | undefined;
     if (payload.card) try { image = renderCard(payload.card); } catch { image = undefined; }
     const text = image ? String(payload.caption) : String(payload.text);
-    try { ok = await sender.sendGroup(dest, text, (payload.mentions ?? []).map(String), image, Array.isArray(payload.tags) ? payload.tags : []); } catch { ok = false; }
+    // false = not sent (not connected): retry later. A throw happened mid-send and WhatsApp may have delivered it: never resend.
+    try { ok = await sender.sendGroup(dest, text, (payload.mentions ?? []).map(String), image, Array.isArray(payload.tags) ? payload.tags : []); } catch { unsure = true; }
     if (ok) {
       await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'sent', sent_at: now, attempts: row.attempts + 1, last_error: null });
       sent++;
+    } else if (unsure) {
+      await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'failed', attempts: row.attempts + 1, last_error: 'send_interrupted' });
+      failed++;
     } else {
       const attempts = row.attempts + 1;
       const giveUp = attempts >= NOTICE_MAX_ATTEMPTS;

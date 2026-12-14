@@ -395,3 +395,18 @@ test('urgent tickets are announced as URGENT; other priorities keep the usual wo
   const n = buildAssignmentText({ ...base, priority: 'high' });
   assert.match(n.text, /New ticket created/); assert.doesNotMatch(n.text, /URGENT/);
 });
+
+test('outbox: two passes at the same time send each message once; a send cut off midway is never sent again', async () => {
+  const to = '919000000777@s.whatsapp.net';
+  const add = async (key: string) => (await db()('whatsapp_outbox').insert({ event_key: key, kind: 'dm_test', task_id: (await db()('tasks').first('id')).id, payload: JSON.stringify({ to, text: key }), status: 'pending', attempts: 0, next_attempt_at: new Date(0) }))[0];
+  await add('dup-a'); await add('dup-b');
+  const sent: string[] = [];
+  const slow = { isConnected: () => true, sendGroup: async (_j: string, text: string) => { await new Promise((r) => setTimeout(r, 20)); sent.push(text); return true; } };
+  await Promise.all([processOutbox(db(), slow, new Date(), 1000), processOutbox(db(), slow, new Date(), 1000)]);
+  assert.deepEqual(sent.filter((t) => t.startsWith('dup-')).sort(), ['dup-a', 'dup-b']);
+  const id = await add('cut-off');
+  const broken = { isConnected: () => true, sendGroup: async () => { throw new Error('connection closed'); } };
+  await processOutbox(db(), broken, new Date(), 1000);
+  const row = await db()('whatsapp_outbox').where({ id }).first();
+  assert.equal(row.status, 'failed'); assert.equal(row.last_error, 'send_interrupted');
+});
