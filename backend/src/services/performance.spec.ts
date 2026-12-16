@@ -104,3 +104,18 @@ test('pod totals: members attendance, plus all work on the pod projects (a pod2 
   assert.equal(pod2.leave_days, 2, "cy's leave stays with cy's own pod");
   assert.equal(pod1.days_absent, rows.filter((r) => r.pod === 'pod1').reduce((n, r) => n + r.days_absent, 0));
 });
+
+test('tickets opened, extra time over estimate, average login/logout and the daily series', async () => {
+  const d = db();
+  const t = (await d('tasks').first('id')).id;
+  await d('tasks').where({ id: t }).update({ created_at: new Date(IST('2026-12-01T09:30:00')) });
+  await d('hr_attendance_daily').where({ user_id: U.ana, date: '2026-12-01' }).update({ first_clock_in: '09:10:00', last_clock_out: '18:40:00' });
+  await d('hr_attendance_daily').where({ user_id: U.ben, date: '2026-12-01' }).update({ first_clock_in: '09:50:00', last_clock_out: '19:10:00' });
+  const rows = await personStats(d, await performancePeople(d), '2026-12-01', '2026-12-05', IST('2026-12-06T12:00:00'));
+  const ana = rows.find((r) => r.id === U.ana)!, ben = rows.find((r) => r.id === U.ben)!;
+  assert.equal(ana.tickets_opened, 1); assert.equal(ben.tickets_opened, 1);
+  assert.equal(ana.extra_hours, 0); assert.equal(ben.extra_hours, 1, 'Ben: 1h estimate, 2h spent');
+  assert.equal(ana.in_min / ana.in_days, 9 * 60 + 10); assert.equal(ben.out_min / ben.out_days, 19 * 60 + 10);
+  assert.equal(ana.daily['2026-12-01'].h, 2); assert.equal(ana.daily['2026-12-01'].opened, 1); assert.equal(ana.daily['2026-12-03'].closed, 1);
+  assert.equal(ana.daily['2026-12-01'].office, 8);
+});

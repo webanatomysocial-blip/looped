@@ -19,7 +19,7 @@ const job = async (title: string, role_id: number | null) => {
   const d = getDB(); const [id] = await d('rec_jobs').insert({ public_id: `mon-${++n}`, title, role_id, status: 'published' });
   return d('rec_jobs').where({ id }).first();
 };
-const apply = (j: any, email: string, phone: string) => R.submitApplication(getDB(), j.public_id, { name: 'Asha', email, phone, experience_years: 1, current_ctc: '4 LPA', expected_ctc: '6 LPA', interview_mode: 'walkin' }, RESUME);
+const apply = (j: any, email: string, phone: string) => R.submitApplication(getDB(), j.public_id, { name: 'Asha', email, phone, experience_years: 1, current_ctc: '4 LPA', expected_ctc: '6 LPA', interview_mode: 'walkin', portfolio_url: 'https://behance.net/a' }, RESUME);
 const app = (ref: string) => getDB()('rec_applications').where({ ref }).first();
 
 before(async () => {

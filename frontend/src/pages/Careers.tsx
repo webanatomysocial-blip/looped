@@ -95,6 +95,7 @@ export function CareerJob() {
   const [job, setJob] = useState<any>(null); const [missing, setMissing] = useState(false);
   const [f, setF] = useState<Record<string, string>>({ name: '', email: '', phone: '', location: '', education: '', experience_years: '', current_ctc: '', expected_ctc: '', interview_mode: '', company: '', skills: '' });
   const [file, setFile] = useState<File | null>(null);
+  const [portfolio, setPortfolio] = useState<File | null>(null); const [portfolioUrl, setPortfolioUrl] = useState('');
   const [busy, setBusy] = useState(false); const [error, setError] = useState('');
   useEffect(() => { careersApi.job(id!).then((r) => setJob(r.data)).catch(() => setMissing(true)); }, [id]);
   const set = (k: string) => (e: any) => setF({ ...f, [k]: e.target.value });
@@ -103,8 +104,12 @@ export function CareerJob() {
     if (!file) { setError('Please attach your resume'); return; }
     if (!/\.(pdf|docx?)$/i.test(file.name)) { setError('Resume must be a PDF, DOC or DOCX file'); return; }
     if (file.size > 5 * 1024 * 1024) { setError('Resume must be 5 MB or smaller'); return; }
+    if (job.needs_portfolio && !portfolioUrl.trim() && !portfolio) { setError('Please share your portfolio: a link or a PDF'); return; }
+    if (portfolio && (!/\.pdf$/i.test(portfolio.name) || portfolio.size > 10 * 1024 * 1024)) { setError('Portfolio must be a PDF of 10 MB or smaller'); return; }
     const form = new FormData();
     for (const [k, v] of Object.entries(f)) form.append(k, v);
+    if (portfolioUrl.trim()) form.append('portfolio_url', portfolioUrl.trim());
+    if (portfolio) form.append('portfolio', portfolio);
     form.append('website', (document.getElementById('rec-hp') as HTMLInputElement)?.value ?? '');
     form.append('resume', file);
     setBusy(true);
@@ -155,6 +160,14 @@ export function CareerJob() {
                 <span>{file ? `📎 ${file.name}` : 'Choose a file…'}</span>
               </label>
             </div>
+            {job.needs_portfolio && <div className="rec-field rec-field--full">
+              <label>Show your portfolio * <span className="rec-muted">a link (Behance, Dribbble, Drive…) or a PDF up to 10 MB</span></label>
+              <input className="form-input" type="url" maxLength={500} placeholder="https://" value={portfolioUrl} onChange={(e) => setPortfolioUrl(e.target.value)} aria-label="Portfolio link" />
+              <label className={`careers-file ${portfolio ? 'careers-file--on' : ''}`} style={{ marginTop: 8 }}>
+                <input type="file" accept=".pdf" onChange={(e) => setPortfolio(e.target.files?.[0] ?? null)} />
+                <span>{portfolio ? `📎 ${portfolio.name}` : 'Or upload a PDF…'}</span>
+              </label>
+            </div>}
             {/* left empty by people; filled by bots */}
             <input id="rec-hp" name="website" tabIndex={-1} autoComplete="off" style={{ position: 'absolute', left: -9999, width: 1, height: 1 }} aria-hidden="true" />
           </div>

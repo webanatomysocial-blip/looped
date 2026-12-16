@@ -189,6 +189,12 @@ export async function ensureRecruitmentSchema(db: Knex): Promise<void> {
     ['reapply_override_by', (t: Knex.AlterTableBuilder) => t.integer('reapply_override_by').nullable()],
     ['reapply_override_reason', (t: Knex.AlterTableBuilder) => t.text('reapply_override_reason').nullable()],
     ['data_deleted_at', (t: Knex.AlterTableBuilder) => t.timestamp('data_deleted_at').nullable()],   // resume and recordings removed; the record stays
+    // Design roles: a portfolio link or PDF; and the two "take your video interview" reminders
+    ['portfolio_url', (t: Knex.AlterTableBuilder) => t.string('portfolio_url', 500).nullable()],
+    ['portfolio_file', (t: Knex.AlterTableBuilder) => t.string('portfolio_file', 80).nullable()],
+    ['portfolio_name', (t: Knex.AlterTableBuilder) => t.string('portfolio_name', 200).nullable()],
+    ['interview_reminded_at', (t: Knex.AlterTableBuilder) => t.timestamp('interview_reminded_at').nullable()],
+    ['interview_final_reminded_at', (t: Knex.AlterTableBuilder) => t.timestamp('interview_final_reminded_at').nullable()],
   ] as const) if (!(await db.schema.hasColumn('rec_applications', col))) await db.schema.alterTable('rec_applications', add);
   // One application per job per email was a unique index, which also blocked reapplying after the three months. It is
   // now "one OPEN application per job per email", checked when applying. The job_id index comes first: MySQL needs an
@@ -345,6 +351,9 @@ export const clip = (v: unknown, n: number) => String(v ?? '').replace(/[\u0000-
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i;
 const PHONE = /^\+?[0-9 ()-]{7,20}$/;
 
+/** Design roles (by the opening's title or its careers role) ask for a portfolio. */
+export const needsPortfolio = (title?: string | null, role?: string | null) => /design/i.test(`${title ?? ''} ${role ?? ''}`);
+
 export async function submitApplication(db: Knex, jobPublicId: string, body: any, resume: { file: string; name: string; mime: string } | null, mail: Mailer = defaultMailer): Promise<{ ref: string; token: string; interview_token: string }> {
   const job = await db('rec_jobs').where({ public_id: String(jobPublicId) }).first();
   if (!job || job.status !== 'published' || (job.deadline && String(job.deadline).slice(0, 10) < todayIST())) throw new ServiceError(404, 'This job is not open for applications');
@@ -355,6 +364,12 @@ export async function submitApplication(db: Knex, jobPublicId: string, body: any
   if (!Number.isFinite(years) || years < 0 || years > 60) throw new ServiceError(400, 'Please enter your relevant experience in years');
   const current_ctc = clip(body.current_ctc, 60), expected_ctc = clip(body.expected_ctc, 60);
   if (!current_ctc || !expected_ctc) throw new ServiceError(400, 'Please enter your current CTC and expected CTC');
+  // Design roles must show their work: a link, or a PDF uploaded with the form
+  const role = job.role_id ? await db('rec_roles').where({ id: job.role_id }).first('name') : null;
+  const portfolio_url = clip(body.portfolio_url, 500);
+  if (portfolio_url && !/^https?:\/\/[^\s]+\.[^\s]+$/i.test(portfolio_url)) throw new ServiceError(400, 'Please enter a full portfolio link starting with https://');
+  const portfolio = body.portfolio_upload as { file: string; name: string } | undefined;
+  if (needsPortfolio(job.title, role?.name) && !portfolio_url && !portfolio) throw new ServiceError(400, 'Please share your portfolio: a link or a PDF');
   const interview_mode = body.interview_mode === 'online' ? 'online' : body.interview_mode === 'walkin' ? 'walkin' : null;
   if (!interview_mode) throw new ServiceError(400, 'Please choose your preferred interview mode (walk-in or online)');
   return withApplyLock(`${email}|${phoneKey(phone)}`, async () => {
@@ -374,6 +389,7 @@ export async function submitApplication(db: Knex, jobPublicId: string, body: any
     location: clip(body.location, 120), education: clip(body.education, 200), experience_years: years,
     company: clip(body.company, 160), skills: clip(body.skills, 2000), current_ctc, expected_ctc, interview_mode,
     resume_file: resume.file, resume_name: clip(resume.name, 200), resume_mime: resume.mime,
+    portfolio_url: portfolio_url || null, portfolio_file: portfolio?.file ?? null, portfolio_name: portfolio ? clip(portfolio.name, 200) : null,
     status: 'prelim_pending', interview_hash: sha(interviewToken), interview_expires_at: expires,
   });
   await log(db, { application_id: Number(id), action: 'applied', to: 'prelim_pending', actor: null });
@@ -451,8 +467,8 @@ export async function renewInterviewLink(db: Knex, actor: Actor, appId: number, 
   const s = await getSettings(db);
   const expires = new Date(Date.now() + s.interview_link_days * 86_400_000);
   let token: string | null = null;
-  if (mode === 'new' || !a.interview_hash) { token = newToken(); await db('rec_applications').where({ id: appId }).update({ interview_hash: sha(token), interview_expires_at: expires, updated_at: new Date() }); }
-  else await db('rec_applications').where({ id: appId }).update({ interview_expires_at: expires, updated_at: new Date() });
+  if (mode === 'new' || !a.interview_hash) { token = newToken(); await db('rec_applications').where({ id: appId }).update({ interview_hash: sha(token), interview_expires_at: expires, interview_reminded_at: null, interview_final_reminded_at: null, updated_at: new Date() }); }
+  else await db('rec_applications').where({ id: appId }).update({ interview_expires_at: expires, interview_reminded_at: null, interview_final_reminded_at: null, updated_at: new Date() });
   // An interview already started keeps its questions and timer: only the way in changes
   await log(db, { application_id: appId, action: token ? 'interview_link_renewed' : 'interview_link_extended', from: a.status, to: a.status, actor, comment: `valid until ${dmy(expires.toISOString())}` });
   const job = await db('rec_jobs').where({ id: a.job_id }).first('title');
@@ -528,6 +544,7 @@ export async function act(db: Knex, actor: Actor, appId: number, action: Decisio
     interviewToken = newToken();
     patch.interview_hash = sha(interviewToken);
     patch.interview_expires_at = new Date(Date.now() + s.interview_link_days * 86_400_000);
+    patch.interview_reminded_at = null; patch.interview_final_reminded_at = null;   // a new window gets its own reminders
   }
   if (to === 'rejected') patch.interview_hash = null;   // an open interview link stops working
   // Guarded by the current status, so two reviewers acting at once cannot both move it
@@ -1104,6 +1121,7 @@ export interface Mailer {
   selected(a: any, job: string): Promise<string | void>;
   rejected?(a: any, job: string): Promise<string | void>;
   welcome(a: any, job: string, link: string): Promise<string | void>;
+  interviewReminder?(a: any, job: string, link: string, expires: Date, final: boolean): Promise<string | void>;
 }
 // Day-month-year in every email and history line (yyyy-mm-dd → dd-mm-yyyy)
 export const dmy = (d: any) => String(d ?? '').slice(0, 10).split('-').reverse().join('-');
@@ -1159,9 +1177,61 @@ export const defaultMailer: Mailer = {
     `Hi ${a.name},\n\nYour final interview for ${job} has been cancelled${reason ? ` (${reason})` : ''}. We will share a new time with you soon.\n\nReference: ${a.ref}`),
   rejected: (a, job) => sendMail({ email: a.email, name: a.name }, `Your application for ${job}`,
     `Hi ${a.name},\n\nThank you for your interest in ${job} and for the time you gave to our hiring process (reference ${a.ref}).\n\nAfter careful consideration, we will not be moving forward with your application at this time. This was not an easy decision.\n\nYou can apply for other open roles any time. For this same role, you can apply again after three months.\n\nWe wish you the very best.`, '', undefined, true),
+  interviewReminder: (a, job, link, expires, final) => sendMail({ email: a.email, name: a.name }, final ? `Final reminder: your video interview for ${job}` : `Reminder: your video interview for ${job}`, reminderText(a, job, link, expires, final)),
   selected: (a, job) => sendMail({ email: a.email, name: a.name }, `Congratulations! You've been shortlisted for ${job}`,
     `Hi ${a.name},\n\nWe're delighted to let you know that you have been shortlisted for ${job}. Our team will contact you shortly about the next steps.\n\nReference: ${a.ref}`, undefined, undefined, true),
 };
+
+// ── Video interview reminders: nothing for the first 2 days, a reminder on day 3, a final one with 24 hours left, ──
+// and when the link runs out (7 days by default) the application is rejected. By email, and on WhatsApp to the
+// number they applied with. Runs every hour; each step happens once (the *_at columns).
+const ivLink = (token: string) => `${site()}/careers/interview/${token}`;
+const istWhen = (d: Date) => d.toLocaleString('en-IN', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+function reminderText(a: any, job: string, link: string, expires: Date, final: boolean) {
+  const first = clip(a.name, 60).split(' ')[0] || 'there';
+  return final
+    ? `Hi ${first},\n\nThis is your final reminder: you have a 24-hour window to take your video interview for ${job} (reference ${a.ref}). If it is not taken by ${istWhen(expires)} (IST), your application will be rejected.\n\nTake it here (laptop or desktop, camera and microphone needed):\n${link}`
+    : `Hi ${first},\n\nThank you for applying for ${job} (reference ${a.ref}). Your short video interview is still waiting for you.\n\nTake it here (laptop or desktop, camera and microphone needed):\n${link}\n\nThe link is open until ${istWhen(expires)} (IST). After that the application is closed.`;
+}
+const DAY = 86_400_000;
+export async function runInterviewReminders(db: Knex, now = new Date(), mail: Mailer = defaultMailer) {
+  const pending = await db('rec_applications').where({ status: 'prelim_pending' }).whereNotNull('interview_expires_at')
+    .whereNotExists(db('rec_interviews').whereRaw('rec_interviews.application_id = rec_applications.id').whereIn('status', ['in_progress', 'paused', 'submitted']));
+  for (const a of pending) {
+    const expires = toDate(a.interview_expires_at); const left = expires.getTime() - now.getTime();
+    const job = (await db('rec_jobs').where({ id: a.job_id }).first('title'))?.title ?? 'the role';
+    if (left <= 0) {
+      // Only after the final warning went out: links that ran out before these reminders existed are left to staff
+      if (!a.interview_final_reminded_at) continue;
+      // Out of time: rejected, like a reviewer's rejection (email, link closed), guarded so it happens once
+      if (!(await db('rec_applications').where({ id: a.id, status: 'prelim_pending' }).update({ status: 'rejected', interview_hash: null, updated_at: now }))) continue;
+      await log(db, { application_id: a.id, action: 'reject', from: 'prelim_pending', to: 'rejected', actor: null, comment: 'Video interview not taken within the time allowed' });
+      const sent = await mail.rejected?.(a, job);
+      if (sent) await log(db, { application_id: a.id, action: 'email', actor: null, comment: `Rejection email ${sent}` });
+      continue;
+    }
+    const final = left <= DAY;
+    const column = final ? 'interview_final_reminded_at' : 'interview_reminded_at';
+    if (a[column] || (!final && left > 5 * DAY)) continue;   // silent for the first 2 days of 7
+    if (!final && a.interview_final_reminded_at) continue;
+    // Claim the step first, so two servers or a slow pass never send it twice
+    if (!(await db('rec_applications').where({ id: a.id }).whereNull(column).update({ [column]: now }))) continue;
+    const token = newToken();   // only the scrambled form of the old link is stored, so a fresh one is sent
+    await db('rec_applications').where({ id: a.id }).update({ interview_hash: sha(token) });
+    const link = ivLink(token);
+    const sent = await mail.interviewReminder?.(a, job, link, expires, final);
+    await log(db, { application_id: a.id, action: 'email', actor: null, comment: `${final ? 'Final interview reminder' : 'Interview reminder'} email ${sent ?? ''}` });
+    const num = whatsappJid(a.whatsapp || a.phone);
+    if (num) {
+      const text = reminderText(a, job, link, expires, final);
+      await db('whatsapp_outbox').insert({
+        event_key: `rec-${final ? 'final' : 'first'}-reminder:${a.id}`, kind: 'recruitment', task_id: 0,
+        payload: JSON.stringify({ text, caption: text, mentions: [], tags: [], to: num.jid }),
+        status: 'pending', attempts: 0, next_attempt_at: now, created_at: now,
+      }).catch((e: any) => { if (!/unique|duplicate/i.test(String(e?.message))) throw e; });
+    }
+  }
+}
 
 // ── Retention: recordings older than the configured number of days are deleted (files only; the record stays) ──
 export async function purgeOldRecordings(db: Knex, now = new Date()): Promise<number> {
@@ -1188,7 +1258,7 @@ export async function deleteCandidate(db: Knex, appId: number, actor: Actor | nu
     if (iv) await trx('rec_interviews').where({ id: iv.id }).whereNull('recording_deleted_at').update({ recording_deleted_at: new Date(), final_file: null, processing_status: null });
   });
   await log(db, { application_id: appId, action: 'data_deleted', actor, comment: 'Resume and interview recordings deleted' });
-  const files = [path.join(resumeDir(), a.resume_file), ...(iv ? [path.join(storageDir(), 'recordings', String(iv.id))] : [])];
+  const files = [path.join(resumeDir(), a.resume_file), ...(a.portfolio_file ? [path.join(resumeDir(), a.portfolio_file)] : []), ...(iv ? [path.join(storageDir(), 'recordings', String(iv.id))] : [])];
   for (const f of files) {
     try { fs.rmSync(f, { recursive: true, force: true }); }
     catch { console.error(`[recruitment] file clean-up failed for ${a.ref}; remove it by hand from the recruitment storage`); }
@@ -1502,7 +1572,7 @@ export async function deleteCandidates(db: Knex, actor: Actor, ids: number[]) {
 // No fallback: without the server secret, links are refused rather than signed with a guessable key
 const secret = () => { const s = process.env.JWT_SECRET; if (!s) throw new ServiceError(500, 'Media links are not configured on this server'); return s; };
 // Recordings: long enough to watch a whole interview without the link running out (the page also re-fetches on expiry)
-export function signMedia(kind: 'recording' | 'audio' | 'final' | 'resume', id: number, seg: number, ttlSec = kind === 'resume' ? 600 : 4 * 3600) {
+export function signMedia(kind: 'recording' | 'audio' | 'final' | 'resume' | 'portfolio', id: number, seg: number, ttlSec = kind === 'resume' || kind === 'portfolio' ? 600 : 4 * 3600) {
   const exp = Math.floor(Date.now() / 1000) + ttlSec;
   const sig = crypto.createHmac('sha256', secret()).update(`${kind}:${id}:${seg}:${exp}`).digest('base64url');
   return `${kind}/${id}/${seg}?exp=${exp}&sig=${sig}`;

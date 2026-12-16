@@ -172,11 +172,17 @@ async function insertRow(db: Knex, row: { event_key: string; kind: string; task_
   } catch (err: any) { if (/unique|duplicate/i.test(String(err?.message))) return false; throw err; }
 }
 
+// The site address used in links sent out (null when not configured)
+export function shareLinkBase(): string | null {
+  const site = String(process.env.FRONTEND_URL || process.env.PUBLIC_APP_URL || '').split(',')[0].trim().replace(/\/+$/, '');
+  return /^https?:\/\//.test(site) ? site : null;
+}
+
 // The task's share page (the same link Loop's Share button gives), so people can open it straight from WhatsApp.
 // Made once per task and reused; none when the site address isn't configured.
 export async function shareLink(db: Knex, taskId: number): Promise<string | null> {
-  const site = String(process.env.FRONTEND_URL || process.env.PUBLIC_APP_URL || '').split(',')[0].trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//.test(site)) return null;
+  const site = shareLinkBase();
+  if (!site) return null;
   let row = await db('task_share_tokens').where({ task_id: taskId }).first('token').catch(() => null);
   if (!row) {
     const token = (await import('crypto')).randomBytes(32).toString('hex');

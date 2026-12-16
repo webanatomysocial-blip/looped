@@ -12,6 +12,9 @@ export default defineConfig({
   build: {
     outDir: '../backend/public',
     emptyOutDir: true,
+    // One stylesheet for the whole app, as before code splitting: pages share classes (.modal, .form-input…) defined
+    // in other pages' CSS, and per-page CSS left them unstyled. Only the JavaScript is split per page.
+    cssCodeSplit: false,
   },
   server: {
     host: true,

@@ -675,6 +675,13 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
           <div><div className="rec-filebox__label">Resume</div><div className="rec-filebox__name">{a.resume_name || 'Resume'}</div></div>
           <div className="rec-actions"><button className="btn-primary" onClick={() => resume()}>View</button><button className="btn-secondary" onClick={() => resume(true)}>Download</button></div>
         </div>
+        {(a.portfolio_url || a.has_portfolio_file) && <div className="rec-filebox">
+          <div><div className="rec-filebox__label">Portfolio</div><div className="rec-filebox__name">{a.portfolio_name || a.portfolio_url}</div></div>
+          <div className="rec-actions">
+            {/^https?:\/\//i.test(a.portfolio_url ?? '') && <a className="btn-primary" href={a.portfolio_url} target="_blank" rel="noopener noreferrer">Open link</a>}
+            {a.has_portfolio_file && <button className={a.portfolio_url ? 'btn-secondary' : 'btn-primary'} onClick={async () => { try { const r = await api.portfolioLink(id); window.open(r.data.url, '_blank', 'noopener'); } catch (e) { notify(err(e), 'bad'); } }}>View PDF</button>}
+          </div>
+        </div>}
         <div className="rec-groups">
           <Facts title="Contact" rows={[['Email', a.email], ['Phone', a.phone], ['Location', a.location]]} />
           <Facts title="Background" rows={[['Qualification', a.education], ['Relevant experience', `${Number(a.experience_years)} years`], ['Company', a.company]]} />

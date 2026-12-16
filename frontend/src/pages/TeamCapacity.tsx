@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import TaskViewDrawer from '../components/UI/TaskViewDrawer';
 import { RefreshCw, Users } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
-import PerformanceStats from '../components/UI/PerformanceStats';
+import TeamAnalytics from '../components/UI/TeamAnalytics';
 
 const PAGE_SIZE = 1e9;   // one scrolling list, no pages
 import Avatar from '../components/UI/Avatar';
@@ -25,7 +25,7 @@ function fmtSeconds(sec: number) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-type Period = 'today' | '7d' | '30d' | 'custom';
+type Period = 'today' | 'week' | 'month' | 'last_month' | '90d' | 'custom';
 type SubTab = 'capacity' | 'reworks' | 'escalations' | 'assigned' | 'pending';
 type Item = { id: number; title: string; project_name: string | null; due_date: string | null; status: string; stage?: string | null; at?: number; by?: string | null; reason?: string | null; kind?: 'overdue' | 'late' | 'overtime'; days_late?: number; over_seconds?: number; estimate_seconds?: number; accepted?: boolean; seconds?: number };
 interface MemberStats {
@@ -35,7 +35,16 @@ interface MemberStats {
 }
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
-const PERIODS: { key: Period; label: string }[] = [{ key: 'today', label: 'Today' }, { key: '7d', label: 'Last 7 days' }, { key: '30d', label: 'Last 30 days' }, { key: 'custom', label: 'Custom' }];
+const PERIODS: { key: Period; label: string }[] = [{ key: 'today', label: 'Today' }, { key: 'week', label: 'This week' }, { key: 'month', label: 'This month' }, { key: 'last_month', label: 'Last month' }, { key: '90d', label: 'Last 3 months' }, { key: 'custom', label: 'Custom' }];
+function periodRange(p: Period, from: string, to: string): [string, string] {
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth(), today = ymd(now);
+  if (p === 'today') return [today, today];
+  if (p === 'week') { const d = new Date(now); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return [ymd(d), today]; }
+  if (p === 'month') return [ymd(new Date(y, m, 1)), today];
+  if (p === 'last_month') return [ymd(new Date(y, m - 1, 1)), ymd(new Date(y, m, 0))];
+  if (p === '90d') return [daysAgo(89), today];
+  return [from, to];
+}
 const fmtDur = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), x = sec % 60; return h ? `${h}h ${m}m` : m ? `${m}m ${x}s` : `${x}s`; };
 const hrs = (sec: number) => (sec < 3600 ? `${Math.round(sec / 60)}m` : `${(sec / 3600).toFixed(1)}h`);
 
@@ -50,7 +59,7 @@ export default function TeamCapacityPage() {
   const [expanded, setExpanded] = useState<number | null>(null);
   const [podTab, setPodTab] = useState<'all' | 'pod1' | 'pod2'>('all');
   const [page, setPage] = useState(1);
-  const [period, setPeriod] = useState<Period>('today');
+  const [period, setPeriod] = useState<Period>('month');
   const [customFrom, setCustomFrom] = useState(daysAgo(7));
   const [customTo, setCustomTo] = useState(ymd(new Date()));
   const [stats, setStats] = useState<MemberStats[] | null>(null);
@@ -58,8 +67,7 @@ export default function TeamCapacityPage() {
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [subTab, setSubTab] = useState<SubTab>('capacity');
   const [viewTask, setViewTask] = useState<number | null>(null);
-  const [mode, setMode] = useState<'live' | 'stats'>('live');
-  const range = period === 'today' ? [ymd(new Date()), ymd(new Date())] : period === '7d' ? [daysAgo(6), ymd(new Date())] : period === '30d' ? [daysAgo(29), ymd(new Date())] : [customFrom, customTo];
+  const range = periodRange(period, customFrom, customTo);
   const customInvalid = period === 'custom' && (!customFrom || !customTo || customTo < customFrom);
   const dateFilter = '';
   const showOverdue = false;
@@ -105,11 +113,6 @@ export default function TeamCapacityPage() {
     <Layout>
       <div className="page-wrap">
 
-        <div className="filter-bar" role="tablist" aria-label="View" style={{ marginBottom: 12 }}>
-          <button role="tab" aria-selected={mode === 'live'} className={`filter-tab${mode === 'live' ? ' active' : ''}`} onClick={() => setMode('live')}>Live</button>
-          <button role="tab" aria-selected={mode === 'stats'} className={`filter-tab${mode === 'stats' ? ' active' : ''}`} onClick={() => setMode('stats')}>Statistics</button>
-        </div>
-        {mode === 'stats' ? <><h2 className="page-title" style={{ marginBottom: 12 }}>Team statistics</h2><PerformanceStats /></> : <>
         {/* Page header */}
         <div className="tc-page-header">
           <div>
@@ -138,11 +141,9 @@ export default function TeamCapacityPage() {
               </div>
             )}
             {isAdmin && <span aria-hidden style={{ width: 1, height: 22, background: 'var(--sand-border)' }} />}
-            <div className="filter-bar" role="tablist" aria-label="Period">
-              {PERIODS.map((p) => (
-                <button key={p.key} role="tab" aria-selected={period === p.key} className={`filter-tab${period === p.key ? ' active' : ''}`} onClick={() => setPeriod(p.key)}>{p.label}</button>
-              ))}
-            </div>
+            <select className="form-input" aria-label="Period" style={{ width: 150, fontSize: 13, padding: '7px 10px' }} value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
+              {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+            </select>
             {period === 'custom' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <input type="date" className="form-input" aria-label="From" style={{ width: 145, fontSize: 12, padding: '7px 10px' }} value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)} />
@@ -172,17 +173,22 @@ export default function TeamCapacityPage() {
             <div className="tc-summary-div" />
             <div className="tc-summary-stat">
               <span className="tc-summary-val">{fmtHrs(totalTracked)}<span className="tc-summary-unit"> hrs</span></span>
-              <span className="tc-summary-lbl">Tracked today (total)</span>
+              <span className="tc-summary-lbl">Tracked today</span>
             </div>
             <div className="tc-summary-div" />
             <div className="tc-summary-stat">
               <span className="tc-summary-val">{totalTasks}</span>
-              <span className="tc-summary-lbl">Open tickets</span>
+              <span className="tc-summary-lbl">Open tickets now</span>
             </div>
           </div>
         )}
 
 
+        {!customInvalid && <TeamAnalytics from={range[0]} to={range[1]} pod={isAdmin && podTab !== 'all' ? podTab : undefined}
+          onOpenPerson={(id) => { setSelectedId(id); setSubTab('capacity'); document.getElementById('tc-person')?.scrollIntoView({ behavior: 'smooth' }); }} />}
+
+        <h3 id="tc-person" className="ta-section-title">Person detail · {periodLabel}</h3>
+        <p className="page-subtitle" style={{ margin: '0 0 10px' }}>Their tickets, time per day, reworks, escalations and what is pending.</p>
         {statsError && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>{statsError}</p>}
         {customInvalid && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>Pick a start date and an end date on or after it.</p>}
         {!stats && !statsError && !customInvalid && <p className="page-subtitle" style={{ marginTop: 32, textAlign: 'center' }}>Loading team data…</p>}
@@ -414,7 +420,6 @@ export default function TeamCapacityPage() {
             )}
           </>
         )}
-        </>}
         {viewTask && <TaskViewDrawer taskId={viewTask} onClose={() => setViewTask(null)} />}
       </div>
     </Layout>

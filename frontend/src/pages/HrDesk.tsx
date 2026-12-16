@@ -20,12 +20,12 @@ const day = (v: string) => fmtDate(v, '');
 const when = (v: string) => fmtDateTime(v, '');
 const CATEGORY: Record<string, string> = { personal: 'Personal', employment: 'Employment', it_declaration: 'IT declaration' };
 
-export default function HrDesk() {
+export default function HrDesk({ initialTab = 'announcements' }: { initialTab?: Tab }) {
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
   const canManage = isAdmin || user?.role === 'manager';
   const mayActOn = (role?: string) => isAdmin || (user?.role === 'manager' && role === 'employee');
-  const [tab, setTab] = useState<Tab>('announcements');
+  const [tab, setTab] = useState<Tab>(initialTab);
   const [announcements, setAnnouncements] = useState<any[]>([]);
   const [documents, setDocuments] = useState<any[]>([]);
   const [expenses, setExpenses] = useState<any[]>([]);

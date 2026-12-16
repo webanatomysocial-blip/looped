@@ -6,7 +6,7 @@ import {
   RiGroupLine, RiAlarmWarningLine, RiUserVoiceLine, RiSettings4Line, RiLogoutBoxRLine,
   RiMagicLine, RiLayoutGridLine, RiCloseLine, RiSearchEyeLine,
   RiHeartPulseLine, RiFileCheckLine, RiMegaphoneLine, RiLightbulbFlashLine,
-  RiMailAddLine, RiMapPin2Line, RiTicket2Line, RiRobot2Line, RiCalendarLine, RiTimeLine, RiUserSearchLine, RiCalendarEventLine, RiFingerprintLine, RiSuitcaseLine, RiCustomerService2Line, RiMoneyRupeeCircleLine,
+  RiMailAddLine, RiMapPin2Line, RiTicket2Line, RiRobot2Line, RiCalendarLine, RiTimeLine, RiUserSearchLine, RiCalendarEventLine, RiFingerprintLine, RiSuitcaseLine, RiCustomerService2Line, RiMoneyRupeeCircleLine, RiLifebuoyLine, RiTeamLine, RiTodoLine,
 } from 'react-icons/ri';
 import { useAuth } from '../../contexts/AuthContext';
 import { notificationsApi, messagesApi } from '../../services/api';
@@ -16,6 +16,7 @@ import { passesCategoryGate } from '../../utils/pageAccess';
 
 type NavItem = { to: string; icon: React.ElementType; label: string };
 type NavGroup = { top: NavItem[]; more: NavItem[] };
+const HR_PATHS = ['/attendance', '/leave', '/regularisation', '/holidays', '/payroll', '/hr-desk', '/help-desk'];
 
 const NAV: Record<Role, NavGroup> = {
   admin: {
@@ -25,6 +26,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/tasks',              icon: RiCheckboxLine,   label: 'Tickets' },
       { to: '/team-capacity',      icon: RiHeartPulseLine, label: 'Team Capacity' },
       { to: '/calendar',           icon: RiCalendarLine,   label: 'Calendar' },
+      { to: '/todos',              icon: RiTodoLine,       label: 'To-do' },
       { to: '/approvals',          icon: RiThumbUpLine,    label: 'Approvals' },
       { to: '/assets',             icon: RiArchiveLine,    label: 'Assets' },
       { to: '/messages',           icon: RiChat1Line,      label: 'Messages' },
@@ -48,6 +50,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/attendance',         icon: RiFingerprintLine, label: 'Attendance' },
       { to: '/leave',              icon: RiSuitcaseLine,   label: 'Leave' },
       { to: '/hr-desk',            icon: RiCustomerService2Line, label: 'HR desk' },
+      { to: '/help-desk',          icon: RiLifebuoyLine,   label: 'Help desk' },
       { to: '/payroll',            icon: RiMoneyRupeeCircleLine, label: 'Payroll' },
       { to: '/holidays',           icon: RiCalendarEventLine, label: 'Holidays' },
     ],
@@ -59,6 +62,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/tasks',              icon: RiCheckboxLine,   label: 'Tickets' },
       { to: '/team-capacity',      icon: RiHeartPulseLine, label: 'Team Capacity' },
       { to: '/calendar',           icon: RiCalendarLine,   label: 'Calendar' },
+      { to: '/todos',              icon: RiTodoLine,       label: 'To-do' },
       { to: '/approvals',          icon: RiThumbUpLine,    label: 'Approvals' },
       { to: '/assets',             icon: RiArchiveLine,    label: 'Assets' },
       { to: '/messages',           icon: RiChat1Line,      label: 'Messages' },
@@ -78,6 +82,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/attendance',         icon: RiFingerprintLine, label: 'Attendance' },
       { to: '/leave',              icon: RiSuitcaseLine,   label: 'Leave' },
       { to: '/hr-desk',            icon: RiCustomerService2Line, label: 'HR desk' },
+      { to: '/help-desk',          icon: RiLifebuoyLine,   label: 'Help desk' },
       { to: '/payroll',            icon: RiMoneyRupeeCircleLine, label: 'Payroll' },
       { to: '/holidays',           icon: RiCalendarEventLine, label: 'Holidays' },
     ],
@@ -87,6 +92,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/dashboard',          icon: RiDashboardLine,  label: 'Dashboard' },
       { to: '/tasks',              icon: RiCheckboxLine,   label: 'Tickets' },
       { to: '/calendar',           icon: RiCalendarLine,   label: 'Calendar' },
+      { to: '/todos',              icon: RiTodoLine,       label: 'To-do' },
       { to: '/approvals',          icon: RiThumbUpLine,    label: 'Approvals' },
       { to: '/assets',             icon: RiArchiveLine,    label: 'Assets' },
       { to: '/messages',           icon: RiChat1Line,      label: 'Messages' },
@@ -101,6 +107,7 @@ const NAV: Record<Role, NavGroup> = {
       { to: '/attendance',         icon: RiFingerprintLine, label: 'Attendance' },
       { to: '/leave',              icon: RiSuitcaseLine,   label: 'Leave' },
       { to: '/hr-desk',            icon: RiCustomerService2Line, label: 'HR desk' },
+      { to: '/help-desk',          icon: RiLifebuoyLine,   label: 'Help desk' },
       { to: '/payroll',            icon: RiMoneyRupeeCircleLine, label: 'Payroll' },
       { to: '/holidays',           icon: RiCalendarEventLine, label: 'Holidays' },
     ],
@@ -123,8 +130,9 @@ export default function Sidebar() {
   const [unread, setUnread] = useState(0);
   const [unreadMsg, setUnreadMsg] = useState(0);
   const [tooltip, setTooltip] = useState<string | null>(null);
-  const [showMore, setShowMore] = useState(false);
+  const [open, setOpen] = useState<null | 'more' | 'hr'>(null);
   const moreRef = useRef<HTMLDivElement>(null);
+  const hrRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!user || user.role === 'client') return;
@@ -144,9 +152,8 @@ export default function Sidebar() {
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (moreRef.current && !moreRef.current.contains(e.target as Node)) {
-        setShowMore(false);
-      }
+      const t = e.target as Node;
+      if (!moreRef.current?.contains(t) && !hrRef.current?.contains(t)) setOpen(null);
     };
     document.addEventListener('mousedown', handler);
     return () => document.removeEventListener('mousedown', handler);
@@ -163,6 +170,7 @@ export default function Sidebar() {
     { to: '/tasks',              icon: RiCheckboxLine,       label: 'Tickets',          section: 'top' },
     { to: '/team-capacity',      icon: RiHeartPulseLine,     label: 'Team Capacity',  section: 'top' },
     { to: '/calendar',           icon: RiCalendarLine,       label: 'Calendar',       section: 'top' },
+    { to: '/todos',              icon: RiTodoLine,           label: 'To-do',          section: 'top' },
     { to: '/approvals',          icon: RiThumbUpLine,        label: 'Approvals',      section: 'top' },
     { to: '/assets',             icon: RiArchiveLine,        label: 'Assets',         section: 'top' },
     { to: '/messages',           icon: RiChat1Line,          label: 'Messages',       section: 'top' },
@@ -184,6 +192,7 @@ export default function Sidebar() {
     { to: '/attendance',         icon: RiFingerprintLine,    label: 'Attendance',     section: 'more' },
     { to: '/leave',              icon: RiSuitcaseLine,       label: 'Leave',          section: 'more' },
     { to: '/hr-desk',            icon: RiCustomerService2Line, label: 'HR desk',      section: 'more' },
+    { to: '/help-desk',          icon: RiLifebuoyLine,       label: 'Help desk',      section: 'more' },
     { to: '/payroll',            icon: RiMoneyRupeeCircleLine, label: 'Payroll',      section: 'more' },
     { to: '/holidays',           icon: RiCalendarEventLine,  label: 'Holidays',       section: 'more' },
   ];
@@ -194,7 +203,7 @@ export default function Sidebar() {
   if (perms && user.role !== 'admin' && user.role !== 'client') {
     // Use master list filtered by saved permissions
     // Managers always get Users, the AI Assistant and Recruitment, whatever pages were saved for them
-    const allowed = MASTER_NAV.filter(n => perms.includes(n.to) || n.to === '/my-interviews' || n.to === '/holidays' || n.to === '/attendance' || n.to === '/leave' || n.to === '/hr-desk' || n.to === '/payroll' ||   /* holidays, attendance, leave and the HR desk are for all staff, as in HRMS */ (user.role === 'manager' && (n.to === '/admin/users' || n.to === '/admin/assistant' || n.to === '/recruitment' || n.to === '/escalations')));
+    const allowed = MASTER_NAV.filter(n => perms.includes(n.to) || n.to === '/my-interviews' || n.to === '/holidays' || n.to === '/attendance' || n.to === '/leave' || n.to === '/hr-desk' || n.to === '/help-desk' || n.to === '/todos' || n.to === '/payroll' ||   /* holidays, attendance, leave and the HR desk are for all staff, as in HRMS */ (user.role === 'manager' && (n.to === '/admin/users' || n.to === '/admin/assistant' || n.to === '/recruitment' || n.to === '/escalations')));
     top  = allowed.filter(n => n.section === 'top');
     more = allowed.filter(n => n.section === 'more');
   } else {
@@ -205,6 +214,9 @@ export default function Sidebar() {
   // Hide links the route guard would bounce (e.g. SEO for a non-SEO employee)
   top  = top.filter(n => passesCategoryGate(user, n.to));
   more = more.filter(n => passesCategoryGate(user, n.to));
+  // HR pages (from HRMS) get their own panel so More holds only the work apps
+  const hr = more.filter(n => HR_PATHS.includes(n.to)).sort((a, b) => HR_PATHS.indexOf(a.to) - HR_PATHS.indexOf(b.to));
+  more = more.filter(n => !HR_PATHS.includes(n.to));
   const initials = user.name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
 
   const renderItem = ({ to, icon: Icon, label }: NavItem) => {
@@ -243,8 +255,33 @@ export default function Sidebar() {
     );
   };
 
-  const moreIsActive = more.some(
-    ({ to }) => location.pathname === to || (to !== '/' && location.pathname.startsWith(to))
+  const isOn = (to: string) => location.pathname === to || (to !== '/' && location.pathname.startsWith(to));
+  const panel = (key: 'more' | 'hr', title: string, Icon: React.ElementType, items: NavItem[], ref: React.RefObject<HTMLDivElement>) => items.length > 0 && (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <div onMouseEnter={() => { if (open !== key) setTooltip(title); }} onMouseLeave={() => setTooltip(null)}>
+        <button
+          onClick={() => { setOpen((v) => (v === key ? null : key)); setTooltip(null); }}
+          className={`sidebar__item${open === key || items.some((n) => isOn(n.to)) ? ' active' : ''}`}
+          title={title} aria-expanded={open === key}
+        >
+          {open === key ? <RiCloseLine size={18} /> : <Icon size={18} />}
+        </button>
+        {tooltip === title && open !== key && <div className="sidebar__tooltip">{title}</div>}
+      </div>
+      {open === key && (
+        <div className="sidebar__more-panel">
+          <p className="sidebar__more-title">{title}</p>
+          <div className="sidebar__more-grid">
+            {items.map(({ to, icon: ItemIcon, label }) => (
+              <button key={to} className={`sidebar__more-item${isOn(to) ? ' active' : ''}`} onClick={() => { navigate(to); setOpen(null); }}>
+                <div className="sidebar__more-icon"><ItemIcon size={20} /></div>
+                <span className="sidebar__more-label">{label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
   );
 
   return (
@@ -261,49 +298,8 @@ export default function Sidebar() {
       <nav className="sidebar__nav">
         {top.map(renderItem)}
 
-        {/* More apps trigger */}
-        {more.length > 0 && (
-          <div ref={moreRef} style={{ position: 'relative' }}>
-            <div
-              onMouseEnter={() => { if (!showMore) setTooltip('More'); }}
-              onMouseLeave={() => setTooltip(null)}
-            >
-              <button
-                onClick={() => { setShowMore((v) => !v); setTooltip(null); }}
-                className={`sidebar__item${showMore || moreIsActive ? ' active' : ''}`}
-                title="More"
-              >
-                {showMore ? <RiCloseLine size={18} /> : <RiLayoutGridLine size={18} />}
-              </button>
-              {tooltip === 'More' && !showMore && <div className="sidebar__tooltip">More</div>}
-            </div>
-
-            {showMore && (
-              <div className="sidebar__more-panel">
-                <p className="sidebar__more-title">More apps</p>
-                <div className="sidebar__more-grid">
-                  {more.map(({ to, icon: Icon, label }) => {
-                    const isActive = location.pathname === to || (to !== '/' && location.pathname.startsWith(to));
-                    const hasNotif = label === 'Notifications' && unread > 0;
-                    return (
-                      <button
-                        key={to}
-                        className={`sidebar__more-item${isActive ? ' active' : ''}`}
-                        onClick={() => { navigate(to); setShowMore(false); }}
-                      >
-                        <div className="sidebar__more-icon">
-                          <Icon size={20} />
-                          {hasNotif && <span className="sidebar__more-notif" />}
-                        </div>
-                        <span className="sidebar__more-label">{label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        {panel('hr', 'HR', RiTeamLine, hr, hrRef)}
+        {panel('more', 'More apps', RiLayoutGridLine, more, moreRef)}
       </nav>
 
       {/* Bottom actions */}

@@ -20,7 +20,7 @@ const num = (v: unknown) => { const n = Number(v); if (!Number.isInteger(n) || n
 // cannot send the login header. The signature is only issued to a logged-in admin or manager.
 router.get('/media/:kind/:id/:seg', (req: Request, res: Response) => {
   const kind = String(req.params.kind); const id = Number(req.params.id); const seg = Number(req.params.seg);
-  if (!['recording', 'audio', 'final', 'resume'].includes(kind) || !R.checkMedia(kind, id, seg, Number(req.query.exp), String(req.query.sig ?? ''))) { res.status(403).json({ error: 'Link expired' }); return; }
+  if (!['recording', 'audio', 'final', 'resume', 'portfolio'].includes(kind) || !R.checkMedia(kind, id, seg, Number(req.query.exp), String(req.query.sig ?? ''))) { res.status(403).json({ error: 'Link expired' }); return; }
   (async () => {
     const db = getDB();
     let file: string; let mime: string; let name: string | null = null;
@@ -28,6 +28,10 @@ router.get('/media/:kind/:id/:seg', (req: Request, res: Response) => {
       const a = await db('rec_applications').where({ id }).first('resume_file', 'resume_mime', 'resume_name');
       if (!a) { res.status(404).end(); return; }
       file = path.join(R.resumeDir(), a.resume_file); mime = a.resume_mime || 'application/octet-stream'; name = a.resume_name;
+    } else if (kind === 'portfolio') {
+      const a = await db('rec_applications').where({ id }).first('portfolio_file', 'portfolio_name');
+      if (!a?.portfolio_file) { res.status(404).end(); return; }
+      file = path.join(R.resumeDir(), a.portfolio_file); mime = 'application/pdf'; name = a.portfolio_name;
     } else if (kind === 'final') {
       const iv = await db('rec_interviews as i').join('rec_applications as a', 'a.id', 'i.application_id').where('i.id', id).first('i.final_file', 'i.recording_deleted_at', 'a.ref', 'a.name');
       if (!iv?.final_file || iv.recording_deleted_at) { res.status(404).end(); return; }
@@ -184,10 +188,10 @@ router.get('/applications/:id', run(async (req) => {
   }
   const identity = await R.identityMatches(db, a);
 
-  const { access_hash, interview_hash, resume_file, current_ctc, expected_ctc, ...safe } = a;
+  const { access_hash, interview_hash, resume_file, portfolio_file, current_ctc, expected_ctc, ...safe } = a;
   if (req.user!.role === 'admin') Object.assign(safe, { current_ctc, expected_ctc });   // salary: admins only
   return {
-    ...safe, status_label: R.STATUS_LABEL[a.status] ?? a.status, schedule_defaults: R.OFFICE, job, history, evaluations, schedules, reschedule_requests, interview, identity,
+    ...safe, has_portfolio_file: !!portfolio_file, status_label: R.STATUS_LABEL[a.status] ?? a.status, schedule_defaults: R.OFFICE, job, history, evaluations, schedules, reschedule_requests, interview, identity,
     interviewer_feedback: await (await import('../services/interviewFeedback')).feedbackFor(db, id),
     interview_issues: await (await import('../services/interviewFeedback')).issuesFor(db, id),
     // What this person may do now: the same rules the server applies
@@ -214,6 +218,12 @@ router.get('/applications/:id/resume-link', run(async (req) => {
   if (!(await getDB()('rec_applications').where({ id }).first('id'))) throw new ServiceError(404, 'Application not found');
   await R.audit(getDB(), { application_id: id, action: 'resume_opened', actor: actor(req) });   // who looked, never the link
   return { url: `/api/recruitment/media/${R.signMedia('resume', id, 0)}` };
+}));
+router.get('/applications/:id/portfolio-link', run(async (req) => {
+  const id = num(req.params.id);
+  if (!(await getDB()('rec_applications').where({ id }).whereNotNull('portfolio_file').first('id'))) throw new ServiceError(404, 'No portfolio file');
+  await R.audit(getDB(), { application_id: id, action: 'resume_opened', actor: actor(req), comment: 'portfolio' });
+  return { url: `/api/recruitment/media/${R.signMedia('portfolio', id, 0)}` };
 }));
 router.get('/interviews/:id/recording-links', run(async (req) => {
   const iv = await getDB()('rec_interviews').where({ id: num(req.params.id) }).first('id', 'application_id', 'segments', 'recording_deleted_at', 'final_file', 'processing_status');

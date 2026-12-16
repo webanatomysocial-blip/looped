@@ -162,6 +162,8 @@ app.use('/api/regularisation', regularisationRoutes);
 app.use('/api/assistant', assistantRoutes);
 // Recruitment: internal (admins and managers) and the public careers pages
 app.use('/api/my-interviews', require('./routes/myInterviews').default);
+app.use('/api/todos', require('./routes/todos').default);
+app.use('/api/public/todo', require('./routes/todos').publicTodoRouter);
 app.use('/api/escalations', require('./routes/escalations').default);
 app.use('/api/recruitment', require('./routes/recruitment').default);
 app.use('/api/public/careers', require('./routes/publicRecruitment').default);
@@ -295,9 +297,15 @@ initDB()
     // A rejection email that failed to send (e.g. a Gmail login problem) is retried every hour, up to 5 times
     const retryMail = () => require('./scripts/resendRejections').retryFailedRejections(getDB()).catch(() => console.error('[recruitment] email retry failed'));
     setInterval(retryMail, 3600_000).unref();
+    // Video interview reminders (day 3, last 24 hours) and closing applications whose interview was never taken
+    const remind = () => require('./services/recruitment').runInterviewReminders(getDB()).catch(() => console.error('[recruitment] interview reminders failed'));
+    remind(); setInterval(remind, 3600_000).unref();
     // Stages finished after hours are handed to the next person at 9 am on the next working day (checked every minute)
     const release = () => require('./services/xlr8').releaseHeldTickets(getDB()).catch(() => console.error('[xlr8] held ticket release failed'));
     release(); setInterval(release, 60_000).unref();
+    // To-do alarms: due ones are sent to the owner on WhatsApp (checked every minute)
+    const alarms = () => require('./services/todos').runTodoAlarms(getDB()).catch(() => console.error('[todos] alarms failed'));
+    alarms(); setInterval(alarms, 60_000).unref();
     // Task timers left running at night are stopped (at the clock-out time when there is one)
     setInterval(() => require('./services/tasks').stopForgottenTimers(getDB()).catch(() => console.error('[timers] night stop failed')), 10 * 60_000).unref();
     // Recordings that were being built when the server stopped are built again (their uploaded chunks are kept)

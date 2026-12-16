@@ -21,8 +21,8 @@ before(async () => {
   for (const [u, ph] of [[U.iv, '+919000000001'], [U.iv2, '+919000000002']] as any) await db()('assistant_identities').insert({ user_id: u, channel: 'whatsapp', external_sender_id: ph, status: 'active', active_sender_key: `whatsapp:${ph}`, active_user_key: `${u}:whatsapp`, linked_via: 'admin', verified_at: new Date() });
   const [role] = await db()('rec_roles').insert({ name: 'IV role' });
   await db()('rec_questions').insert({ department_id: role, category: 'G', text: 'Q1', active: true });
-  const [jid] = await db()('rec_jobs').insert({ public_id: 'iv-job', title: 'Designer', role_id: role, status: 'published' });
-  const { ref } = await R.submitApplication(db(), 'iv-job', { name: 'Asha Candidate', email: 'asha@x.test', phone: '9811111111', experience_years: 2, current_ctc: '4', expected_ctc: '6', interview_mode: 'walkin' }, { file: 'r.pdf', name: 'r.pdf', mime: 'application/pdf' }, noMail);
+  const [jid] = await db()('rec_jobs').insert({ public_id: 'iv-job', title: 'Designer', role_id: role, status: 'published' });  // portfolio given below
+  const { ref } = await R.submitApplication(db(), 'iv-job', { name: 'Asha Candidate', email: 'asha@x.test', phone: '9811111111', experience_years: 2, current_ctc: '4', expected_ctc: '6', interview_mode: 'walkin', portfolio_url: 'https://behance.net/asha' }, { file: 'r.pdf', name: 'r.pdf', mime: 'application/pdf' }, noMail);
   U.app = await db()('rec_applications').where({ ref }).first();
   void jid;
   await db()('rec_applications').where({ id: U.app.id }).update({ status: 'prelim_approved' });
@@ -240,8 +240,8 @@ test('an admin taking an interview sees the other interviewers\' feedback and de
   const ada = { id: Number(aid), role: 'admin', name: 'Ada Admin' };
   const [role] = await db()('rec_roles').insert({ name: 'admin iv role' });
   await db()('rec_questions').insert({ department_id: role, category: 'G', text: 'Q1', active: true });
-  await db()('rec_jobs').insert({ public_id: 'adm-job', title: 'Designer', role_id: role, status: 'published' });
-  const { ref } = await R.submitApplication(db(), 'adm-job', { name: 'Decide Me', email: 'decide@x.test', phone: '9855555555', experience_years: 2, current_ctc: '4', expected_ctc: '6', interview_mode: 'walkin' }, { file: 'd.pdf', name: 'd.pdf', mime: 'application/pdf' }, noMail);
+  await db()('rec_jobs').insert({ public_id: 'adm-job', title: 'Designer', role_id: role, status: 'published' });  // portfolio given below
+  const { ref } = await R.submitApplication(db(), 'adm-job', { name: 'Decide Me', email: 'decide@x.test', phone: '9855555555', experience_years: 2, current_ctc: '4', expected_ctc: '6', interview_mode: 'walkin', portfolio_url: 'https://behance.net/d' }, { file: 'd.pdf', name: 'd.pdf', mime: 'application/pdf' }, noMail);
   const app = await db()('rec_applications').where({ ref }).first();
   await db()('rec_applications').where({ id: app.id }).update({ status: 'prelim_approved' });
   await R.schedule(db(), ada as any, app.id, { type: 'walkin', date: '2030-10-01', start_time: '10:00', end_time: '10:30', address: 'Office', interviewer_ids: [ada.id, U.iv] }, noMail);

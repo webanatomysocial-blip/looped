@@ -45,6 +45,14 @@ export const authApi = {
   resetPassword: (token: string, password: string) => api.post('/auth/reset-password', { token, password }),
 };
 
+export const todosApi = {
+  list: () => api.get('/todos'),
+  create: (body: { title: string; remind_at: string | null }) => api.post('/todos', body),
+  update: (id: number, body: { title?: string; remind_at?: string | null; done?: boolean }) => api.patch(`/todos/${id}`, body),
+  remove: (id: number) => api.delete(`/todos/${id}`),
+  snooze: (id: number, minutes: number) => api.post(`/todos/${id}/snooze`, { minutes }),
+};
+
 export const escalationsApi = {
   list: (status?: string) => api.get('/escalations', { params: { status } }),
   counts: () => api.get('/escalations/counts'),
@@ -520,6 +528,7 @@ export const recruitmentApi = {
   application: (id: number) => api.get(`/recruitment/applications/${id}`),
   decide: (id: number, action: 'approve' | 'reject' | 'reopen', comment?: string) => api.post(`/recruitment/applications/${id}/decision`, { action, comment }),
   resumeLink: (id: number) => api.get(`/recruitment/applications/${id}/resume-link`),
+  portfolioLink: (id: number) => api.get(`/recruitment/applications/${id}/portfolio-link`),
   recordingLinks: (interviewId: number) => api.get(`/recruitment/interviews/${interviewId}/recording-links`),
   videoEvaluators: (appId: number) => api.get(`/recruitment/applications/${appId}/video-evaluators`),
   setVideoEvaluators: (appId: number, user_ids: number[]) => api.put(`/recruitment/applications/${appId}/video-evaluators`, { user_ids }),

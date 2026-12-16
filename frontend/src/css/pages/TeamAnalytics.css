@@ -1,0 +1,47 @@
+/* Team Capacity analytics */
+.ta { display: flex; flex-direction: column; gap: 14px; margin-bottom: 24px; }
+.ta .hr-stats { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.ta-bar { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.ta-bar label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ink-muted); }
+.ta-bar select { min-width: 220px; }
+.ta-section-title { font-size: 15px; font-weight: 700; margin: 18px 0 2px; color: var(--ink); }
+
+.ta-insights h4, .ta-board h4 { display: flex; align-items: center; gap: 6px; }
+.ta-insights ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; line-height: 1.5; color: var(--ink); }
+
+.ta-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.ta-two h5 { margin: 0 0 6px; font-size: 12px; color: var(--ink-muted); font-weight: 600; }
+
+.ta-pair { display: flex; align-items: flex-end; gap: 2px; height: 100%; width: 100%; justify-content: center; }
+.ta-pair > div { flex: 1; max-width: 14px; min-height: 0; border-radius: 3px 3px 0 0; }
+
+.ta-board__head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.ta-board__head h4 { margin: 0; }
+.ta-rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ta-rank li { display: grid; grid-template-columns: 34px minmax(140px, 1.4fr) auto minmax(80px, 1fr) 38px; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; }
+.ta-rank li:nth-child(odd) { background: color-mix(in srgb, var(--ink) 3%, transparent); }
+.ta-rank--1 { background: color-mix(in srgb, #f5b301 12%, transparent) !important; }
+.ta-rank__pos { font-weight: 800; text-align: center; font-size: 15px; }
+.ta-rank__name { text-align: left; display: flex; flex-direction: column; min-width: 0; }
+.ta-rank__name small { color: var(--ink-muted); font-size: 11px; font-weight: 500; }
+.ta-rank__cats { display: flex; gap: 6px; font-size: 11px; color: var(--ink-muted); white-space: nowrap; }
+.ta-rank__cats span { background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 6px; padding: 2px 6px; }
+.ta-rank__bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 8%, transparent); overflow: hidden; }
+.ta-rank__bar span { display: block; height: 100%; border-radius: 4px; }
+.ta-rank b { text-align: right; font-size: 14px; }
+@media (max-width: 720px) { .ta-rank__cats { display: none; } .ta-rank li { grid-template-columns: 30px 1fr 70px 32px; } }
+
+.ta-sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.ta-table td, .ta-table th { white-space: nowrap; }
+.ta-row--on td { background: color-mix(in srgb, var(--blue) 8%, transparent); }
+
+.ta-tl { display: grid; gap: 6px; }
+.ta-tl__axis { position: relative; height: 16px; margin-left: 150px; margin-right: 150px; font-size: 10.5px; color: var(--ink-muted); }
+.ta-tl__axis span { position: absolute; transform: translateX(-50%); }
+.ta-tl__row { display: grid; grid-template-columns: 140px 1fr 140px; gap: 10px; align-items: center; font-size: 12.5px; }
+.ta-tl__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ta-tl__track { position: relative; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.ta-tl__bar { position: absolute; top: 0; bottom: 0; border-radius: 6px; min-width: 4px; }
+.ta-tl__mark { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--ink-muted); opacity: 0.6; }
+.ta-tl__times { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 720px) { .ta-tl__axis { margin: 0 0 0 90px; } .ta-tl__row { grid-template-columns: 80px 1fr; } .ta-tl__times { display: none; } }
