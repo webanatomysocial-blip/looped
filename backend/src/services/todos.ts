@@ -46,7 +46,16 @@ export async function listTodos(db: Knex, userId: number) {
   await ensureTodoTable(db);
   const rows = await db('user_todos').where({ user_id: userId }).orderByRaw('done_at is not null').orderBy([{ column: 'remind_at', order: 'asc' }, { column: 'id', order: 'desc' }]);
   const linked = !!(await db('assistant_identities').where({ user_id: userId, status: 'active', channel: 'whatsapp' }).first('id').catch(() => null));
-  return { todos: rows, whatsapp_linked: linked };
+  // What happened to each alarm's WhatsApp message (sent, waiting, failed and why), so a failure is visible
+  const keys = rows.filter((t: any) => t.reminded_at && t.remind_at).map((t: any) => `todo:${t.id}:${new Date(t.remind_at).getTime()}`);
+  const sent = keys.length ? await db('whatsapp_outbox').whereIn('event_key', keys).select('event_key', 'status', 'last_error').catch(() => []) : [];
+  const byKey = new Map(sent.map((r: any) => [r.event_key, r]));
+  const todos = rows.map((t: any) => {
+    if (!t.reminded_at || !t.remind_at) return { ...t, wa: null };
+    const r: any = byKey.get(`todo:${t.id}:${new Date(t.remind_at).getTime()}`);
+    return { ...t, wa: r ? { status: r.status, error: r.last_error } : { status: 'not_sent', error: linked ? 'not_queued' : 'not_linked' } };
+  });
+  return { todos, whatsapp_linked: linked };
 }
 
 export async function createTodo(db: Knex, userId: number, body: any) {

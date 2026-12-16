@@ -39,6 +39,8 @@ test('alarm goes out once, snooze link re-arms it and then expires', async () =>
   assert.equal((await T.snoozeFromLink(db(), q, t0)).ok, false, 'used link no longer works');
   assert.equal((await T.snoozeFromLink(db(), { ...q, m: '60' }, t0)).ok, false, 'tampered link refused');
   assert.equal(await T.runTodoAlarms(db(), new Date(t0.getTime() + 15 * 60_000)), 1, 'rings again after the snooze');
+  const listed = (await T.listTodos(db(), uid)).todos.find((x: any) => x.id === todo.id);
+  assert.equal(listed.wa.status, 'pending', 'the alarm shows its WhatsApp status');
   await T.updateTodo(db(), uid, todo.id, { done: true });
   await assert.rejects(T.snoozeTodo(db(), uid, todo.id, 10), /already done/);
   await assert.rejects(T.updateTodo(db(), uid + 99, todo.id, { title: 'x' }), /not found/);

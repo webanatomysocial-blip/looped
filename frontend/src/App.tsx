@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { canSeeSeo, canSeeAds } from './utils/pageAccess';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
@@ -84,8 +85,16 @@ function PrivateRoute({ children, roles, guard }: { children: React.ReactNode; r
   return <>{children}</>;
 }
 
+// Staff pages, fetched in the background after login so switching pages never waits on the network
+const staffPages = import.meta.glob(['./pages/**/*.tsx', '!./pages/{Careers,CareerInterview,CareersShell,LandingPage,Login,ResetPassword,Share*}.tsx']);
+
 function AppRoutes() {
   const { user } = useAuth();
+  useEffect(() => {
+    if (!user) return;
+    const t = setTimeout(async () => { for (const load of Object.values(staffPages)) await load().catch(() => undefined); }, 1500);
+    return () => clearTimeout(t);
+  }, [!!user]);
   return (
     // Each page is its own file, downloaded when first opened
     <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-gray-400">Loading...</div>}>
