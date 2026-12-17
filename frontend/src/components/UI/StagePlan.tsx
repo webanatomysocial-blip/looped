@@ -106,8 +106,9 @@ export function StagePlanPreview({ body }: { body: Record<string, unknown> | nul
 }
 
 // Dashboard: the signed-in person's planned stages, soonest first
-export function MyStagePlan({ onOpen }: { onOpen?: (taskId: number) => void }) {
+export function MyStagePlan({ onOpen, limit = 3 }: { onOpen?: (taskId: number) => void; limit?: number }) {
   const [rows, setRows] = useState<any[] | null>(null);
+  const [all, setAll] = useState(false);
   const [taking, setTaking] = useState<number | null>(null);
   const load = () => xlr8Api.myPlan().then((r) => setRows(r.data)).catch(() => setRows([]));
   useEffect(() => { load(); }, []);
@@ -120,12 +121,12 @@ export function MyStagePlan({ onOpen }: { onOpen?: (taskId: number) => void }) {
   if (!rows?.length) return null;
   const now = Date.now();
   return (
-    <div className="card" style={{ padding: 16, margin: '16px 0' }}>
+    <div className="card" style={{ padding: 16, marginBottom: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: 14, marginBottom: 10 }}>
-        <CalendarClock size={16} /> My plan: when to work on each stage
+        <CalendarClock size={16} /> My plan <span style={{ fontWeight: 500, color: 'var(--ink-muted)', fontSize: 12 }}>when to work on each stage</span>
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {rows.map((r) => {
+        {(all ? rows : rows.slice(0, limit)).map((r) => {
           const current = Number(r.stage_idx) === Number(r.xlr8_stage_idx ?? 0);
           const st = planStatus(r, current, now);
           return (
@@ -155,6 +156,7 @@ export function MyStagePlan({ onOpen }: { onOpen?: (taskId: number) => void }) {
           );
         })}
       </div>
+      {rows.length > limit && <button type="button" className="attn-more" onClick={() => setAll(!all)}>{all ? 'Show less' : `Show all ${rows.length}`}</button>}
     </div>
   );
 }

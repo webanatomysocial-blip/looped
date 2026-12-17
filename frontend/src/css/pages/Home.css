@@ -575,3 +575,15 @@
 .attn-more { border-top: 1px solid rgba(0,0,0,0.045); color: #71717a; font-weight: 550; }
 /* Short details (client, due, est.) stay whole; only the last one, usually a long comment, gets cut */
 .attn-item__sub .attn-item__meta:not(:last-child) { flex-shrink: 0; }
+
+/* Dashboard header: greeting left, clock in/out right */
+.dash-hello { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin: 4px 0 16px; }
+.dash-hello .page-title { margin: 0; } .dash-hello .page-subtitle { margin: 2px 0 0; }
+.clock-pill { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 8px 8px 14px; background: var(--bg-white); border: 1px solid var(--sand-border); border-radius: 99px; box-shadow: var(--shadow); }
+.clock-pill__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ink-muted); flex-shrink: 0; }
+.clock-pill__dot.on { background: #16a34a; box-shadow: 0 0 0 4px rgba(22,163,74,.15); }
+.clock-pill__txt { display: flex; flex-direction: column; line-height: 1.25; font-size: 13px; }
+.clock-pill__txt small { font-size: 12px; color: var(--ink-muted); }
+.clock-pill .btn-primary { border-radius: 99px; padding: 7px 16px; }
+.clock-pill .att-note { flex-basis: 100%; border-radius: 10px; margin: 4px 6px 0 0; }
+@media (max-width: 640px) { .clock-pill { border-radius: 14px; width: 100%; } .clock-pill .btn-primary { margin-left: auto; } }

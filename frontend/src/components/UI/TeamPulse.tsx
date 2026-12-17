@@ -44,8 +44,7 @@ export default function TeamPulse() {
   const t = rows.reduce((a: any, r: any) => { for (const k of ['opened', 'closed', 'open', 'overdue', 'reworks', 'escalations', 'late', 'absent', 'hours', 'office'] as const) a[k] = (a[k] || 0) + r.d[k]; return a; }, {});
 
   const tiles = [
-    { label: 'Tickets opened', value: t.opened, hint: `${t.closed} closed`, to: '/team-capacity' },
-    { label: 'Tickets closed', value: t.closed, hint: `${t.opened - t.closed > 0 ? '+' : ''}${t.opened - t.closed} backlog`, to: '/team-capacity' },
+    { label: 'Tickets opened', value: t.opened, hint: `${t.closed} closed · ${t.opened - t.closed > 0 ? '+' : ''}${t.opened - t.closed} backlog`, to: '/team-capacity' },
     { label: 'Overdue now', value: t.overdue, hint: `${t.open} open now`, to: '/team-capacity', bad: t.overdue > 0 },
     { label: 'Reworks', value: t.reworks, hint: 'stages sent back', to: '/team-capacity', bad: t.reworks > 0 },
     { label: 'Escalations', value: t.escalations, hint: 'raised in period', to: '/escalations', bad: t.escalations > 0 },

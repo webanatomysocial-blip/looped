@@ -26,7 +26,7 @@ export function useLiveHours(today: any) {
 }
 const fmtHours = (v: number) => `${Math.floor(v)}h ${String(Math.round((v % 1) * 60) % 60).padStart(2, '0')}m`;
 
-export default function ClockCard() {
+export default function ClockCard({ compact = false }: { compact?: boolean }) {
   const [today, setToday] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [openYesterday, setOpenYesterday] = useState(false);
@@ -48,6 +48,22 @@ export default function ClockCard() {
 
   const hours = useLiveHours(today);
   const firstIn = today?.day?.first_clock_in ?? today?.clock_in_time ?? null;
+  const note = problem && (
+    <div className="att-note att-note--bad" role="alert">
+      <strong>Couldn’t clock {today?.clocked_in ? 'out' : 'in'}:</strong> {problem}
+      {openYesterday && <> <Link to="/attendance">Request a correction</Link></>}
+      <button type="button" className="att-note__x" aria-label="Dismiss" onClick={() => setProblem(null)}>×</button>
+    </div>
+  );
+  if (compact) return (
+    <div className="clock-pill">
+      <span className={`clock-pill__dot${today?.clocked_in ? ' on' : ''}`} aria-hidden />
+      <span className="clock-pill__txt"><b>{today?.clocked_in ? 'Clocked in' : firstIn ? 'Clocked out' : 'Not clocked in'}</b>
+        <small>{firstIn ? `In ${hm(firstIn)} · ${fmtHours(hours)} of 8h` : today ? 'Clock in by 9:15 am' : 'Loading…'}</small></span>
+      <button className="btn-primary" disabled={busy || !today} onClick={clock}>{busy ? 'Please wait…' : today?.clocked_in ? 'Clock out' : 'Clock in'}</button>
+      {note}
+    </div>
+  );
   return (
     <section className="card att-card" style={{ marginBottom: 16 }}>
       <div className="att-head">

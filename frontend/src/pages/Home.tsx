@@ -382,18 +382,20 @@ export default function Home() {
         </div>
       )}
       <div className="page-wrap">
-        {user?.role !== 'admin' && <ClockCard />}
-        <MyStagePlan onOpen={openTaskView} />
-        {(user?.role === 'admin' || user?.role === 'manager') && <TeamPulse />}
-        {/* <div style={{ marginBottom: 20 }}>
-          <h2 className="page-title">Home</h2>
-          <p className="page-subtitle" style={{ marginTop: 2 }}>
-            {new Date().toLocaleDateString('en-US', { weekday: 'long' })}, {fmtDate(new Date())}
-          </p>
-        </div> */}
+        {/* One line: hello and the date, clock in/out on the right */}
+        <div className="dash-hello">
+          <div>
+            <h2 className="page-title">{(() => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; })()}, {user?.name?.split(' ')[0]}</h2>
+            <p className="page-subtitle">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          </div>
+          {user?.role !== 'admin' && <ClockCard compact />}
+        </div>
+
+        {/* Admins lead with the team; everyone else with their own day */}
+        {user?.role === 'admin' && <TeamPulse />}
 
         {/* At a glance: four small numbers; the two that need action filter "My work" */}
-        {(() => {
+        {user?.role !== 'admin' && (() => {
           const todays = allTasksRaw.filter(t => t.due_date === today || t.tracked_seconds_today > 0);
           const doneToday = todays.filter(t => t.status === 'completed').length;
           const show = (f: 'pending' | 'overdue') => { setTaskFilter(f); setPriorityPage(1); document.getElementById('dash-work')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
@@ -572,6 +574,9 @@ export default function Home() {
             </div>
           );
         })()}
+
+        {user?.role === 'manager' && <TeamPulse />}
+        <MyStagePlan onOpen={openTaskView} />
 
         <div className="home-grid dash-grid">
           {/* Today's Priorities — swiper with flip-clock */}
