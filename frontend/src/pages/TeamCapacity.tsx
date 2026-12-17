@@ -63,7 +63,7 @@ export default function TeamCapacityPage() {
   const [customTo, setCustomTo] = useState(ymd(new Date()));
   const [stats, setStats] = useState<MemberStats[] | null>(null);
   const [statsError, setStatsError] = useState('');
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('person')) || null);
   const [viewTask, setViewTask] = useState<number | null>(null);
   const range = periodRange(period, customFrom, customTo);
   const customInvalid = period === 'custom' && (!customFrom || !customTo || customTo < customFrom);

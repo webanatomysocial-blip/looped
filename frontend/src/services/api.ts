@@ -386,6 +386,8 @@ export const contactFormsApi = {
 };
 
 export const timeLogsApi = {
+  clientHours: (from: string, to: string) => api.get('/time-logs/client-hours', { params: { from, to } }),
+  projectHours: (projectId: number, from: string, to: string) => api.get(`/time-logs/client-hours/${projectId}`, { params: { from, to } }),
   byProject: (projectId: number, params?: { from?: string; to?: string }) =>
     api.get(`/time-logs/project/${projectId}`, { params }),
   byUser: (userId: number, params?: { from?: string; to?: string }) =>

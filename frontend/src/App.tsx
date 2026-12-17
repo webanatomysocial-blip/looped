@@ -26,6 +26,7 @@ const Attendance = lazy(() => import('./pages/Attendance'));
 const Leave = lazy(() => import('./pages/Leave'));
 const HrDesk = lazy(() => import('./pages/HrDesk'));
 const Todos = lazy(() => import('./pages/Todos'));
+const ClientHours = lazy(() => import('./pages/ClientHours'));
 const Payroll = lazy(() => import('./pages/Payroll'));
 const MyInterviews = lazy(() => import('./pages/MyInterviews'));
 const ContactFormProjects = lazy(() => import('./pages/admin/ContactFormProjects'));
@@ -273,6 +274,9 @@ function AppRoutes() {
       } />
       <Route path="/hr-desk" element={
         <PrivateRoute roles={['admin', 'manager', 'employee']}><HrDesk /></PrivateRoute>
+      } />
+      <Route path="/client-hours" element={
+        <PrivateRoute roles={['admin', 'manager']}><ClientHours /></PrivateRoute>
       } />
       <Route path="/todos" element={
         <PrivateRoute roles={['admin', 'manager', 'employee']}><Todos /></PrivateRoute>

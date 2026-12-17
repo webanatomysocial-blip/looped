@@ -5,6 +5,13 @@ import { authenticate, requireRoles, AuthRequest } from '../middleware/auth';
 const router = Router();
 router.use(authenticate);
 
+// Hours tracked per project / client, and per ticket inside one project (admins and managers)
+const hoursRoute = (fn: (req: AuthRequest) => Promise<any>) => async (req: AuthRequest, res: Response) => {
+  try { res.json(await fn(req)); } catch (e: any) { if (e?.status === 400) res.status(400).json({ error: e.message }); else { console.error('[client-hours]', e); res.status(500).json({ error: 'Server error' }); } }
+};
+router.get('/client-hours', requireRoles('admin', 'manager'), hoursRoute((req) => require('../services/clientHours').clientHours(getDB(), String(req.query.from), String(req.query.to))));
+router.get('/client-hours/:projectId', requireRoles('admin', 'manager'), hoursRoute((req) => require('../services/clientHours').projectTicketHours(getDB(), Number(req.params.projectId), String(req.query.from), String(req.query.to))));
+
 // GET /time-logs/project/:id — per-project hours: total + by user + by task
 router.get('/project/:id', requireRoles('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   try {
