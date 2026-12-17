@@ -227,3 +227,13 @@ test('profile setup: fills only empty fields, checks formats, lists what is miss
   await call('mgr', 'PUT', `/api/employees/${U.emp}`, { pan: '••••••5678Y', department: 'SEO' });
   assert.equal(decryptSensitive(U.emp, (await db()('hr_employee_profiles').where({ user_id: U.emp }).first()).sensitive_enc).pan, panBefore);
 });
+
+test('profile setup overview: admins only, one row per active staff member with what is missing', async () => {
+  assert.equal((await call('mgr', 'GET', '/api/employees/setup-overview')).status, 403);
+  assert.equal((await call('emp', 'GET', '/api/employees/setup-overview')).status, 403);
+  const rows = (await call('admin', 'GET', '/api/employees/setup-overview')).json as any[];
+  const emp = rows.find((r) => r.name === 'emp');
+  assert.ok(emp && Array.isArray(emp.missing) && Array.isArray(emp.docs) && typeof emp.total === 'number');
+  assert.ok(!rows.some((r) => r.name === 'client' || r.name === 'ph'), 'no clients or deactivated people');
+  assert.ok(!('sensitive_enc' in emp) && !('pan' in emp), 'no ID numbers in the overview');
+});

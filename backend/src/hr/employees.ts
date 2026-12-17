@@ -88,6 +88,21 @@ export async function profileCompletion(db: Knex, userId: number) {
   ];
   return { complete: missing.length === 0, missing, filled: SETUP_FIELDS.filter(([k]) => !!s[k]).map(([k]) => k), total: 1 + SETUP_FIELDS.length + KYC_DOCS.length };
 }
+// Admins: everyone's profile setup at a glance, with their ID photos (ids and status only, never the files)
+router.get('/setup-overview', requireRoles('admin'), async (_req: AuthRequest, res: Response) => {
+  const db = getDB();
+  try {
+    const people = await db('users').whereIn('role', STAFF).whereNull('deactivated_at').orderBy('name').select('id', 'name', 'email', 'role', 'pod', 'avatar_color', 'avatar_url');
+    const docs = await db('hr_documents').whereIn('document_type', KYC_DOCS).whereIn('user_id', people.map((p: any) => p.id)).select('id', 'user_id', 'document_type', 'status', 'filename');
+    const out = [];
+    for (const p of people) {
+      let c: any;
+      try { c = await profileCompletion(db, p.id); } catch { c = { complete: false, missing: [{ key: 'locked', label: 'Details could not be read' }], total: 12 }; }
+      out.push({ ...p, ...c, docs: docs.filter((d: any) => d.user_id === p.id) });
+    }
+    res.json(out);
+  } catch (e) { fail(res, e, 'Could not load the profile setup overview'); }
+});
 router.get('/me/completion', async (req: AuthRequest, res: Response) => {
   try { res.json(await profileCompletion(getDB(), req.user!.id)); } catch (e) { fail(res, e, 'Could not check your profile'); }
 });

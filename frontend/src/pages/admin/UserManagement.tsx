@@ -7,6 +7,7 @@ import Layout from '../../components/Layout/Layout';
 import Avatar from '../../components/UI/Avatar';
 import Drawer from '../../components/UI/Drawer';
 import HrDetailsModal from '../../components/Employees/HrDetailsModal';
+import SetupOverview from '../../components/Employees/SetupOverview';
 import { usersApi, categoriesApi } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { User, Role, EmployeeCategory } from '../../types';
@@ -37,6 +38,7 @@ const ALL_PAGES = [
 ];
 
 export default function UserManagement() {
+  const [pane, setPane] = useState<'people' | 'setup'>('people');
   const { user: me } = useAuth();
   const isAdmin = me?.role === 'admin';
   const [users, setUsers]         = useState<User[]>([]);
@@ -294,7 +296,14 @@ export default function UserManagement() {
         {loading && <p className="page-subtitle">Loading…</p>}
 
         <section className="card hr-section">
-        <div className="hr-section__head"><h3><UsersIcon size={18} /> People <span className="hr-tag" style={{ background: tint('var(--blue)'), color: 'var(--blue)' }}>{filtered.length}</span></h3></div>
+        <div className="hr-section__head">
+          <h3><UsersIcon size={18} /> {pane === 'people' ? 'People' : 'Profile setup'} {pane === 'people' && <span className="hr-tag" style={{ background: tint('var(--blue)'), color: 'var(--blue)' }}>{filtered.length}</span>}</h3>
+          {me?.role === 'admin' && <div className="filter-bar" role="tablist" aria-label="View">
+            <button role="tab" aria-selected={pane === 'people'} className={`filter-tab${pane === 'people' ? ' active' : ''}`} onClick={() => setPane('people')}>People</button>
+            <button role="tab" aria-selected={pane === 'setup'} className={`filter-tab${pane === 'setup' ? ' active' : ''}`} onClick={() => setPane('setup')}>Profile setup</button>
+          </div>}
+        </div>
+        {pane === 'setup' ? <SetupOverview onOpenHr={(r) => setHrUser(users.find((u) => u.id === r.id) ?? (r as any))} /> : <>
         {!loading && !filtered.length && <p className="hr-empty">No one matches these filters.</p>}
         <div className="users-grid">
           {filtered.map((u) => (
@@ -344,6 +353,7 @@ export default function UserManagement() {
           ))}
 
         </div>
+        </>}
         </section>
       </div>
 

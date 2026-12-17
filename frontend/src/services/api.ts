@@ -77,6 +77,7 @@ export const employeesApi = {
   get: (id: number) => api.get(`/employees/${id}`),
   update: (id: number, data: Record<string, unknown>) => api.put(`/employees/${id}`, data),
   completion: () => api.get('/employees/me/completion'),
+  setupOverview: () => api.get('/employees/setup-overview'),
   saveMine: (data: Record<string, string>) => api.put('/employees/me/profile', data),
 };
 
@@ -140,6 +141,7 @@ export const hrSelfApi = {
   setTicketStatus: (id: number, status: string) => api.put(`/hr-self/tickets/${id}`, { status }),
   deleteTicket: (id: number) => api.delete(`/hr-self/tickets/${id}`),
   // HR files are never public links: fetched with the session, then saved from memory
+  fileBlob: (path: string) => api.get(`/hr-self/${path}`, { responseType: 'blob' }),
   download: async (path: string, filename: string) => {
     const r = await api.get(`/hr-self/${path}`, { responseType: 'blob' });
     const url = URL.createObjectURL(r.data); const a = document.createElement('a');
