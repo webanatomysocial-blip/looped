@@ -1,9 +1,11 @@
 // Company policy PDFs (attendance, leave), for signed-in staff only; viewed inside Settings.
 import { Router } from 'express';
 import path from 'path';
+import fs from 'fs';
 import { authenticate, AuthRequest } from '../middleware/auth';
 
-const DIR = path.resolve(__dirname, '../../assets/policies');   // same from src/ (dev) and dist/ (build)
+// Built: copied into dist/assets by `npm run build` (the image ships only dist/). Dev: backend/assets
+const DIR = [path.resolve(__dirname, '../assets/policies'), path.resolve(__dirname, '../../assets/policies')].find((d) => fs.existsSync(d)) ?? path.resolve(__dirname, '../assets/policies');
 const FILES: Record<string, string> = { attendance: 'attendance.pdf', leave: 'leave.pdf' };
 
 const router = Router();

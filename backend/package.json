@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "dev": "nodemon --exec ts-node src/server.ts",
-    "build": "tsc",
+    "build": "tsc && node -e \"require('fs').cpSync('assets','dist/assets',{recursive:true})\"",
     "start": "node dist/server.js",
     "test": "HANDOVER_HOLD=off node --require ts-node/register --test \"src/**/*.spec.ts\"",
     "build:full": "cd ../frontend && npm install && npm run build && cd ../backend && npm install && npm run build"
