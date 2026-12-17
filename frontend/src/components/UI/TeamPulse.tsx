@@ -31,7 +31,7 @@ const FLAGS: { label: string; val: (d: D) => number; show: (d: D) => string; min
 ];
 
 export default function TeamPulse() {
-  const [per, setPer] = useState<Per>('week');
+  const [per, setPer] = useState<Per>('month');   // same default period as Team Capacity, so the numbers match
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState('');
   useEffect(() => {

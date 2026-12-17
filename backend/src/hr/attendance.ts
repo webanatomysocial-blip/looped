@@ -31,7 +31,8 @@ export async function dayRules(db: Knex): Promise<DayRules> {
 // under a full shift (2 × half) = half_day; otherwise late when the first in is after the late minute, else present.
 export function summarise(punches: { entry_type: string; time: string }[], r: DayRules) {
   let total = 0; let first: string | null = null; let last: string | null = null; let open: string | null = null;
-  for (const p of punches) {
+  // By clock time, not by save order: an imported or hand-added punch can be saved after a later one
+  for (const p of [...punches].sort((x, y) => String(x.time).localeCompare(String(y.time)))) {
     if (p.entry_type === 'in') { open = p.time; first ??= p.time; }
     else if (open !== null) { const out = p.time > r.capOut ? r.capOut : p.time; total += Math.max(0, secs(out) - secs(open)); last = out; open = null; }
   }
@@ -40,6 +41,27 @@ export function summarise(punches: { entry_type: string; time: string }[], r: Da
   const done = last !== null;
   const status = done && hours < r.halfDayHours ? 'absent' : done && hours < 2 * r.halfDayHours ? 'half_day' : late ? 'late' : 'present';
   return { status, first_clock_in: first, last_clock_out: last, total_working_hours: hours };
+}
+// Days stored as late although the earliest clock-in is on time (imported HRMS rows, punches saved out of order):
+// re-decide them with the day rule. Only ever lifts a wrong "late"; runs at start-up, a no-op once clean.
+export async function repairLateDays(db: Knex): Promise<number> {
+  const r = await dayRules(db);
+  const rows = await db('hr_attendance_daily').where({ status: 'late' }).select('id', 'user_id', 'date', 'first_clock_in', 'last_clock_out', 'total_working_hours');
+  if (!rows.length) return 0;
+  const ins = await db('hr_attendance_punches').where({ entry_type: 'in' }).whereIn('user_id', [...new Set(rows.map((x: any) => x.user_id))])
+    .groupBy('user_id', 'date').select('user_id', 'date', db.raw('MIN(time) as t'));
+  const day = (v: any) => (v instanceof Date ? ymd(v) : String(v).slice(0, 10));
+  const earliest = new Map(ins.map((x: any) => [`${x.user_id}|${day(x.date)}`, String(x.t)]));
+  let fixed = 0;
+  for (const x of rows) {
+    const times = [x.first_clock_in, earliest.get(`${x.user_id}|${day(x.date)}`)].filter(Boolean).map(String).sort();
+    if (!times.length || times[0].slice(0, 5) > r.lateAfter.slice(0, 5)) continue;
+    const hours = Number(x.total_working_hours) || 0, done = x.last_clock_out != null;
+    const status = done && hours < r.halfDayHours ? 'absent' : done && hours < 2 * r.halfDayHours ? 'half_day' : 'present';
+    await db('hr_attendance_daily').where({ id: x.id }).update({ status, first_clock_in: times[0] });
+    fixed++;
+  }
+  return fixed;
 }
 async function upsertDay(db: Knex, user_id: number, date: string, row: Record<string, unknown>) {
   if (!(await db('hr_attendance_daily').where({ user_id, date }).update({ ...row, updated_at: db.fn.now() }))) await db('hr_attendance_daily').insert({ user_id, date, ...row });

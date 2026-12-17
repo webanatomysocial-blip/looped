@@ -20,7 +20,7 @@ import jwt from 'jsonwebtoken';
 import bcrypt from 'bcryptjs';
 import { initDB, getDB } from '../db';
 import { listenLocal } from '../testServer';
-import { summarise, officeNow, addDays, inCidr, importAttendance } from './attendance';
+import { summarise, officeNow, addDays, inCidr, importAttendance, repairLateDays } from './attendance';
 import { clientIp } from './masters';
 
 const db = () => getDB();
@@ -168,4 +168,20 @@ test('import: mapped people only, stored values kept, HRMS admin labelled, re-ru
   assert.equal(day.status, 'on_leave'); assert.equal(Number(day.total_working_hours), 7.5);   // never recomputed
   const w = (await call('emp2', 'GET', A + '/wfh')).json.find((x: any) => x.legacy_id === 6001);
   assert.equal(w.approved_by, null); assert.equal(w.approved_by_name, 'Admin (HRMS)');
+});
+
+test('late is decided by the earliest clock-in, whatever order the punches were saved in', async () => {
+  // saved out of order: the 09:05 in was added after the 10:00 one
+  assert.equal(summarise([{ entry_type: 'in', time: '10:00:00' }, { entry_type: 'out', time: '18:30:00' }, { entry_type: 'in', time: '09:05:00' }, { entry_type: 'out', time: '09:55:00' }], rules).status, 'present');
+  // stored rows wrongly marked late are re-decided; a truly late day stays late
+  await db()('hr_attendance_daily').insert([
+    { user_id: U.remote, date: '2026-10-05', status: 'late', first_clock_in: '09:10:00', last_clock_out: '18:30:00', total_working_hours: 9 },
+    { user_id: U.remote, date: '2026-10-06', status: 'late', first_clock_in: '10:00:00', last_clock_out: '18:30:00', total_working_hours: 8.5 },
+    { user_id: U.remote, date: '2026-10-07', status: 'late', first_clock_in: '10:00:00', last_clock_out: '18:30:00', total_working_hours: 8.5 },
+  ]);
+  await db()('hr_attendance_punches').insert({ user_id: U.remote, date: '2026-10-07', time: '09:02:00', entry_type: 'in' });
+  assert.equal(await repairLateDays(db()), 2);
+  const st = Object.fromEntries((await db()('hr_attendance_daily').where({ user_id: U.remote }).whereBetween('date', ['2026-10-05', '2026-10-07']).select('date', 'status')).map((r: any) => [String(r.date).slice(0, 10), r.status]));
+  assert.deepEqual(st, { '2026-10-05': 'present', '2026-10-06': 'late', '2026-10-07': 'present' });
+  assert.equal(await repairLateDays(db()), 0);
 });

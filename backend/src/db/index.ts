@@ -69,6 +69,7 @@ export async function initDB(): Promise<void> {
   await (await import('../services/recruitment')).ensureRecruitmentSchema(db);
   await ensureQueueSchema(db);
   await (await import('../hr/schema')).ensureHrSchema(db);
+  await (await import('../hr/attendance')).repairLateDays(db).then((n) => { if (n) console.log(`attendance: ${n} day(s) wrongly marked late re-decided`); }).catch((e) => console.error('repairLateDays', e?.message));
   // Former staff (HRMS "deactivated"): kept for history, can't sign in, left out of staff lists
   if (!(await db.schema.hasColumn('users', 'deactivated_at'))) {
     await db.schema.table('users', (t) => { t.timestamp('deactivated_at').nullable(); });
