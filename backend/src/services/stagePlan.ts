@@ -302,6 +302,19 @@ export function latestStart(p: { start_ms: any; due_ms: any; hours: any }): numb
   }
   return lo;
 }
+// A planned window as calendar blocks: one per India working day it covers (9 am–6 pm), start hour and length
+export function planSegments(p: { start_ms: any; end_ms: any }): { day: string; startH: number; hours: number }[] {
+  const s = Number(p.start_ms), e = Number(p.end_ms), out: { day: string; startH: number; hours: number }[] = [];
+  if (!(e > s)) return out;
+  for (const [a0, b0] of workSpans(s, 60)) {
+    if (a0 >= e) break;
+    const a = Math.max(a0, s), b = Math.min(b0, e);
+    if (b <= a) continue;
+    const d = new Date(a + 5.5 * 3600_000);
+    out.push({ day: istYmd(a), startH: d.getUTCHours() + Math.round(d.getUTCMinutes() / 15) / 4, hours: Math.round(((b - a) / 3600_000) * 100) / 100 });
+  }
+  return out;
+}
 export const workDur = (h: number) => { const m = Math.round(h * 60); return m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`; };
 // "start any time between Wed 9 Dec, 5:16 pm and Thu 10 Dec, 3:36 pm (about 2h of work) and finish by Thu 10 Dec, 5:36 pm"
 // Short form for the group message: "2h · start by Thu 3:36 pm · done by Thu 5:36 pm"

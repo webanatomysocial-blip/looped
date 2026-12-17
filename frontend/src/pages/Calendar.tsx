@@ -495,7 +495,7 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
             if (task.is_overview) { freeTasks.push(task); continue; } // overview tasks stack in grid too
             const slotId = task.slot_id;
             const dragKey = slotId != null ? `slot_${slotId}` : task.event_type === 'recurring' ? `rec_${task.id}` : null;
-            const pinnedH = dragKey != null ? (pinned[dragKey] ?? (task.custom_start_hour ?? null)) : null;
+            const pinnedH = dragKey != null ? (pinned[dragKey] ?? (task.custom_start_hour ?? null)) : task.plan_block ? task.custom_start_hour : null;
             if (pinnedH != null) {
               const hrs = Number(task.slot_hours ?? task.estimated_hours) || 1;
               pinnedTasks.push({ task, startH: pinnedH, endH: Math.min(pinnedH + hrs, GRID_END) });

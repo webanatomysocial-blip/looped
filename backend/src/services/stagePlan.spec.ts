@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { initDB, getDB } from '../db';
 import { book, computePlan, previewPlan } from './stagePlan';
 import { createTicket, acceptCurrentStage, markStageDone, takeHeldNow } from './xlr8';
-import { delaySummary, delayCauseText } from './stagePlan';
+import { delaySummary, delayCauseText, planSegments } from './stagePlan';
 import { enqueueStagePlanNotices } from './assignmentNotices';
 import { addWorkMinutes, workMinutesBetween } from '../utils/workHours';
 
@@ -192,3 +192,10 @@ test('custom stages (an edited ticket type): stored as a private stage set, peop
   assert.equal((await planOf(r.id)).length, 3, 'every stage gets a plan');
 });
 
+
+test('a plan window becomes one calendar block per working day', () => {
+  // Wed 9 Dec 2026, 4 pm IST → Thu 10 Dec, 11:30 am IST: 2h on Wed (to 6 pm), 2.5h on Thu
+  const s = Date.parse('2026-12-09T16:00:00+05:30'), e = Date.parse('2026-12-10T11:30:00+05:30');
+  assert.deepEqual(planSegments({ start_ms: s, end_ms: e }), [{ day: '2026-12-09', startH: 16, hours: 2 }, { day: '2026-12-10', startH: 9, hours: 2.5 }]);
+  assert.deepEqual(planSegments({ start_ms: e, end_ms: s }), []);
+});

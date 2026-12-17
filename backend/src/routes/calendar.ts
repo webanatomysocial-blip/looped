@@ -237,7 +237,7 @@ router.get('/events', async (req: AuthRequest, res: Response) => {
       .select('t.id', 't.title', 't.due_date', 't.status', 't.priority', 't.estimated_hours',
         't.recurring_task_id', 't.recurrence_date',
         'a.name as assigned_to_name', 'a.avatar_color', 'p.name as project_name',
-        's.slot_date as event_date',
+        's.slot_date as event_date', 's.stage_idx as scheduled_stage', 's.is_manual', 's.custom_start_hour', 't.xlr8_stage_idx',
         db.raw("'task' as event_type"));
     const scheduledIds = new Set(slotRows.map((r: any) => r.id));
     const futureRows = await db('task_assignees as ta')
@@ -275,6 +275,27 @@ router.get('/events', async (req: AuthRequest, res: Response) => {
       ...futureRows.filter((t: any) => !scheduledIds.has(t.id)).map((t: any) => ({ ...t, date: t.event_date })),
       ...completedRows.filter((t: any) => !scheduledIds.has(t.id)).map((t: any) => ({ ...t, date: t.event_date })),
     ];
+    // The WhatsApp stage plan blocks the days it covers (same rule as the week view): planned stages show on their plan
+    // days instead of the scheduler's guesses; blocks moved or pinned by hand stay.
+    const { planSegments } = await import('../services/stagePlan');
+    const mFrom = Date.parse(`${start}T00:00:00+05:30`), mTo = Date.parse(`${end}T23:59:59+05:30`);
+    const planRows = await db('task_stage_plan as sp').join('tasks as t', 't.id', 'sp.task_id').leftJoin('projects as p', 'p.id', 't.project_id')
+      .where('sp.user_id', user.id).where('sp.start_ms', '<=', mTo).where('sp.end_ms', '>=', mFrom).whereNotIn('t.status', ['cancelled', 'draft'])
+      .select('sp.task_id', 'sp.stage_idx', 'sp.start_ms', 'sp.end_ms', 't.title', 't.status', 't.priority', 't.estimated_hours', 'p.name as project_name')
+      .catch(() => [] as any[]);
+    const planDays = new Map<string, Set<string>>(planRows.map((p: any) => [`${p.task_id}_${p.stage_idx}`, new Set(planSegments(p).map((x) => x.day))]));
+    const plannedTasks = new Set(planRows.map((p: any) => Number(p.task_id)));
+    tasks = tasks.filter((t: any) => {
+      if (t.is_placeholder) return !plannedTasks.has(Number(t.id));
+      const days = t.scheduled_stage !== undefined ? planDays.get(`${t.id}_${t.scheduled_stage ?? t.xlr8_stage_idx ?? 0}`) : null;
+      return !days || t.is_manual || t.custom_start_hour != null || days.has(t.date);
+    });
+    const have = new Set(tasks.map((t: any) => `${t.id}_${t.date}`));
+    for (const p of planRows) for (const seg of planSegments(p)) {
+      if (seg.day < start || seg.day > end || have.has(`${p.task_id}_${seg.day}`)) continue;
+      have.add(`${p.task_id}_${seg.day}`);
+      tasks.push({ id: Number(p.task_id), title: p.title, status: p.status, priority: p.priority, estimated_hours: p.estimated_hours, project_name: p.project_name, event_type: 'task', date: seg.day, event_date: seg.day, plan_block: true });
+    }
   } else {
     // Admins/managers: show all tasks by due_date, but only XLR8 tasks where all employee-stage assignees have accepted
     let taskQuery = db('tasks as t')
@@ -620,21 +641,45 @@ router.get('/week', async (req: AuthRequest, res: Response) => {
 
     // The stage plan is the day's guide: a ticket block sits at its planned start (unless pinned by hand) and carries
     // its latest start and finish-by, the same times as the WhatsApp reminders
-    const { latestStart } = await import('../services/stagePlan');
+    const { latestStart, planSegments } = await import('../services/stagePlan');
     const wkFrom = Date.parse(`${weekStart}T00:00:00+05:30`), wkTo = Date.parse(`${weekEnd}T23:59:59+05:30`);
     const planRows = await db('task_stage_plan as sp').join('tasks as t', 't.id', 'sp.task_id').leftJoin('projects as p', 'p.id', 't.project_id')
       .where('sp.user_id', user.id).where('sp.start_ms', '<=', wkTo).where('sp.due_ms', '>=', wkFrom).whereNotIn('t.status', ['cancelled', 'draft'])
       .select('sp.task_id', 'sp.stage_idx', 'sp.hours', 'sp.start_ms', 'sp.end_ms', 'sp.due_ms', 'sp.done_ms', 't.title', 't.xlr8_stage_idx', 't.status', 't.priority', 'p.name as project_name')
       .catch(() => [] as any[]);
     const plan = planRows.map((r: any) => ({ ...r, start_ms: Number(r.start_ms), end_ms: Number(r.end_ms), due_ms: Number(r.due_ms), done_ms: r.done_ms == null ? null : Number(r.done_ms), latest_start_ms: latestStart(r) }));
-    const istDay = (ms: number) => new Date(ms + 5.5 * 3600_000).toISOString().slice(0, 10);
-    const istHour = (ms: number) => { const d = new Date(ms + 5.5 * 3600_000); return d.getUTCHours() + Math.round(d.getUTCMinutes() / 15) / 4; };
-    for (const d of days) byDay[d] = byDay[d].map((r: any) => {
-      const pl = plan.find((x: any) => Number(x.task_id) === Number(r.id) && Number(x.stage_idx) === Number(r.scheduled_stage ?? r.xlr8_stage_idx ?? 0));
-      if (!pl) return r;
-      const extra = { plan_start_ms: pl.start_ms, plan_latest_start_ms: pl.latest_start_ms, plan_due_ms: pl.due_ms, plan_done_ms: pl.done_ms };
-      return r.is_manual || r.custom_start_hour != null || istDay(pl.start_ms) !== d ? { ...r, ...extra } : { ...r, ...extra, custom_start_hour: istHour(pl.start_ms) };
-    });
+    const planWork: Record<number, any> = plan.length ? await remainingWork(db, [...new Set(plan.map((p: any) => Number(p.task_id)))]).catch(() => ({})) : {};
+    const names = (id: any): string[] | undefined => planWork[Number(id)]?.stageNames;
+    // The plan blocks the time: each planned stage sits on the days and hours its window covers. The scheduler's own
+    // guesses for that stage are dropped; blocks moved or pinned by hand stay where the person put them.
+    const keyOf = (taskId: any, stage: any) => `${Number(taskId)}_${Number(stage)}`;
+    const planBy = new Map<string, any>(plan.map((p: any) => [keyOf(p.task_id, p.stage_idx), p]));
+    const segs = new Map<string, Map<string, { startH: number; hours: number }>>(plan.map((p: any) => [keyOf(p.task_id, p.stage_idx), new Map(planSegments(p).map((x) => [x.day, x]))]));
+    for (const d of days) {
+      const placed = new Set<string>();
+      const rows: any[] = [];
+      for (const r of byDay[d]) {
+        const k = keyOf(r.id, r.scheduled_stage ?? r.xlr8_stage_idx ?? 0);
+        const pl = r.event_type === 'task' ? planBy.get(k) : null;
+        if (!pl) { rows.push(r); continue; }
+        const extra = { plan_start_ms: pl.start_ms, plan_latest_start_ms: pl.latest_start_ms, plan_due_ms: pl.due_ms, plan_done_ms: pl.done_ms };
+        const seg = segs.get(k)!.get(d);
+        if (r.is_manual || r.custom_start_hour != null) rows.push({ ...r, ...extra });
+        else if (seg && !placed.has(k)) rows.push({ ...r, ...extra, is_placeholder: false, custom_start_hour: seg.startH, slot_hours: seg.hours });
+        else continue;
+        placed.add(k);
+      }
+      for (const [k, byDate] of segs) {
+        const seg = byDate.get(d);
+        if (!seg || placed.has(k)) continue;
+        const pl = planBy.get(k);
+        rows.push({ id: Number(pl.task_id), title: pl.title, status: pl.status, priority: pl.priority, project_name: pl.project_name, xlr8_stage_idx: pl.xlr8_stage_idx,
+          scheduled_stage: Number(pl.stage_idx), slot_date: d, slot_hours: seg.hours, custom_start_hour: seg.startH, tracked_seconds: 0, event_type: 'task', plan_block: true,
+          stage_name: names(pl.task_id)?.[Number(pl.stage_idx)] ?? null,
+          plan_start_ms: pl.start_ms, plan_latest_start_ms: pl.latest_start_ms, plan_due_ms: pl.due_ms, plan_done_ms: pl.done_ms });
+      }
+      byDay[d] = rows;
+    }
 
     // Days off this week: holidays for everyone, approved leave for this person
     const off: Record<string, string> = {};
