@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import TaskViewDrawer from '../components/UI/TaskViewDrawer';
-import { RefreshCw, Users } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
 import TeamAnalytics from '../components/UI/TeamAnalytics';
 
@@ -26,7 +26,6 @@ function fmtSeconds(sec: number) {
 }
 
 type Period = 'today' | 'week' | 'month' | 'last_month' | '90d' | 'custom';
-type SubTab = 'capacity' | 'reworks' | 'escalations' | 'assigned' | 'pending';
 type Item = { id: number; title: string; project_name: string | null; due_date: string | null; status: string; stage?: string | null; at?: number; by?: string | null; reason?: string | null; kind?: 'overdue' | 'late' | 'overtime'; days_late?: number; over_seconds?: number; estimate_seconds?: number; accepted?: boolean; seconds?: number };
 interface MemberStats {
   user_id: number; name: string; avatar_color: string; avatar_url?: string; role: string; pod: string | null;
@@ -65,7 +64,6 @@ export default function TeamCapacityPage() {
   const [stats, setStats] = useState<MemberStats[] | null>(null);
   const [statsError, setStatsError] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [subTab, setSubTab] = useState<SubTab>('capacity');
   const [viewTask, setViewTask] = useState<number | null>(null);
   const range = periodRange(period, customFrom, customTo);
   const customInvalid = period === 'custom' && (!customFrom || !customTo || customTo < customFrom);
@@ -91,7 +89,7 @@ export default function TeamCapacityPage() {
   useEffect(() => {
     if (selectedId != null && stats && !stats.some((m) => m.user_id === selectedId)) setSelectedId(null);
   }, [stats]);
-  const pickPerson = (id: number | null) => { setSelectedId(id); setSubTab('capacity'); };
+  const pickPerson = (id: number | null) => setSelectedId(id);
 
   useEffect(() => {
     const pod = isAdmin && podTab !== 'all' ? podTab : undefined;
@@ -111,130 +109,17 @@ export default function TeamCapacityPage() {
   const totalTracked = team.reduce((s, m) => s + m.tracked_seconds, 0);
   const totalTasks   = team.reduce((s, m) => s + m.tasks.length, 0);
 
-  return (
-    <Layout>
-      <div className="page-wrap">
-
-        {/* Page header */}
-        <div className="tc-page-header">
-          <div>
-            <h2 className="page-title">Team Capacity</h2>
-            <p className="page-subtitle">
-              {showOverdue
-                ? 'Tickets past their due date'
-                : dateFilter
-                  ? `${new Date(dateFilter + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long' })}, ${fmtDate(dateFilter)}`
-                  : `${new Date().toLocaleDateString('en-US', { weekday: 'long' })}, ${fmtDate(new Date())}`}
-              {` · showing ${period === 'today' ? 'today' : periodLabel}`}
-            </p>
-          </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-            {isAdmin && (
-              <div className="filter-bar">
-                {(['all', 'pod1', 'pod2'] as const).map((p) => (
-                  <button
-                    key={p}
-                    className={`filter-tab${podTab === p ? ' active' : ''}`}
-                    onClick={() => { setPodTab(p); setPage(1); }}
-                  >
-                    {p === 'all' ? 'All' : p === 'pod1' ? 'Pod 1' : 'Pod 2'}
-                  </button>
-                ))}
-              </div>
-            )}
-            {isAdmin && <span aria-hidden style={{ width: 1, height: 22, background: 'var(--sand-border)' }} />}
-            <select className="form-input" aria-label="Period" style={{ width: 150, fontSize: 13, padding: '7px 10px' }} value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
-              {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
-            </select>
-            <select className="form-input" aria-label="Person" style={{ width: 190, fontSize: 13, padding: '7px 10px' }} value={selectedId ?? ''} onChange={(e) => pickPerson(e.target.value ? Number(e.target.value) : null)}>
-              <option value="">Everyone{isAdmin && podTab !== 'all' ? ` in ${podTab === 'pod1' ? 'Pod 1' : 'Pod 2'}` : ''}</option>
-              {(stats ?? []).map((m) => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}
-            </select>
-            {period === 'custom' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <input type="date" className="form-input" aria-label="From" style={{ width: 145, fontSize: 12, padding: '7px 10px' }} value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)} />
-                <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>to</span>
-                <input type="date" className="form-input" aria-label="To" style={{ width: 145, fontSize: 12, padding: '7px 10px' }} value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)} />
-              </div>
-            )}
-            <button className="btn-secondary tc-refresh-btn" onClick={() => { load(isAdmin && podTab !== 'all' ? podTab : undefined, undefined, false); loadStats(); }}>
-              <RefreshCw size={13} /> Refresh
-            </button>
-          </div>
-        </div>
-
-        {/* Summary strip */}
-        {!loading && team.length > 0 && (<>
-          <h3 className="ta-section-title">Right now <small style={{ fontWeight: 500, color: 'var(--ink-muted)', textTransform: 'none', letterSpacing: 0 }}>· live, not affected by the period</small></h3>
-          <div className="card tc-summary">
-            <div className="tc-summary-stat">
-              <span className="tc-summary-dot" style={{ background: activeCount > 0 ? 'var(--green)' : 'var(--sand-border)', animationPlayState: activeCount > 0 ? 'running' : 'paused' }} />
-              <span className="tc-summary-val">{activeCount}</span>
-              <span className="tc-summary-lbl">Active now</span>
-            </div>
-            <div className="tc-summary-div" />
-            <div className="tc-summary-stat">
-              <span className="tc-summary-val">{team.length}</span>
-              <span className="tc-summary-lbl">Team members</span>
-            </div>
-            <div className="tc-summary-div" />
-            <div className="tc-summary-stat">
-              <span className="tc-summary-val">{fmtHrs(totalTracked)}<span className="tc-summary-unit"> hrs</span></span>
-              <span className="tc-summary-lbl">Tracked today</span>
-            </div>
-            <div className="tc-summary-div" />
-            <div className="tc-summary-stat">
-              <span className="tc-summary-val">{totalTasks}</span>
-              <span className="tc-summary-lbl">Open tickets now</span>
-            </div>
-          </div>
-        </>)}
-
-
-        {!customInvalid && <TeamAnalytics from={range[0]} to={range[1]} pod={isAdmin && podTab !== 'all' ? podTab : undefined}
-          person={selectedId} onPerson={(id) => { pickPerson(id); if (id != null) window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
-
-        <h3 id="tc-person" className="ta-section-title">{sel ? `${sel.name} · tickets and timeline` : 'Person detail'}</h3>
-        {!sel && stats && stats.length > 0 && <div className="card" style={{ padding: '22px 24px', textAlign: 'center' }}><p className="page-subtitle" style={{ margin: 0 }}>Choose a person in the <b>Person</b> filter at the top, or click a name in the leaderboard or the table, to see their tickets, time per day, reworks, escalations and pending work.</p></div>}
-        {statsError && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>{statsError}</p>}
-        {customInvalid && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>Pick a start date and an end date on or after it.</p>}
-        {!stats && !statsError && !customInvalid && <p className="page-subtitle" style={{ marginTop: 32, textAlign: 'center' }}>Loading team data…</p>}
-        {stats && stats.length === 0 && (
-          <div className="card" style={{ padding: '56px 24px', textAlign: 'center' }}>
-            <Users size={36} style={{ color: 'var(--sand-border)', marginBottom: 10 }} />
-            <p className="page-subtitle">No team members found</p>
-          </div>
-        )}
-        {stats && stats.length > 0 && sel && (
-          <>
-            <div className="tc-picker">
-              {sel && (
-                <div className="tc-picker__who" style={{ flex: 1 }}>
-                  <Avatar name={sel.name} color={sel.avatar_color} avatarUrl={sel.avatar_url} size="md" />
-                  <div>
-                    <div className="tc-person__name">{sel.name}</div>
-                    <div className="tc-person__meta">
-                      <span style={{ textTransform: 'capitalize' }}>{sel.role}</span>
-                      {sel.pod && <span>{sel.pod === 'pod1' ? 'Pod 1' : 'Pod 2'}</span>}
-                      {sel.escalations.length > 0 && <span className="tc-pill tc-pill--esc">{sel.escalations.length} esc</span>}
-                      {sel.pending.length > 0 && <span className="tc-pill tc-pill--pend">{sel.pending.length} pending</span>}
-                    </div>
-                  </div>
-                </div>
-              )}
-              <button type="button" className="btn-secondary" onClick={() => pickPerson(null)}>Back to everyone</button>
-            </div>
-            {sel && (
-              <div className="card" style={{ padding: '14px 18px' }}>
-                <div className="tc-subtabs" role="tablist" aria-label={`${sel.name} details`}>
-                  {([['capacity', 'Capacity', null], ['reworks', 'Reworks', sel.reworks.length], ['escalations', 'Escalations', sel.escalations.length], ['assigned', 'Assigned tickets', sel.assigned.length], ['pending', 'Pending tasks', sel.pending.length]] as [SubTab, string, number | null][]).map(([k, l, n]) => (
-                    <button key={k} type="button" role="tab" aria-selected={subTab === k} className={`tc-subtab${subTab === k ? ' tc-subtab--active' : ''}`} onClick={() => setSubTab(k)}>
-                      {l}{n != null && <span className="tc-count">{n}</span>}
-                    </button>
-                  ))}
-                </div>
-
-                {subTab === 'capacity' && (
+  const sub = (t: string) => <p className="tc-section-lbl">{t}</p>;
+  const byDay = !sel ? null : sel.capacity.by_day.length ? <>{sel.capacity.by_day.map((d) => (
+    <div key={d.date} className="tc-item"><div className="tc-item__main">{new Date(d.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' })}, {fmtDate(d.date)}</div><div className="tc-item__side"><strong>{hrs(d.seconds)}</strong></div></div>
+  ))}</> : <p className="tc-empty">No time logged in this period.</p>;
+  const byTicket = !sel ? null : sel.capacity.by_task.length ? <>{sel.capacity.by_task.map((t) => (
+    <div key={t.id} className="tc-item">
+      <div className="tc-item__main"><button type="button" className="tc-item__title" onClick={() => setViewTask(t.id)}>{t.title}</button><div className="tc-item__sub">{t.project_name}</div></div>
+      <div className="tc-item__side"><strong>{hrs(t.seconds || 0)}</strong></div>
+    </div>
+  ))}</> : <p className="tc-empty">No time logged in this period.</p>;
+  const capacityView = !sel ? null : (
                   <>
                     <div className="tc-period">
                       <div className="tc-period__stat"><div className="tc-period__val">{hrs(sel.capacity.logged_seconds)}</div><div className="tc-period__lbl">Logged · {periodLabel}</div></div>
@@ -375,28 +260,15 @@ export default function TeamCapacityPage() {
             ) : <p className="tc-empty">Nothing live for {sel?.name} today.</p>}
 
                     </>}
-                    {period !== 'today' && sel.capacity.by_day.length > 0 && <>
-                      <p className="tc-section-lbl">By day</p>
-                      {sel.capacity.by_day.map((d) => (
-                        <div key={d.date} className="tc-item"><div className="tc-item__main">{new Date(d.date + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'short' })}, {fmtDate(d.date)}</div><div className="tc-item__side"><strong>{hrs(d.seconds)}</strong></div></div>
-                      ))}
-                    </>}
-                    {period !== 'today' && <>
-                      <p className="tc-section-lbl">By ticket</p>
-                      {sel.capacity.by_task.length === 0 ? <p className="tc-empty">No time logged in this period.</p> : sel.capacity.by_task.map((t) => (
-                        <div key={t.id} className="tc-item">
-                          <div className="tc-item__main"><button type="button" className="tc-item__title" onClick={() => setViewTask(t.id)}>{t.title}</button><div className="tc-item__sub">{t.project_name}</div></div>
-                          <div className="tc-item__side"><strong>{hrs(t.seconds || 0)}</strong></div>
-                        </div>
-                      ))}
-                    </>}
+                    {period !== 'today' && <>{sub('By day')}{byDay}</>}
+                    {period !== 'today' && <>{sub('By ticket')}{byTicket}</>}
                   </>
-                )}
+  );
 
-                {subTab !== 'capacity' && (() => {
-                  const list = sel[subTab];
-                  const empty = { reworks: 'No work was sent back to them in this period.', escalations: 'Nothing overdue in this period.', assigned: 'No tickets assigned in this period.', pending: 'Nothing pending from this period.' }[subTab];
-                  if (!list.length) return <p className="tc-empty">{empty}</p>;
+  type Kind = 'reworks' | 'escalations' | 'assigned' | 'pending';
+  const EMPTY: Record<Kind, string> = { reworks: 'No work was sent back to them in this period.', escalations: 'No escalations in this period.', assigned: 'No tickets in this period.', pending: 'Nothing pending.' };
+  const listView = (kind: Kind, list: any[]) => {
+    if (!list.length) return <p className="tc-empty">{EMPTY[kind]}</p>;
                   return list.map((t, i) => (
                     <div key={`${t.id}-${i}`} className="tc-item">
                       <div className="tc-item__main">
@@ -404,20 +276,115 @@ export default function TeamCapacityPage() {
                         <div className="tc-item__sub">
                           {[t.project_name, t.stage && `Stage: ${t.stage}`, t.due_date && `Due ${fmtDate(t.due_date)}`].filter(Boolean).join(' · ')}
                         </div>
-                        {subTab === 'reworks' && <div className="tc-item__sub" style={{ color: '#b45309' }}>Sent back{t.by ? ` by ${t.by}` : ''}{t.at ? ` on ${fmtDate(new Date(t.at))}` : ''}{t.reason ? ` — “${t.reason}”` : ''}</div>}
+                        {kind === 'reworks' && <div className="tc-item__sub" style={{ color: '#b45309' }}>Sent back{t.by ? ` by ${t.by}` : ''}{t.at ? ` on ${fmtDate(new Date(t.at))}` : ''}{t.reason ? ` — “${t.reason}”` : ''}</div>}
                       </div>
                       <div className="tc-item__side">
-                        {subTab === 'escalations' && <span className="tc-pill tc-pill--esc">{t.kind === 'overtime' ? `Over estimate by ${fmtDur(t.over_seconds || 0)}` : t.kind === 'overdue' ? `Overdue · ${t.days_late}d` : `Submitted ${t.days_late}d late`}</span>}
-                        {subTab === 'pending' && <span className={`tc-pill ${t.accepted ? 'tc-pill--pend' : 'tc-pill--rw'}`}>{t.accepted ? 'Accepted' : 'Not accepted'}</span>}
-                        {(subTab === 'assigned' || subTab === 'reworks') && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{t.status.replace(/_/g, ' ')}</span>}
+                        {kind === 'escalations' && <span className="tc-pill tc-pill--esc">{t.kind === 'overtime' ? `Over estimate by ${fmtDur(t.over_seconds || 0)}` : t.kind === 'overdue' ? `Overdue · ${t.days_late}d` : `Submitted ${t.days_late}d late`}</span>}
+                        {kind === 'pending' && <span className={`tc-pill ${t.accepted ? 'tc-pill--pend' : 'tc-pill--rw'}`}>{t.accepted ? 'Accepted' : 'Not accepted'}</span>}
+                        {(kind === 'assigned' || kind === 'reworks') && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{t.status.replace(/_/g, ' ')}</span>}
                       </div>
                     </div>
                   ));
-                })()}
+  };
+  // What each box on the person's overview opens
+  const detailFor = (box: string) => {
+    if (!sel) return <p className="tc-empty">Loading…</p>;
+    switch (box) {
+      case 'Tickets closed': return listView('assigned', sel.assigned.filter((t: any) => t.status === 'completed'));
+      case 'Tickets opened': return <>{sub(`Still open (${sel.pending.length})`)}{listView('pending', sel.pending)}{sub(`All tickets in the period (${sel.assigned.length})`)}{listView('assigned', sel.assigned)}</>;
+      case 'Reworks': return listView('reworks', sel.reworks);
+      case 'Escalations': return listView('escalations', sel.escalations);
+      case 'Extra time': return <>{sub('Over estimate')}{listView('escalations', sel.escalations.filter((t: any) => t.kind === 'overtime'))}{sub('Time per ticket')}{byTicket}</>;
+      case 'Hours worked': return capacityView;
+      default: return <>{sub('Days worked')}{byDay}</>;   // login, logout, attendance
+    }
+  };
+
+  return (
+    <Layout>
+      <div className="page-wrap">
+
+        {/* Page header */}
+        <div className="tc-page-header">
+          <div>
+            <h2 className="page-title">Team Capacity</h2>
+            <p className="page-subtitle">
+              {showOverdue
+                ? 'Tickets past their due date'
+                : dateFilter
+                  ? `${new Date(dateFilter + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long' })}, ${fmtDate(dateFilter)}`
+                  : `${new Date().toLocaleDateString('en-US', { weekday: 'long' })}, ${fmtDate(new Date())}`}
+              {` · showing ${period === 'today' ? 'today' : periodLabel}`}
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            {isAdmin && (
+              <div className="filter-bar">
+                {(['all', 'pod1', 'pod2'] as const).map((p) => (
+                  <button
+                    key={p}
+                    className={`filter-tab${podTab === p ? ' active' : ''}`}
+                    onClick={() => { setPodTab(p); setPage(1); }}
+                  >
+                    {p === 'all' ? 'All' : p === 'pod1' ? 'Pod 1' : 'Pod 2'}
+                  </button>
+                ))}
               </div>
             )}
-          </>
-        )}
+            {isAdmin && <span aria-hidden style={{ width: 1, height: 22, background: 'var(--sand-border)' }} />}
+            <select className="form-input" aria-label="Period" style={{ width: 150, fontSize: 13, padding: '7px 10px' }} value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
+              {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
+            </select>
+            <select className="form-input" aria-label="Person" style={{ width: 190, fontSize: 13, padding: '7px 10px' }} value={selectedId ?? ''} onChange={(e) => pickPerson(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">Everyone{isAdmin && podTab !== 'all' ? ` in ${podTab === 'pod1' ? 'Pod 1' : 'Pod 2'}` : ''}</option>
+              {(stats ?? []).map((m) => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}
+            </select>
+            {period === 'custom' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <input type="date" className="form-input" aria-label="From" style={{ width: 145, fontSize: 12, padding: '7px 10px' }} value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)} />
+                <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>to</span>
+                <input type="date" className="form-input" aria-label="To" style={{ width: 145, fontSize: 12, padding: '7px 10px' }} value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)} />
+              </div>
+            )}
+            <button className="btn-secondary tc-refresh-btn" onClick={() => { load(isAdmin && podTab !== 'all' ? podTab : undefined, undefined, false); loadStats(); }}>
+              <RefreshCw size={13} /> Refresh
+            </button>
+          </div>
+        </div>
+
+        {/* Summary strip */}
+        {!loading && team.length > 0 && (<>
+          <h3 className="ta-section-title">Right now <small style={{ fontWeight: 500, color: 'var(--ink-muted)', textTransform: 'none', letterSpacing: 0 }}>· live, not affected by the period</small></h3>
+          <div className="card tc-summary">
+            <div className="tc-summary-stat">
+              <span className="tc-summary-dot" style={{ background: activeCount > 0 ? 'var(--green)' : 'var(--sand-border)', animationPlayState: activeCount > 0 ? 'running' : 'paused' }} />
+              <span className="tc-summary-val">{activeCount}</span>
+              <span className="tc-summary-lbl">Active now</span>
+            </div>
+            <div className="tc-summary-div" />
+            <div className="tc-summary-stat">
+              <span className="tc-summary-val">{team.length}</span>
+              <span className="tc-summary-lbl">Team members</span>
+            </div>
+            <div className="tc-summary-div" />
+            <div className="tc-summary-stat">
+              <span className="tc-summary-val">{fmtHrs(totalTracked)}<span className="tc-summary-unit"> hrs</span></span>
+              <span className="tc-summary-lbl">Tracked today</span>
+            </div>
+            <div className="tc-summary-div" />
+            <div className="tc-summary-stat">
+              <span className="tc-summary-val">{totalTasks}</span>
+              <span className="tc-summary-lbl">Open tickets now</span>
+            </div>
+          </div>
+        </>)}
+
+
+        {!customInvalid && <TeamAnalytics from={range[0]} to={range[1]} pod={isAdmin && podTab !== 'all' ? podTab : undefined}
+          person={selectedId} onPerson={(id) => { pickPerson(id); if (id != null) window.scrollTo({ top: 0, behavior: 'smooth' }); }} detail={detailFor} />}
+
+        {statsError && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>{statsError}</p>}
+        {customInvalid && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>Pick a start date and an end date on or after it.</p>}
         {viewTask && <TaskViewDrawer taskId={viewTask} onClose={() => setViewTask(null)} />}
       </div>
     </Layout>

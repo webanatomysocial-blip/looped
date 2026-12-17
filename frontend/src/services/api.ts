@@ -45,6 +45,10 @@ export const authApi = {
   resetPassword: (token: string, password: string) => api.post('/auth/reset-password', { token, password }),
 };
 
+export const policiesApi = {
+  file: (name: 'attendance' | 'leave') => api.get(`/policies/${name}`, { responseType: 'blob' }),
+};
+
 export const todosApi = {
   list: () => api.get('/todos'),
   create: (body: { title: string; remind_at: string | null }) => api.post('/todos', body),
@@ -72,6 +76,8 @@ export const hrIdentityApi = {
 export const employeesApi = {
   get: (id: number) => api.get(`/employees/${id}`),
   update: (id: number, data: Record<string, unknown>) => api.put(`/employees/${id}`, data),
+  completion: () => api.get('/employees/me/completion'),
+  saveMine: (data: Record<string, string>) => api.put('/employees/me/profile', data),
 };
 
 // HR masters: holidays, working-day overrides, office network

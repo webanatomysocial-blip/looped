@@ -85,7 +85,7 @@ function buckets(from: string, to: string) {
 type SortKey = 'name' | 'score' | 'closed' | 'opened' | 'hours' | 'tracked' | 'extra' | 'reworks' | 'escalations' | 'login' | 'logout' | 'attendance' | 'onTime';
 
 // The person filter belongs to the page, so one choice drives every section (null = everyone)
-export default function TeamAnalytics({ from, to, pod, person, onPerson }: { from: string; to: string; pod?: string; person: number | null; onPerson: (id: number | null) => void }) {
+export default function TeamAnalytics({ from, to, pod, person, onPerson, detail }: { from: string; to: string; pod?: string; person: number | null; onPerson: (id: number | null) => void; detail?: (box: string) => ReactNode }) {
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState('');
   const who: number | 'all' = person ?? 'all';
@@ -93,6 +93,7 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson }: { fro
   const [cat, setCat] = useState('overall');
   const [sort, setSort] = useState<{ k: SortKey; desc: boolean }>({ k: 'score', desc: true });
   const [trend, setTrend] = useState<any[] | null>(null);
+  const [box, setBox] = useState<string | null>('Tickets closed');
 
   useEffect(() => {
     setData(null); setError('');
@@ -135,7 +136,7 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson }: { fro
   const board = rows.map((r) => ({ r, s: cat === 'overall' ? scores.get(r.id)?.overall ?? null : scores.get(r.id)?.cats[cat] ?? null })).filter((x) => x.s != null).sort((a, c) => c.s! - a.s!);
 
   const kpis = (
-    <Kpis items={[
+    <Kpis active={single && detail ? box : null} onPick={single && detail ? (l) => setBox(box === l ? null : l) : undefined} items={[
       { label: 'Tickets closed', value: num(total.closed), hint: `${num(total.opened)} opened · net ${total.opened - total.closed > 0 ? '+' : ''}${total.opened - total.closed} backlog`, color: 'var(--green)', icon: <CheckCircle2 size={22} /> },
       { label: 'Tickets opened', value: num(total.opened), hint: `${total.open} open now · ${total.overdue} overdue`, color: 'var(--blue)', icon: <Inbox size={22} /> },
       { label: 'Hours worked', value: hrs(total.hours), hint: `${pct(total.tracked)} of ${hrs(total.office)} in office`, color: 'var(--purple)', icon: <Timer size={22} /> },
@@ -154,8 +155,18 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson }: { fro
   return (
     <section className="ta">
       {/* 1. Overview: the numbers and what they mean */}
-      <h3 className="ta-section-title">1 · Overview{single ? ` · ${single.name}` : pod ? ` · ${pod === 'pod1' ? 'Pod 1' : 'Pod 2'}` : ''}</h3>
+      <div className="ta-head">
+        <h3 className="ta-section-title">1 · Overview{single ? ` · ${single.name}` : pod ? ` · ${pod === 'pod1' ? 'Pod 1' : 'Pod 2'}` : ''}</h3>
+        {single && <button type="button" className="btn-secondary" onClick={() => setWho('all')}>Back to everyone</button>}
+      </div>
+      {single && detail && <p className="page-subtitle" style={{ margin: '-4px 0 10px' }}>Click a box to see what is behind the number.</p>}
       {kpis}
+      {single && detail && box && (
+        <div className="card hrc-panel ta-detail">
+          <div className="ta-detail__head"><h4>{box} · {single.name}</h4><button type="button" className="ta-detail__x" aria-label="Close" onClick={() => setBox(null)}>×</button></div>
+          {detail(box)}
+        </div>
+      )}
       <div className="card hrc-panel ta-insights">
         <h4><Lightbulb size={15} /> Insights</h4>
         {single && myScore && <p className="page-subtitle" style={{ margin: '0 0 8px' }}>Overall score <b>{myScore.overall ?? '–'}</b>{myRank ? ` · rank ${myRank} of ${overallBoard.length}` : ''} · {CATEGORIES.map((c) => `${c.label} ${myScore.cats[c.key] ?? '–'}`).join(' · ')}</p>}

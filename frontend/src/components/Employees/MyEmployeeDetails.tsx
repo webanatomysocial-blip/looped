@@ -9,7 +9,7 @@ export const EMPLOYEE_FIELD_GROUPS: { title: string; fields: [string, string, 't
     ['grade', 'Grade', 'text'], ['joining_date', 'Joining date', 'date'], ['work_location', 'Work location', 'text']] },
   { title: 'Personal', fields: [['phone', 'Phone', 'text'], ['dob', 'Date of birth', 'date'], ['address', 'Address', 'textarea'],
     ['emergency_contact_name', 'Emergency contact', 'text'], ['emergency_contact_relation', 'Relation', 'text'], ['emergency_contact_phone', 'Emergency phone', 'text']] },
-  { title: 'Statutory and bank', fields: [['pan', 'PAN', 'text'], ['uan', 'UAN', 'text'], ['bank_name', 'Bank name', 'text'], ['bank_holder_name', 'Account holder', 'text'],
+  { title: 'Statutory and bank', fields: [['pan', 'PAN', 'text'], ['aadhaar', 'Aadhaar', 'text'], ['uan', 'UAN', 'text'], ['bank_name', 'Bank name', 'text'], ['bank_holder_name', 'Account holder', 'text'],
     ['bank_account_no', 'Account number', 'text'], ['bank_account_type', 'Account type', 'text'], ['bank_branch_name', 'Branch', 'text'], ['bank_ifsc', 'IFSC', 'text'], ['bank_upi_id', 'UPI ID', 'text']] },
 ];
 

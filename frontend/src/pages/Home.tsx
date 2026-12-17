@@ -1,4 +1,5 @@
 import { isPastDue, isOverdue } from '../utils/taskStatus';
+import { ProfileSetupBanner } from '../components/Employees/ProfileSetupPrompt';
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { forCurrentStage } from '../components/UI/ChecklistEditor';
 import { format } from 'date-fns';
@@ -355,6 +356,7 @@ export default function Home() {
     return (
       <Layout>
         <div className="page-wrap">
+          <ProfileSetupBanner />
           <h2 className="page-title">Home</h2>
           <p className="page-subtitle" style={{ marginTop: 8 }}>Welcome back, {user?.name?.split(' ')[0]}.</p>
           <div style={{ marginTop: 16 }}><ClockCard /></div>
@@ -365,6 +367,7 @@ export default function Home() {
 
   return (
     <Layout>
+      <div style={{ padding: '0 0 4px' }}><ProfileSetupBanner /></div>
       {toast && (
         <div style={{
           position: 'fixed', bottom: 28, left: '50%', transform: 'translateX(-50%)',

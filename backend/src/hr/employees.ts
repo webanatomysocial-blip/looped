@@ -24,6 +24,25 @@ function query() {
       'm.name as manager_name');
 }
 
+// Identity and bank numbers: a manager sees only the last 4 digits of someone else's; admins and the person see them in full
+const MASKED = ['pan', 'aadhaar', 'uan', 'bank_account_no'];
+export const mask = (v: string | null) => (v ? `${'•'.repeat(Math.max(0, v.length - 4))}${v.slice(-4)}` : v);
+const isMasked = (v: unknown) => typeof v === 'string' && v.includes('•');
+// Formats for the numbers people type in (spaces dropped, letters upper-cased)
+const FORMATS: Record<string, [RegExp, string]> = {
+  pan: [/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'PAN must look like ABCDE1234F'],
+  aadhaar: [/^[2-9][0-9]{11}$/, 'Aadhaar must be 12 digits'],
+  bank_ifsc: [/^[A-Z]{4}0[A-Z0-9]{6}$/, 'IFSC must look like HDFC0001234'],
+  bank_account_no: [/^[0-9]{9,18}$/, 'Account number must be 9 to 18 digits'],
+};
+export function normalise(f: string, v: string | null): string | null {
+  if (v == null || !(f in FORMATS)) return v;
+  const x = v.replace(/\s+/g, '').toUpperCase();
+  if (!FORMATS[f][0].test(x)) throw new FormatError(FORMATS[f][1]);
+  return x;
+}
+class FormatError extends Error {}
+
 // Admins, managers and the person themself see the sensitive fields; nobody ever gets the ciphertext
 function view(row: any, viewer: AuthRequest['user']) {
   const { sensitive_enc, ...out } = row;
@@ -31,7 +50,8 @@ function view(row: any, viewer: AuthRequest['user']) {
   out.bank_details_verified = Boolean(row.bank_details_verified);
   if (viewer!.role === 'admin' || viewer!.role === 'manager' || Number(row.id) === viewer!.id) {
     const s = decryptSensitive(Number(row.id), sensitive_enc);
-    for (const f of HR_SENSITIVE_FIELDS) out[f] = s[f] ?? null;
+    const masked = viewer!.role === 'manager' && Number(row.id) !== viewer!.id;
+    for (const f of HR_SENSITIVE_FIELDS) out[f] = masked && MASKED.includes(f) ? mask(s[f] ?? null) : s[f] ?? null;
   }
   return out;
 }
@@ -51,6 +71,49 @@ router.get('/', async (req: AuthRequest, res: Response) => {
     if (status === 'inactive') q.where((w) => w.whereNotNull('u.deactivated_at').orWhere('u.role', HR_PLACEHOLDER_ROLE));
     res.json((await q).map((r: any) => view(r, req.user)));
   } catch (e) { fail(res, e, 'Failed to retrieve employees'); }
+});
+
+// ── Profile setup: what each person still has to give, and filling it in themself ──
+export const KYC_DOCS = ['PAN card (front)', 'PAN card (back)', 'Aadhaar card (front)', 'Aadhaar card (back)'];
+const SETUP_FIELDS: [string, string][] = [['pan', 'PAN number'], ['aadhaar', 'Aadhaar number'], ['bank_name', 'Bank name'], ['bank_holder_name', 'Account holder name'], ['bank_account_no', 'Bank account number'], ['bank_ifsc', 'IFSC'], ['phone', 'Phone']];
+export async function profileCompletion(db: Knex, userId: number) {
+  const u = await db('users').where({ id: userId }).first('avatar_url');
+  const p = await db('hr_employee_profiles').where({ user_id: userId }).first('sensitive_enc');
+  const s = decryptSensitive(userId, p?.sensitive_enc);
+  const docs = new Set((await db('hr_documents').where({ user_id: userId }).whereIn('document_type', KYC_DOCS).pluck('document_type')) as string[]);
+  const missing = [
+    ...(u?.avatar_url ? [] : [{ key: 'avatar', label: 'Profile photo' }]),
+    ...SETUP_FIELDS.filter(([k]) => !s[k]).map(([key, label]) => ({ key, label })),
+    ...KYC_DOCS.filter((d) => !docs.has(d)).map((d) => ({ key: `doc:${d}`, label: d })),
+  ];
+  return { complete: missing.length === 0, missing, filled: SETUP_FIELDS.filter(([k]) => !!s[k]).map(([k]) => k), total: 1 + SETUP_FIELDS.length + KYC_DOCS.length };
+}
+router.get('/me/completion', async (req: AuthRequest, res: Response) => {
+  try { res.json(await profileCompletion(getDB(), req.user!.id)); } catch (e) { fail(res, e, 'Could not check your profile'); }
+});
+// A person fills in their own details. Only empty fields: anything already on file stays as it is (HR changes those)
+router.put('/me/profile', async (req: AuthRequest, res: Response) => {
+  const db = getDB(); const id = req.user!.id; const b = req.body ?? {};
+  try {
+    const sens: Record<string, string | null> = {};
+    for (const [f] of SETUP_FIELDS) if (b[f] != null && String(b[f]).trim() !== '') {
+      try { sens[f] = normalise(f, String(b[f]).trim().slice(0, 255)); } catch (e: any) { res.status(400).json({ error: e.message }); return; }
+    }
+    if (!Object.keys(sens).length) { res.status(400).json({ error: 'Nothing to save' }); return; }
+    let saved: string[] = [];
+    await db.transaction(async (trx) => {
+      const profile = await trx('hr_employee_profiles').where({ user_id: id }).forUpdate().first();
+      const cur = decryptSensitive(id, profile?.sensitive_enc);
+      const add = Object.fromEntries(Object.entries(sens).filter(([k]) => !cur[k]));
+      saved = Object.keys(add);
+      if (!saved.length) return;
+      const enc = encryptSensitive(id, { ...cur, ...add });
+      if (profile) await trx('hr_employee_profiles').where({ user_id: id }).update({ sensitive_enc: enc, updated_at: trx.fn.now() });
+      else await trx('hr_employee_profiles').insert({ user_id: id, joining_date: new Date().toISOString().slice(0, 10), sensitive_enc: enc });
+    });
+    if (saved.length) await audit('user', 'update', await db('users').where({ id }).first('id', 'name'), req.user!, { change: 'profile_setup', fields: saved.sort() });
+    res.json(await profileCompletion(db, id));
+  } catch (e) { fail(res, e, 'Could not save your details'); }
 });
 
 router.get('/:id', async (req: AuthRequest, res: Response) => {
@@ -79,8 +142,11 @@ router.put('/:id', requireRoles('admin', 'manager'), async (req: AuthRequest, re
       upd[f] = b[f] || null;
     }
     for (const f of HR_SENSITIVE_FIELDS) if (f in b) {
+      if (isMasked(b[f])) continue;   // a masked value sent back from a form is never saved over the real one
       if (f === 'dob' && b[f] && !DATE_RE.test(String(b[f]))) { res.status(400).json({ error: 'dob must be YYYY-MM-DD' }); return; }
-      sens[f] = clean(b[f], f === 'address' ? 2000 : 255);
+      // Tidied when it is a valid number; an older value in another format is kept as typed (HR's form must still save)
+      const v = clean(b[f], f === 'address' ? 2000 : 255);
+      try { sens[f] = normalise(f, v); } catch { sens[f] = v; }
     }
     if ('bank_details_verified' in b) upd.bank_details_verified = Boolean(b.bank_details_verified);
     if ('hr_manager_id' in b) {

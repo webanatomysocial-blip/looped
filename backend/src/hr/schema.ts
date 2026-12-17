@@ -14,7 +14,7 @@ export const HR_PROFILE_DATE_FIELDS = ['joining_date'] as const;
 // Only admins, managers and the person themself see them.
 export const HR_SENSITIVE_FIELDS = [
   'bank_name', 'bank_account_no', 'bank_ifsc', 'bank_holder_name', 'bank_account_type', 'bank_upi_id', 'bank_branch_name',
-  'pan', 'uan', 'dob', 'address', 'phone', 'emergency_contact_name', 'emergency_contact_relation', 'emergency_contact_phone',
+  'pan', 'aadhaar', 'uan', 'dob', 'address', 'phone', 'emergency_contact_name', 'emergency_contact_relation', 'emergency_contact_phone',
 ] as const;
 
 function profileColumns(t: Knex.CreateTableBuilder, has: (c: string) => boolean) {

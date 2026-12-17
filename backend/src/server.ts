@@ -162,6 +162,7 @@ app.use('/api/regularisation', regularisationRoutes);
 app.use('/api/assistant', assistantRoutes);
 // Recruitment: internal (admins and managers) and the public careers pages
 app.use('/api/my-interviews', require('./routes/myInterviews').default);
+app.use('/api/policies', require('./routes/policies').default);
 app.use('/api/todos', require('./routes/todos').default);
 app.use('/api/public/todo', require('./routes/todos').publicTodoRouter);
 app.use('/api/escalations', require('./routes/escalations').default);

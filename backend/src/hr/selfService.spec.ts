@@ -170,3 +170,18 @@ test('import: files encrypted on the way in, missing files tolerated, deleted id
   assert.equal((await call('mgr', 'GET', S + '/archive/audit')).status, 403);
   assert.equal((await call('admin', 'GET', S + '/archive/audit')).json.length, 3);
 });
+
+test('ID card photos: 1 MB, JPG/PNG/PDF by content, one per side, never opened by managers', async () => {
+  const PDF = '%PDF-1.4 synthetic id';
+  assert.equal((await send('emp', S + '/documents', { document_type: 'PAN card (front)' }, ['pan.pdf', 'not really a pdf'])).status, 400, 'content is checked, not the name');
+  assert.equal((await send('emp', S + '/documents', { document_type: 'PAN card (front)' }, ['pan.pdf', '%PDF' + 'x'.repeat(1024 * 1024)])).status, 400, 'over 1 MB');
+  const a = await send('emp', S + '/documents', { document_type: 'PAN card (front)' }, ['pan.pdf', PDF]);
+  assert.equal(a.status, 201);
+  const b = await send('emp', S + '/documents', { document_type: 'PAN card (front)' }, ['pan2.pdf', PDF]);
+  assert.equal(b.status, 201);
+  const mine = ((await call('emp', 'GET', S + '/documents')).json as any[]).filter((d) => d.document_type === 'PAN card (front)');
+  assert.equal(mine.length, 1, 'a new photo replaces the old one');
+  assert.equal((await download('mgr', `${S}/documents/${b.json.id}/file`)).status, 404, 'managers cannot open ID photos');
+  assert.equal((await download('admin', `${S}/documents/${b.json.id}/file`)).status, 200);
+  assert.equal((await download('emp', `${S}/documents/${b.json.id}/file`)).text, PDF);
+});

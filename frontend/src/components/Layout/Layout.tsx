@@ -1,4 +1,5 @@
 import React from 'react';
+import ProfileSetupPrompt from '../Employees/ProfileSetupPrompt';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import CallManager from '../UI/CallManager';
@@ -15,6 +16,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <main className="layout__main">{children}</main>
       </div>
       <CallManager />
+      <ProfileSetupPrompt />
     </div>
   );
 }

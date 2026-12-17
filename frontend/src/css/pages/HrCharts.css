@@ -38,3 +38,7 @@
 .perf-list { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; }
 .perf-list--good li::marker { color: var(--green); }
 .perf-list--bad li::marker { color: var(--red); }
+
+.hr-stat--btn { text-align: left; font: inherit; color: inherit; cursor: pointer; border: 1px solid transparent; transition: transform .12s, box-shadow .12s; }
+.hr-stat--btn:hover { transform: translateY(-2px); }
+.hr-stat--btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }

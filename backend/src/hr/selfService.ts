@@ -1,6 +1,7 @@
 // HR step 6, self-service: documents, expense claims, help desk, announcements, and the read-only HRMS archives.
 // HRMS behaviour (documents.php, expenses.php, helpdesk.php, announcements.php), Loop's auth and roles.
 // HR files never go to /uploads: they are encrypted (HR_DATA_KEY) in HR_FILES_DIR and served only after a permission check.
+import { KYC_DOCS } from './employees';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
@@ -75,6 +76,15 @@ router.post('/documents', needKey, upload, placeholderGuard(getDB), async (req: 
   if (!DOC_EXT.includes(ext(f.originalname))) { res.status(400).json({ error: `Unsupported file type. Allowed: ${DOC_EXT.join(', ')}` }); return; }
   const userId = req.body.user_id ? Number(req.body.user_id) : me.id;
   const type = String(req.body.document_type || 'Other').trim().slice(0, 100);
+  const kyc = KYC_DOCS.includes(type);
+  if (kyc) {
+    if (f.size > 1024 * 1024) { res.status(400).json({ error: 'ID photos can be at most 1 MB' }); return; }
+    const magic = f.buffer.subarray(0, 4).toString('hex');
+    if (!(magic.startsWith('ffd8ff') || magic === '89504e47' || magic === '25504446')) { res.status(400).json({ error: 'ID photos must be a JPG, PNG or PDF' }); return; }
+    const old = await getDB()('hr_documents').where({ user_id: userId, document_type: type }).first('id', 'status', 'stored_name');
+    if (old?.status === 'verified' && me.role === 'employee') { res.status(409).json({ error: 'This ID has been verified. Ask HR to change it.' }); return; }
+    if (old) { await getDB()('hr_documents').where({ id: old.id }).delete(); removeFile(old.stored_name); }
+  }
   const byAdmin = me.role !== 'employee';
   try {
     if (userId !== me.id && !mayActOn(me, await userRow(userId))) { res.status(403).json({ error: 'You can only upload documents for people you manage' }); return; }
@@ -93,6 +103,8 @@ router.get('/documents/:id/file', async (req: AuthRequest, res: Response) => {
   try {
     const d = await loadDoc(Number(req.params.id));
     if (!d || !maySee(req.user, d.user_id, d.user_role)) { res.status(404).json({ error: 'Document not found' }); return; }
+    // ID card photos: only the person and admins, never managers
+    if (KYC_DOCS.includes(d.document_type) && d.user_id !== req.user!.id && req.user!.role !== 'admin') { res.status(404).json({ error: 'Document not found' }); return; }
     sendFile(res, d.stored_name, d.filename);
   } catch { res.status(500).json({ error: 'Failed to open the document' }); }
 });

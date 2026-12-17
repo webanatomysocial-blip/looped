@@ -48,3 +48,10 @@
 
 .ta-rank__pos.top1, .ta-rank__pos.top2, .ta-rank__pos.top3 { width: 24px; height: 24px; line-height: 24px; border-radius: 50%; font-size: 12px; margin: 0 auto; color: #fff; }
 .ta-rank__pos.top1 { background: #c9a227; } .ta-rank__pos.top2 { background: #9aa0a6; } .ta-rank__pos.top3 { background: #b07142; }
+
+.ta-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ta-detail { margin-top: 12px; border: 1px solid var(--sand-border); }
+.ta-detail__head { display: flex; align-items: center; justify-content: space-between; }
+.ta-detail__head h4 { margin: 0; }
+.ta-detail__x { border: 0; background: transparent; font-size: 22px; line-height: 1; color: var(--ink-muted); cursor: pointer; padding: 2px 8px; border-radius: 6px; }
+.ta-detail__x:hover { background: var(--bg-sand); color: var(--ink); }

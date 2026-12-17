@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { RiUserLine, RiNotification3Line, RiTeamLine, RiShieldLine, RiEyeLine, RiEyeOffLine, RiCheckLine, RiIdCardLine, RiWifiLine } from 'react-icons/ri';
+import { RiUserLine, RiNotification3Line, RiTeamLine, RiShieldLine, RiEyeLine, RiEyeOffLine, RiCheckLine, RiIdCardLine, RiWifiLine, RiFileTextLine } from 'react-icons/ri';
 import Layout from '../components/Layout/Layout';
 import Avatar from '../components/UI/Avatar';
 import MyEmployeeDetails from '../components/Employees/MyEmployeeDetails';
+import ProfileSetup from '../components/Employees/ProfileSetup';
 import OfficeNetwork from '../components/Employees/OfficeNetwork';
 import { useAuth } from '../contexts/AuthContext';
-import { usersApi, capacityApi } from '../services/api';
+import { usersApi, capacityApi, policiesApi } from '../services/api';
 import '../css/pages/Settings.css';
 
-type Section = 'profile' | 'employee' | 'office' | 'notifications' | 'team' | 'security';
+type Section = 'profile' | 'employee' | 'office' | 'notifications' | 'team' | 'security' | 'policies';
 
 const POD_LABEL: Record<string, string> = { pod1: 'Pod 1', pod2: 'Pod 2' };
 const ROLE_LABEL: Record<string, string> = {
@@ -34,7 +35,8 @@ interface ClientRow { id: number; name: string; email: string; avatar_color: str
 
 export default function Settings() {
   const { user, refreshUser } = useAuth();
-  const [section, setSection] = useState<Section>('profile');
+  // ?section=employee opens a tab directly (the profile setup prompt links here)
+  const [section, setSection] = useState<Section>(() => (new URLSearchParams(window.location.search).get('section') as Section) || 'profile');
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarError, setAvatarError] = useState('');
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -48,6 +50,7 @@ export default function Settings() {
     try {
       await usersApi.uploadAvatar(file);
       await refreshUser();
+      window.dispatchEvent(new Event('profile-setup-changed'));
     } catch {
       setAvatarError('Upload failed. Please try again.');
     } finally {
@@ -171,6 +174,7 @@ export default function Settings() {
     { key: 'notifications', label: 'Notifications', icon: <RiNotification3Line size={15} /> },
     { key: 'team',          label: 'Team & pods',   icon: <RiTeamLine size={15} />, staffOnly: true },
     { key: 'security',      label: 'Security',      icon: <RiShieldLine size={15} /> },
+    ...(user?.role !== 'client' ? [{ key: 'policies' as Section, label: 'Policies', icon: <RiFileTextLine size={15} /> }] : []),
   ];
 
   const activeClientRow = activeClients.find((c) => c.id === notifClientId) ?? null;
@@ -251,6 +255,7 @@ export default function Settings() {
             {section === 'employee' && user && user.role !== 'client' && (
               <div className="stg-panel card">
                 <h3 className="stg-panel__title">Employee details</h3>
+                <ProfileSetup userId={user.id} onAddPhoto={() => setSection('profile')} />
                 <MyEmployeeDetails userId={user.id} isAdmin={user.role === 'admin'} />
               </div>
             )}
@@ -415,6 +420,8 @@ export default function Settings() {
             )}
 
             {/* ── Security ── */}
+            {section === 'policies' && <Policies />}
+
             {section === 'security' && (
               <div className="stg-panel card">
                 <h3 className="stg-panel__title">Security</h3>
@@ -465,3 +472,31 @@ export default function Settings() {
     </Layout>
   );
 }
+
+// Company policies, read inside Loop. Fetched with the login token (they are not public links).
+const POLICIES = [{ key: 'attendance' as const, label: 'Attendance policy' }, { key: 'leave' as const, label: 'Leave policy' }];
+function Policies() {
+  const [which, setWhich] = useState<'attendance' | 'leave'>('attendance');
+  const [url, setUrl] = useState<string | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let live = true, made: string | null = null;
+    setUrl(null); setErr('');
+    policiesApi.file(which).then((r) => { if (!live) return; made = URL.createObjectURL(new Blob([r.data], { type: 'application/pdf' })); setUrl(made); })
+      .catch(() => live && setErr('This policy could not be loaded. Please try again.'));
+    return () => { live = false; if (made) URL.revokeObjectURL(made); };
+  }, [which]);
+  return (
+    <div className="stg-panel card">
+      <h3 className="stg-panel__title">Policies</h3>
+      <p className="stg-panel__desc">Web Anatomy's company policies.</p>
+      <div className="filter-bar" role="tablist" aria-label="Policy" style={{ marginBottom: 14 }}>
+        {POLICIES.map((p) => <button key={p.key} role="tab" aria-selected={which === p.key} className={`filter-tab${which === p.key ? ' active' : ''}`} onClick={() => setWhich(p.key)}>{p.label}</button>)}
+      </div>
+      {err ? <p role="alert" style={{ color: 'var(--red)', fontSize: 14 }}>{err}</p>
+        : !url ? <p className="stg-panel__desc">Loading…</p>
+        : <iframe title={POLICIES.find((p) => p.key === which)!.label} src={`${url}#toolbar=0&navpanes=0`} style={{ width: '100%', height: '75vh', border: '1px solid var(--sand-border)', borderRadius: 'var(--r-sm)', background: '#fff' }} />}
+    </div>
+  );
+}
+

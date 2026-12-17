@@ -7,17 +7,20 @@ export type Series = { key: string; label: string; color: string };
 
 // Same stat cards as the other HR pages: tinted icon tile, big number, label, hint
 const tint = (c: string) => `color-mix(in srgb, ${c} 14%, transparent)`;
-export function Kpis({ items }: { items: { label: string; value: string; hint?: string; color: string; icon: ReactNode }[] }) {
+export function Kpis({ items, active, onPick }: { items: { label: string; value: string; hint?: string; color: string; icon: ReactNode }[]; active?: string | null; onPick?: (label: string) => void }) {
   return (
     <div className="hr-stats">
-      {items.map((k) => (
-        <div key={k.label} className="card hr-stat">
+      {items.map((k) => {
+        const body = <>
           <div className="hr-stat__icon" style={{ background: tint(k.color), color: k.color }}>{k.icon}</div>
           <div className="hr-stat__value">{k.value}</div>
           <div className="hr-stat__label">{k.label}</div>
           {k.hint && <div className="hr-stat__hint">{k.hint}</div>}
-        </div>
-      ))}
+        </>;
+        return onPick
+          ? <button key={k.label} type="button" className={`card hr-stat hr-stat--btn${active === k.label ? ' is-on' : ''}`} style={active === k.label ? { borderColor: k.color, boxShadow: `0 0 0 2px ${tint(k.color)}` } : undefined} aria-pressed={active === k.label} onClick={() => onPick(k.label)}>{body}</button>
+          : <div key={k.label} className="card hr-stat">{body}</div>;
+      })}
     </div>
   );
 }
