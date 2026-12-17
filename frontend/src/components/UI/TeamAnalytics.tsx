@@ -84,10 +84,12 @@ function buckets(from: string, to: string) {
 
 type SortKey = 'name' | 'score' | 'closed' | 'opened' | 'hours' | 'tracked' | 'extra' | 'reworks' | 'escalations' | 'login' | 'logout' | 'attendance' | 'onTime';
 
-export default function TeamAnalytics({ from, to, pod, onOpenPerson }: { from: string; to: string; pod?: string; onOpenPerson?: (id: number) => void }) {
+// The person filter belongs to the page, so one choice drives every section (null = everyone)
+export default function TeamAnalytics({ from, to, pod, person, onPerson }: { from: string; to: string; pod?: string; person: number | null; onPerson: (id: number | null) => void }) {
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState('');
-  const [who, setWho] = useState<number | 'all'>('all');
+  const who: number | 'all' = person ?? 'all';
+  const setWho = (v: number | 'all') => onPerson(v === 'all' ? null : v);
   const [cat, setCat] = useState('overall');
   const [sort, setSort] = useState<{ k: SortKey; desc: boolean }>({ k: 'score', desc: true });
   const [trend, setTrend] = useState<any[] | null>(null);
@@ -132,35 +134,37 @@ export default function TeamAnalytics({ from, to, pod, onOpenPerson }: { from: s
 
   const board = rows.map((r) => ({ r, s: cat === 'overall' ? scores.get(r.id)?.overall ?? null : scores.get(r.id)?.cats[cat] ?? null })).filter((x) => x.s != null).sort((a, c) => c.s! - a.s!);
 
+  const kpis = (
+    <Kpis items={[
+      { label: 'Tickets closed', value: num(total.closed), hint: `${num(total.opened)} opened · net ${total.opened - total.closed > 0 ? '+' : ''}${total.opened - total.closed} backlog`, color: 'var(--green)', icon: <CheckCircle2 size={22} /> },
+      { label: 'Tickets opened', value: num(total.opened), hint: `${total.open} open now · ${total.overdue} overdue`, color: 'var(--blue)', icon: <Inbox size={22} /> },
+      { label: 'Hours worked', value: hrs(total.hours), hint: `${pct(total.tracked)} of ${hrs(total.office)} in office`, color: 'var(--purple)', icon: <Timer size={22} /> },
+      { label: 'Extra time', value: hrs(total.extra), hint: total.extraRatio == null ? 'over the estimates' : `${pct(total.extraRatio)} over the estimates`, color: 'var(--orange)', icon: <Hourglass size={22} /> },
+      { label: 'Reworks', value: num(total.reworks), hint: total.reworkRate == null ? 'sent back for changes' : `${pct(total.reworkRate)} of work handed in`, color: 'var(--red)', icon: <RotateCcw size={22} /> },
+      { label: 'Escalations', value: num(total.escalations), hint: 'raised and not rejected', color: 'var(--red)', icon: <AlertTriangle size={22} /> },
+      { label: 'Avg login', value: clock(total.login), hint: `${total.late} late day${total.late === 1 ? '' : 's'} (after 9:15)`, color: 'var(--blue)', icon: <LogIn size={22} /> },
+      { label: 'Avg logout', value: clock(total.logout), hint: total.login != null && total.logout != null ? `${hrs((total.logout - total.login) / 60)} average day` : 'last clock-out', color: 'var(--ink-muted)', icon: <LogOut size={22} /> },
+      { label: 'Attendance', value: pct(total.attendance), hint: `${total.absent} absent · ${total.leave} on leave`, color: 'var(--green)', icon: <CalendarCheck size={22} /> },
+    ]} />
+  );
+  const myScore = single ? scores.get(single.id) : null;
+  const overallBoard = rows.map((r) => ({ id: r.id, s: scores.get(r.id)?.overall ?? null })).filter((x) => x.s != null).sort((x, y) => y.s! - x.s!);
+  const myRank = single ? overallBoard.findIndex((x) => x.id === single.id) + 1 : 0;
+
   return (
     <section className="ta">
-      <div className="ta-bar">
-        <label>Person
-          <select className="form-input" value={who} onChange={(e) => setWho(e.target.value === 'all' ? 'all' : Number(e.target.value))}>
-            <option value="all">Everyone{pod ? ` in ${pod.toUpperCase()}` : ''} ({rows.length})</option>
-            {rows.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select></label>
-        {single && onOpenPerson && <button type="button" className="btn-secondary" onClick={() => onOpenPerson(single.id)}>Open {single.name.split(' ')[0]}'s tickets and timeline ↓</button>}
-      </div>
-
-      <Kpis items={[
-        { label: 'Tickets closed', value: num(total.closed), hint: `${num(total.opened)} opened · net ${total.opened - total.closed > 0 ? '+' : ''}${total.opened - total.closed} backlog`, color: 'var(--green)', icon: <CheckCircle2 size={22} /> },
-        { label: 'Tickets opened', value: num(total.opened), hint: `${total.open} open now · ${total.overdue} overdue`, color: 'var(--blue)', icon: <Inbox size={22} /> },
-        { label: 'Hours worked', value: hrs(total.hours), hint: `${pct(total.tracked)} of ${hrs(total.office)} in office`, color: 'var(--purple)', icon: <Timer size={22} /> },
-        { label: 'Extra time', value: hrs(total.extra), hint: total.extraRatio == null ? 'over the estimates' : `${pct(total.extraRatio)} over the estimates`, color: 'var(--orange)', icon: <Hourglass size={22} /> },
-        { label: 'Reworks', value: num(total.reworks), hint: total.reworkRate == null ? 'sent back for changes' : `${pct(total.reworkRate)} of work handed in`, color: 'var(--red)', icon: <RotateCcw size={22} /> },
-        { label: 'Escalations', value: num(total.escalations), hint: 'raised and not rejected', color: 'var(--red)', icon: <AlertTriangle size={22} /> },
-        { label: 'Avg login', value: clock(total.login), hint: `${total.late} late day${total.late === 1 ? '' : 's'} (after 9:15)`, color: 'var(--blue)', icon: <LogIn size={22} /> },
-        { label: 'Avg logout', value: clock(total.logout), hint: total.login != null && total.logout != null ? `${hrs((total.logout - total.login) / 60)} average day` : 'last clock-out', color: 'var(--ink-muted)', icon: <LogOut size={22} /> },
-        { label: 'Attendance', value: pct(total.attendance), hint: `${total.absent} absent · ${total.leave} on leave`, color: 'var(--green)', icon: <CalendarCheck size={22} /> },
-      ]} />
-
+      {/* 1. Overview: the numbers and what they mean */}
+      <h3 className="ta-section-title">1 · Overview{single ? ` · ${single.name}` : pod ? ` · ${pod === 'pod1' ? 'Pod 1' : 'Pod 2'}` : ''}</h3>
+      {kpis}
       <div className="card hrc-panel ta-insights">
         <h4><Lightbulb size={15} /> Insights</h4>
+        {single && myScore && <p className="page-subtitle" style={{ margin: '0 0 8px' }}>Overall score <b>{myScore.overall ?? '–'}</b>{myRank ? ` · rank ${myRank} of ${overallBoard.length}` : ''} · {CATEGORIES.map((c) => `${c.label} ${myScore.cats[c.key] ?? '–'}`).join(' · ')}</p>}
         <ul>{insights(rows, total, scores, single?.name ?? null).map((t, i) => <li key={i}>{t}</li>)}</ul>
         {shortRange && <p className="hrc-empty">A short period: scores and rates settle with a week or more of data.</p>}
       </div>
 
+      {/* 2. Work and time across the period */}
+      <h3 className="ta-section-title">2 · Work and time</h3>
       <div className="hrc-grid">
         <Panel title={`Tickets opened vs closed${b.weekly ? ' (by week)' : ''}`} wide>
           <PairBars data={daily.map((x) => ({ label: x.label, a: x.opened, b: x.closed }))} a={{ label: 'Opened', color: 'var(--blue)' }} b={{ label: 'Closed', color: 'var(--green)' }} />
@@ -169,62 +173,68 @@ export default function TeamAnalytics({ from, to, pod, onOpenPerson }: { from: s
           <StackedColumns height={150} format={(n) => `${r1(n)}h`} data={daily.map((x) => ({ label: x.label, values: { t: r1(x.h), u: r1(Math.max(0, x.office - x.h)) } }))}
             series={[{ key: 't', label: 'Tracked on tickets', color: 'var(--purple)' }, { key: 'u', label: 'In office, not tracked', color: 'color-mix(in srgb, var(--purple) 25%, transparent)' }]} />
         </Panel>
-        {who === 'all' && <>
+        <Panel title="Login and logout (average)" wide>
+          <Timeline rows={focus.filter((r) => r.d.login != null).map((r) => ({ name: r.name, login: r.d.login!, logout: r.d.logout, late: r.d.late }))} />
+        </Panel>
+      </div>
+
+      {/* 3. Rankings: only when looking at the whole team */}
+      {who === 'all' && <>
+        <h3 className="ta-section-title">3 · Rankings</h3>
+        <div className="card hrc-panel ta-board">
+          <div className="ta-board__head">
+            <h4><Trophy size={15} /> Leaderboard</h4>
+            <div className="filter-bar" role="tablist" aria-label="Ranking">
+              {[{ key: 'overall', label: 'Overall' }, ...CATEGORIES].map((c) => <button key={c.key} role="tab" aria-selected={cat === c.key} className={`filter-tab${cat === c.key ? ' active' : ''}`} onClick={() => setCat(c.key)}>{c.label}</button>)}
+            </div>
+          </div>
+          <p className="page-subtitle" style={{ margin: '0 0 10px' }}>
+            {cat === 'overall' ? `All categories weighted: ${CATEGORIES.map((c) => `${c.label} ${c.weight}%`).join(', ')}.` : `${CATEGORIES.find((c) => c.key === cat)!.what}: ${CATEGORIES.find((c) => c.key === cat)!.metrics.map((m) => m.label).join(', ')}.`}
+            {' '}Scores are 0–100 against the people shown; counts are per day present so leave and part-time are fair. Click a name to open that person.
+          </p>
+          {board.length ? <ol className="ta-rank">{board.map(({ r, s }, i) => (
+            <li key={r.id} className={i < 3 ? `ta-rank--${i + 1}` : ''}>
+              <span className={`ta-rank__pos${i < 3 ? ` top${i + 1}` : ''}`}>{i + 1}</span>
+              <button type="button" className="perf-link ta-rank__name" onClick={() => setWho(r.id)}>{r.name}<small>{(r.pod ?? 'no pod').toUpperCase()} · {r.role}</small></button>
+              {cat === 'overall' && <span className="ta-rank__cats">{CATEGORIES.map((c) => { const v = scores.get(r.id)?.cats[c.key]; return <span key={c.key} title={c.label}>{c.label.slice(0, 1)} {v ?? '–'}</span>; })}</span>}
+              <span className="ta-rank__bar"><span style={{ width: `${s}%`, background: s! >= 70 ? 'var(--green)' : s! >= 40 ? 'var(--blue)' : 'var(--orange)' }} /></span>
+              <b>{s}</b>
+            </li>))}</ol> : <p className="hrc-empty">Not enough data to rank yet (needs at least two people with attendance or tracked time).</p>}
+        </div>
+        <div className="hrc-grid">
           <Panel title="Most tickets closed"><RankBars rows={top(rows, (d) => d.closed)} color="var(--green)" format={num} empty="No tickets closed yet" /></Panel>
           <Panel title="Most extra time over estimate"><RankBars rows={top(rows, (d) => d.extra)} color="var(--orange)" format={hrs} empty="No time over estimate" /></Panel>
           <Panel title="Reworks (sent back)"><RankBars rows={top(rows, (d) => d.reworks)} color="var(--red)" format={num} empty="No reworks" /></Panel>
           <Panel title="Escalations"><RankBars rows={top(rows, (d) => d.escalations)} color="var(--red)" format={num} empty="No escalations" /></Panel>
-        </>}
-        <Panel title="Login and logout (average)" wide>
-          <Timeline rows={focus.filter((r) => r.d.login != null).map((r) => ({ name: r.name, login: r.d.login!, logout: r.d.logout, late: r.d.late }))} />
-        </Panel>
-        <Panel title={`Last 6 months · ${single ? single.name : pod ? pod.toUpperCase() : 'whole team'}`} wide>
-          {trend == null ? <p className="hrc-empty">Loading…</p> : <div className="ta-two">
-            <div><h5>Tickets opened vs closed</h5><PairBars data={trend.map((t: any) => ({ label: monthLabel(t.month), a: t.counts.tickets_opened || 0, b: t.counts.tickets_completed || 0 }))} a={{ label: 'Opened', color: 'var(--blue)' }} b={{ label: 'Closed', color: 'var(--green)' }} /></div>
-            <div><h5>Hours worked, reworks and escalations</h5><StackedColumns height={150} format={(n) => String(Math.round(n))} data={trend.map((t: any) => ({ label: monthLabel(t.month), values: { h: Math.round(t.counts.hours || 0) } }))} series={[{ key: 'h', label: 'Hours', color: 'var(--purple)' }]} />
-              <p className="hrc-empty" style={{ marginTop: 4 }}>{trend.map((t: any) => `${monthLabel(t.month)}: ${t.counts.sent_back || 0} reworks, ${t.counts.escalations || 0} esc.`).join(' · ')}</p></div>
-          </div>}
-        </Panel>
-      </div>
-
-      <div className="card hrc-panel ta-board">
-        <div className="ta-board__head">
-          <h4><Trophy size={15} /> Leaderboard</h4>
-          <div className="filter-bar" role="tablist" aria-label="Ranking">
-            {[{ key: 'overall', label: 'Overall' }, ...CATEGORIES].map((c) => <button key={c.key} role="tab" aria-selected={cat === c.key} className={`filter-tab${cat === c.key ? ' active' : ''}`} onClick={() => setCat(c.key)}>{c.label}</button>)}
-          </div>
         </div>
-        <p className="page-subtitle" style={{ margin: '0 0 10px' }}>
-          {cat === 'overall' ? `All categories weighted: ${CATEGORIES.map((c) => `${c.label} ${c.weight}%`).join(', ')}.` : `${CATEGORIES.find((c) => c.key === cat)!.what}: ${CATEGORIES.find((c) => c.key === cat)!.metrics.map((m) => m.label).join(', ')}.`}
-          {' '}Scores are 0–100 against the people shown; counts are per day present so leave and part-time are fair.
-        </p>
-        {board.length ? <ol className="ta-rank">{board.map(({ r, s }, i) => (
-          <li key={r.id} className={i < 3 ? `ta-rank--${i + 1}` : ''}>
-            <span className="ta-rank__pos">{i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</span>
-            <button type="button" className="perf-link ta-rank__name" onClick={() => setWho(r.id)}>{r.name}<small>{(r.pod ?? 'no pod').toUpperCase()} · {r.role}</small></button>
-            {cat === 'overall' && <span className="ta-rank__cats">{CATEGORIES.map((c) => { const v = scores.get(r.id)?.cats[c.key]; return <span key={c.key} title={c.label}>{c.label.slice(0, 1)} {v ?? '–'}</span>; })}</span>}
-            <span className="ta-rank__bar"><span style={{ width: `${s}%`, background: s! >= 70 ? 'var(--green)' : s! >= 40 ? 'var(--blue)' : 'var(--orange)' }} /></span>
-            <b>{s}</b>
-          </li>))}</ol> : <p className="hrc-empty">Not enough data to rank yet (needs at least two people with attendance or tracked time).</p>}
-      </div>
+        <div className="card hrc-panel" style={{ overflowX: 'auto' }}>
+          <h4>Everyone <small style={{ fontWeight: 500, color: 'var(--ink-muted)' }}>· click a heading to sort, a name to open that person</small></h4>
+          <table className="perf-table ta-table">
+            <thead><tr>{th('name', 'Person')}{th('score', 'Score', 'Overall leaderboard score, 0–100')}{th('closed', 'Closed')}{th('opened', 'Opened')}{th('hours', 'Hours')}{th('tracked', 'Tracked %', 'Hours on tickets ÷ hours in office')}{th('extra', 'Extra time', 'Time over the stage estimates')}{th('reworks', 'Reworks')}{th('escalations', 'Escal.')}{th('login', 'Avg in')}{th('logout', 'Avg out')}{th('attendance', 'Attend.')}{th('onTime', 'On-time', 'Planned stages finished by their finish-by time')}</tr></thead>
+            <tbody>{sorted.map((r) => (
+              <tr key={r.id}>
+                <td><button type="button" className="perf-link" onClick={() => setWho(r.id)}>{r.name}</button><small>{(r.pod ?? 'no pod').toUpperCase()} · {r.role}</small></td>
+                <td><b>{scores.get(r.id)?.overall ?? '—'}</b></td>
+                <td>{r.d.closed}</td><td>{r.d.opened}</td><td>{hrs(r.d.hours)}</td><td>{pct(r.d.tracked)}</td>
+                <td style={{ color: r.d.extra > 0 ? 'var(--orange)' : undefined }}>{r.d.extra ? hrs(r.d.extra) : '—'}</td>
+                <td style={{ color: r.d.reworks ? 'var(--red)' : undefined }}>{r.d.reworks}</td>
+                <td style={{ color: r.d.escalations ? 'var(--red)' : undefined }}>{r.d.escalations}</td>
+                <td style={{ color: r.d.login != null && r.d.login > LATE_IN ? 'var(--orange)' : undefined }}>{clock(r.d.login)}</td><td>{clock(r.d.logout)}</td>
+                <td>{pct(r.d.attendance)}</td><td>{pct(r.d.onTime)}</td>
+              </tr>))}</tbody>
+          </table>
+          {!rows.length && <p className="hrc-empty">Nobody in this view.</p>}
+        </div>
+      </>}
 
-      <div className="card hrc-panel" style={{ overflowX: 'auto' }}>
-        <h4>Everyone <small style={{ fontWeight: 500, color: 'var(--ink-muted)' }}>· click a heading to sort, a name to focus</small></h4>
-        <table className="perf-table ta-table">
-          <thead><tr>{th('name', 'Person')}{th('score', 'Score', 'Overall leaderboard score, 0–100')}{th('closed', 'Closed')}{th('opened', 'Opened')}{th('hours', 'Hours')}{th('tracked', 'Tracked %', 'Hours on tickets ÷ hours in office')}{th('extra', 'Extra time', 'Time over the stage estimates')}{th('reworks', 'Reworks')}{th('escalations', 'Escal.')}{th('login', 'Avg in')}{th('logout', 'Avg out')}{th('attendance', 'Attend.')}{th('onTime', 'On-time', 'Planned stages finished by their finish-by time')}</tr></thead>
-          <tbody>{sorted.map((r) => (
-            <tr key={r.id} className={r.id === who ? 'ta-row--on' : ''}>
-              <td><button type="button" className="perf-link" onClick={() => setWho(r.id === who ? 'all' : r.id)}>{r.name}</button><small>{(r.pod ?? 'no pod').toUpperCase()} · {r.role}</small></td>
-              <td><b>{scores.get(r.id)?.overall ?? '—'}</b></td>
-              <td>{r.d.closed}</td><td>{r.d.opened}</td><td>{hrs(r.d.hours)}</td><td>{pct(r.d.tracked)}</td>
-              <td style={{ color: r.d.extra > 0 ? 'var(--orange)' : undefined }}>{r.d.extra ? hrs(r.d.extra) : '—'}</td>
-              <td style={{ color: r.d.reworks ? 'var(--red)' : undefined }}>{r.d.reworks}</td>
-              <td style={{ color: r.d.escalations ? 'var(--red)' : undefined }}>{r.d.escalations}</td>
-              <td style={{ color: r.d.login != null && r.d.login > LATE_IN ? 'var(--orange)' : undefined }}>{clock(r.d.login)}</td><td>{clock(r.d.logout)}</td>
-              <td>{pct(r.d.attendance)}</td><td>{pct(r.d.onTime)}</td>
-            </tr>))}</tbody>
-        </table>
-        {!rows.length && <p className="hrc-empty">Nobody in this view.</p>}
+      {/* Long-term view last, so it doesn't break up the chosen period */}
+      <h3 className="ta-section-title">{who === 'all' ? 4 : 3} · Last 6 months{single ? ` · ${single.name}` : pod ? ` · ${pod === 'pod1' ? 'Pod 1' : 'Pod 2'}` : ' · whole team'}</h3>
+      <div className="card hrc-panel">
+        {trend == null ? <p className="hrc-empty">Loading…</p> : <div className="ta-two">
+          <div><h5>Tickets opened vs closed</h5><PairBars data={trend.map((t: any) => ({ label: monthLabel(t.month), a: t.counts.tickets_opened || 0, b: t.counts.tickets_completed || 0 }))} a={{ label: 'Opened', color: 'var(--blue)' }} b={{ label: 'Closed', color: 'var(--green)' }} /></div>
+          <div><h5>Hours worked, reworks and escalations</h5><StackedColumns height={150} format={(n) => String(Math.round(n))} data={trend.map((t: any) => ({ label: monthLabel(t.month), values: { h: Math.round(t.counts.hours || 0) } }))} series={[{ key: 'h', label: 'Hours', color: 'var(--purple)' }]} />
+            <p className="hrc-empty" style={{ marginTop: 4 }}>{trend.map((t: any) => `${monthLabel(t.month)}: ${t.counts.sent_back || 0} reworks, ${t.counts.escalations || 0} esc.`).join(' · ')}</p></div>
+        </div>}
       </div>
     </section>
   );

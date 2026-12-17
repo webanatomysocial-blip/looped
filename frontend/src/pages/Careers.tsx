@@ -157,7 +157,7 @@ export function CareerJob() {
               <label>Resume * <span className="rec-muted">PDF, DOC or DOCX · up to 5 MB</span></label>
               <label className={`careers-file ${file ? 'careers-file--on' : ''}`}>
                 <input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-                <span>{file ? `📎 ${file.name}` : 'Choose a file…'}</span>
+                <span>{file ? file.name : 'Choose a file…'}</span>
               </label>
             </div>
             {job.needs_portfolio && <div className="rec-field rec-field--full">
@@ -165,7 +165,7 @@ export function CareerJob() {
               <input className="form-input" type="url" maxLength={500} placeholder="https://" value={portfolioUrl} onChange={(e) => setPortfolioUrl(e.target.value)} aria-label="Portfolio link" />
               <label className={`careers-file ${portfolio ? 'careers-file--on' : ''}`} style={{ marginTop: 8 }}>
                 <input type="file" accept=".pdf" onChange={(e) => setPortfolio(e.target.files?.[0] ?? null)} />
-                <span>{portfolio ? `📎 ${portfolio.name}` : 'Or upload a PDF…'}</span>
+                <span>{portfolio ? portfolio.name : 'Or upload a PDF…'}</span>
               </label>
             </div>}
             {/* left empty by people; filled by bots */}

@@ -45,3 +45,6 @@
 .ta-tl__mark { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--ink-muted); opacity: 0.6; }
 .ta-tl__times { color: var(--ink-muted); font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) { .ta-tl__axis { margin: 0 0 0 90px; } .ta-tl__row { grid-template-columns: 80px 1fr; } .ta-tl__times { display: none; } }
+
+.ta-rank__pos.top1, .ta-rank__pos.top2, .ta-rank__pos.top3 { width: 24px; height: 24px; line-height: 24px; border-radius: 50%; font-size: 12px; margin: 0 auto; color: #fff; }
+.ta-rank__pos.top1 { background: #c9a227; } .ta-rank__pos.top2 { background: #9aa0a6; } .ta-rank__pos.top3 { background: #b07142; }

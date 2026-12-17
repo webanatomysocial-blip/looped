@@ -1,6 +1,7 @@
 // The recorded preliminary interview. Consent first; then the camera and microphone record continuously, in short
 // chunks uploaded in order (retried until they arrive). One question at a time with a timer. Activity such as leaving
 // the tab or exiting fullscreen is logged for the reviewers: it is an indicator, never an automatic decision.
+import { RiWhatsappLine } from 'react-icons/ri';
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Video, Maximize } from 'lucide-react';
 import { useLocation, useParams } from 'react-router-dom';
@@ -48,7 +49,7 @@ function WhatsAppConfirm({ token, phone, done }: { token: string; phone: string;
   };
   return (
     <form className="iv-wa" onSubmit={submit}>
-      <div className="iv-wa__icon" aria-hidden="true">💬</div>
+      <div className="iv-wa__icon" aria-hidden="true"><RiWhatsappLine /></div>
       <div className="iv-wa__body">
         <h3>Get updates on WhatsApp</h3>
         <p>Updates about your interview will come to your WhatsApp. Please confirm your number.</p>
@@ -72,7 +73,7 @@ function HelpBox({ job, name, problem }: { job: string; name: string; problem?: 
   return (
     <div className="iv-help" role="alert">
       <div><b>Having trouble with your interview?</b><span>Something didn't work as expected. Write to us and we'll help you finish it. Your progress so far is saved.</span></div>
-      <a className="btn-primary" href={href}>✉ Email us</a>
+      <a className="btn-primary" href={href}>Email us</a>
     </div>
   );
 }

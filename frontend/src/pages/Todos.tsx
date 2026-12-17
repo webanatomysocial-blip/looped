@@ -64,7 +64,7 @@ export default function Todos() {
     return (
       <li key={t.id} className={`td-item${ring ? ' is-ringing' : ''}${t.done_at ? ' is-done' : ''}`}>
         <button className="td-check" aria-label={t.done_at ? 'Mark as not done' : 'Mark as done'}
-          onClick={() => act(todosApi.update(t.id, { done: !t.done_at }), t.done_at ? undefined : 'Done ✓')}><RiCheckLine /></button>
+          onClick={() => act(todosApi.update(t.id, { done: !t.done_at }), t.done_at ? undefined : 'Marked as done')}><RiCheckLine /></button>
         <div className="td-main">
           <span className="td-title">{t.title}</span>
           {!t.done_at && (

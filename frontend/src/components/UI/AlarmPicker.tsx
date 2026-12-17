@@ -37,7 +37,7 @@ export default function AlarmPicker({ value, onChange, onClose, align = 'left' }
   const start = value ?? new Date(Date.now() + 36e5);
   const [day, setDay] = useState(() => { const d = new Date(start); d.setHours(0, 0, 0, 0); return d; });
   const [h12, setH12] = useState(((start.getHours() + 11) % 12) + 1);
-  const [min, setMin] = useState(Math.ceil(start.getMinutes() / 5) * 5 % 60);
+  const [min, setMin] = useState(start.getMinutes());
   const [pm, setPm] = useState(start.getHours() >= 12);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -67,18 +67,16 @@ export default function AlarmPicker({ value, onChange, onClose, align = 'left' }
           </button>
         ))}
       </div>
-      <div className="ap-time">
-        <select value={h12} onChange={(e) => setH12(Number(e.target.value))} aria-label="Hour">
-          {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <option key={h} value={h}>{h}</option>)}
-        </select>
-        <span>:</span>
-        <select value={min} onChange={(e) => setMin(Number(e.target.value))} aria-label="Minute">
-          {Array.from({ length: 12 }, (_, i) => i * 5).map((m) => <option key={m} value={m}>{String(m).padStart(2, '0')}</option>)}
-        </select>
-        <div className="ap-ampm" role="group" aria-label="AM or PM">
+      <div className="ap-label">Hour<div className="ap-ampm" role="group" aria-label="AM or PM">
           <button type="button" className={!pm ? 'on' : ''} onClick={() => setPm(false)}>AM</button>
           <button type="button" className={pm ? 'on' : ''} onClick={() => setPm(true)}>PM</button>
-        </div>
+        </div></div>
+      <div className="ap-grid ap-hours" role="group" aria-label="Hour">
+        {Array.from({ length: 12 }, (_, i) => i + 1).map((h) => <button type="button" key={h} className={h === h12 ? 'on' : ''} onClick={() => setH12(h)}>{h}</button>)}
+      </div>
+      <div className="ap-label">Minute</div>
+      <div className="ap-grid ap-mins" role="group" aria-label="Minute">
+        {Array.from({ length: 60 }, (_, m) => m).map((m) => <button type="button" key={m} className={m === min ? 'on' : ''} onClick={() => setMin(m)}>{String(m).padStart(2, '0')}</button>)}
       </div>
       <div className={`ap-preview${past ? ' bad' : ''}`}>{past ? 'That time has already passed' : `${alarmLabel(picked)} · ${fromNow(picked)}`}</div>
       <div className="ap-actions">

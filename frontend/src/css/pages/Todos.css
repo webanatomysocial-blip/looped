@@ -16,7 +16,7 @@
 
 /* Alarm picker popover */
 .ap-anchor { position: relative; display: inline-flex; }
-.ap-pop { position: absolute; top: calc(100% + 8px); z-index: 50; width: 340px; background: #fff; border-radius: var(--r); box-shadow: 0 12px 40px rgba(0,0,0,.18); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.ap-pop { position: absolute; top: calc(100% + 8px); z-index: 50; width: 360px; max-height: min(640px, calc(100vh - 120px)); overflow-y: auto; background: #fff; border-radius: var(--r); box-shadow: 0 12px 40px rgba(0,0,0,.18); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
 .ap-left { left: 0; } .ap-right { right: 0; }
 .ap-head { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; }
 .ap-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
@@ -30,12 +30,17 @@
 .ap-days button b { font-size: 15px; }
 .ap-days button.on { background: var(--ink); color: #fff; }
 .ap-days button.on span { color: rgba(255,255,255,.7); }
-.ap-time { display: flex; align-items: center; gap: 6px; }
-.ap-time select { flex: 1; font: inherit; font-size: 16px; font-weight: 600; padding: 8px 10px; border: 1px solid var(--sand-border); border-radius: var(--r-sm); background: #fff; color: var(--ink); cursor: pointer; }
-.ap-time > span { font-weight: 700; }
 .ap-ampm { display: flex; background: var(--bg-sand); border-radius: var(--r-sm); padding: 3px; }
 .ap-ampm button { border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 10px; border-radius: 7px; cursor: pointer; color: var(--ink-muted); }
 .ap-ampm button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.ap-label { display: flex; align-items: center; justify-content: space-between; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-muted); margin-bottom: -6px; }
+.ap-grid { display: grid; gap: 3px; }
+.ap-hours { grid-template-columns: repeat(6, 1fr); }
+.ap-mins { grid-template-columns: repeat(10, 1fr); }
+.ap-grid button { border: 0; background: var(--bg-sand); font: inherit; font-size: 12.5px; font-variant-numeric: tabular-nums; padding: 6px 0; border-radius: 6px; cursor: pointer; color: var(--ink-soft); }
+.ap-hours button { font-size: 14px; font-weight: 600; padding: 8px 0; }
+.ap-grid button:hover { background: #e2e2e7; }
+.ap-grid button.on { background: var(--ink); color: #fff; font-weight: 700; }
 .ap-preview { font-size: 13px; color: #1d5fae; background: rgba(74,144,226,.08); padding: 8px 10px; border-radius: var(--r-sm); }
 .ap-preview.bad { color: var(--red); background: rgba(232,66,74,.08); }
 .ap-actions { display: flex; justify-content: flex-end; gap: 8px; }

@@ -87,9 +87,11 @@ export default function TeamCapacityPage() {
     catch (e: any) { setStatsError(e?.response?.data?.error || "Couldn't load team stats"); }
   }, [range[0], range[1], podTab, isAdmin, customInvalid]);
   useEffect(() => { setStats(null); loadStats(); const t = setInterval(loadStats, 30000); return () => clearInterval(t); }, [loadStats]);
+  // A person who isn't in the current pod/period view falls back to everyone
   useEffect(() => {
-    if (stats?.length && !stats.some((m) => m.user_id === selectedId)) setSelectedId(stats[0].user_id);
+    if (selectedId != null && stats && !stats.some((m) => m.user_id === selectedId)) setSelectedId(null);
   }, [stats]);
+  const pickPerson = (id: number | null) => { setSelectedId(id); setSubTab('capacity'); };
 
   useEffect(() => {
     const pod = isAdmin && podTab !== 'all' ? podTab : undefined;
@@ -123,7 +125,7 @@ export default function TeamCapacityPage() {
                 : dateFilter
                   ? `${new Date(dateFilter + 'T00:00:00').toLocaleDateString('en-US', { weekday: 'long' })}, ${fmtDate(dateFilter)}`
                   : `${new Date().toLocaleDateString('en-US', { weekday: 'long' })}, ${fmtDate(new Date())}`}
-              {!loading && !dateFilter && !showOverdue && ` · ${activeCount} of ${team.length} members working now`}
+              {` · showing ${period === 'today' ? 'today' : periodLabel}`}
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -144,6 +146,10 @@ export default function TeamCapacityPage() {
             <select className="form-input" aria-label="Period" style={{ width: 150, fontSize: 13, padding: '7px 10px' }} value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
               {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
             </select>
+            <select className="form-input" aria-label="Person" style={{ width: 190, fontSize: 13, padding: '7px 10px' }} value={selectedId ?? ''} onChange={(e) => pickPerson(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">Everyone{isAdmin && podTab !== 'all' ? ` in ${podTab === 'pod1' ? 'Pod 1' : 'Pod 2'}` : ''}</option>
+              {(stats ?? []).map((m) => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}
+            </select>
             {period === 'custom' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <input type="date" className="form-input" aria-label="From" style={{ width: 145, fontSize: 12, padding: '7px 10px' }} value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)} />
@@ -158,7 +164,8 @@ export default function TeamCapacityPage() {
         </div>
 
         {/* Summary strip */}
-        {!loading && team.length > 0 && (
+        {!loading && team.length > 0 && (<>
+          <h3 className="ta-section-title">Right now <small style={{ fontWeight: 500, color: 'var(--ink-muted)', textTransform: 'none', letterSpacing: 0 }}>· live, not affected by the period</small></h3>
           <div className="card tc-summary">
             <div className="tc-summary-stat">
               <span className="tc-summary-dot" style={{ background: activeCount > 0 ? 'var(--green)' : 'var(--sand-border)', animationPlayState: activeCount > 0 ? 'running' : 'paused' }} />
@@ -181,14 +188,14 @@ export default function TeamCapacityPage() {
               <span className="tc-summary-lbl">Open tickets now</span>
             </div>
           </div>
-        )}
+        </>)}
 
 
         {!customInvalid && <TeamAnalytics from={range[0]} to={range[1]} pod={isAdmin && podTab !== 'all' ? podTab : undefined}
-          onOpenPerson={(id) => { setSelectedId(id); setSubTab('capacity'); document.getElementById('tc-person')?.scrollIntoView({ behavior: 'smooth' }); }} />}
+          person={selectedId} onPerson={(id) => { pickPerson(id); if (id != null) window.scrollTo({ top: 0, behavior: 'smooth' }); }} />}
 
-        <h3 id="tc-person" className="ta-section-title">Person detail · {periodLabel}</h3>
-        <p className="page-subtitle" style={{ margin: '0 0 10px' }}>Their tickets, time per day, reworks, escalations and what is pending.</p>
+        <h3 id="tc-person" className="ta-section-title">{sel ? `${sel.name} · tickets and timeline` : 'Person detail'}</h3>
+        {!sel && stats && stats.length > 0 && <div className="card" style={{ padding: '22px 24px', textAlign: 'center' }}><p className="page-subtitle" style={{ margin: 0 }}>Choose a person in the <b>Person</b> filter at the top, or click a name in the leaderboard or the table, to see their tickets, time per day, reworks, escalations and pending work.</p></div>}
         {statsError && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>{statsError}</p>}
         {customInvalid && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>Pick a start date and an end date on or after it.</p>}
         {!stats && !statsError && !customInvalid && <p className="page-subtitle" style={{ marginTop: 32, textAlign: 'center' }}>Loading team data…</p>}
@@ -198,21 +205,11 @@ export default function TeamCapacityPage() {
             <p className="page-subtitle">No team members found</p>
           </div>
         )}
-        {stats && stats.length > 0 && (
+        {stats && stats.length > 0 && sel && (
           <>
             <div className="tc-picker">
-              <label className="tc-picker__field">
-                <span className="tc-picker__lbl">Employee</span>
-                <select className="form-input" value={selectedId ?? ''} onChange={(e) => { setSelectedId(Number(e.target.value)); setSubTab('capacity'); }}>
-                  {stats.map((m) => (
-                    <option key={m.user_id} value={m.user_id}>
-                      {[m.name, hrs(m.capacity.logged_seconds), m.escalations.length ? `${m.escalations.length} escalation${m.escalations.length === 1 ? '' : 's'}` : '', m.pending.length ? `${m.pending.length} pending` : ''].filter(Boolean).join(' · ')}
-                    </option>
-                  ))}
-                </select>
-              </label>
               {sel && (
-                <div className="tc-picker__who">
+                <div className="tc-picker__who" style={{ flex: 1 }}>
                   <Avatar name={sel.name} color={sel.avatar_color} avatarUrl={sel.avatar_url} size="md" />
                   <div>
                     <div className="tc-person__name">{sel.name}</div>
@@ -225,6 +222,7 @@ export default function TeamCapacityPage() {
                   </div>
                 </div>
               )}
+              <button type="button" className="btn-secondary" onClick={() => pickPerson(null)}>Back to everyone</button>
             </div>
             {sel && (
               <div className="card" style={{ padding: '14px 18px' }}>
