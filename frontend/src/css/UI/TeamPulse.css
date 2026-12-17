@@ -12,7 +12,7 @@
 .tp-tile b { font-size: 22px; letter-spacing: -.02em; }
 .tp-tile small { font-size: 11px; color: var(--ink-muted); }
 .tp-tile.bad b { color: var(--red); }
-.tp-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.tp-cols { display: block; }
 .tp-cols h4 { margin: 0; font-size: 14px; } .tp-sub { margin: 2px 0 10px; font-size: 12px; color: var(--ink-muted); }
 .tp-cat { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 8px 0; border-top: 1px solid var(--sand-border); }
 .tp-cat__name { width: 120px; font-size: 13px; font-weight: 600; }

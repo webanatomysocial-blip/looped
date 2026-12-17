@@ -25,6 +25,13 @@ const FEATURES = [
 type F = (typeof FEATURES)[number];
 
 const seenKey = (uid: number, key: string) => `guide-seen:${uid}:${key}`;
+// A feature stays in the tab for 2 days from the first time a person sees it there; modules added later show up fresh
+const SHOW_MS = 2 * 86_400_000;
+const fresh = (uid: number, key: string) => {
+  const k = `xf-first:${uid}:${key}`, first = Number(localStorage.getItem(k)) || Date.now();
+  if (!localStorage.getItem(k)) localStorage.setItem(k, String(first));
+  return Date.now() - first < SHOW_MS;
+};
 const matches = (f: F, path: string, search: string) => {
   const [p, q] = f.to.split('?');
   return path === p && (!q || new URLSearchParams(search).get('section') === new URLSearchParams(q).get('section'));
@@ -41,15 +48,16 @@ export default function ExploreFeatures() {
   const mine = FEATURES.filter((f) => f.roles.includes(user.role));
   const auto = mine.find((f) => matches(f, pathname, search) && !localStorage.getItem(seenKey(user.id, f.key)));
   const guide = shown ?? auto;
+  const listed = mine.filter((f) => fresh(user.id, f.key));
   const close = () => { if (guide) localStorage.setItem(seenKey(user.id, guide.key), '1'); setShown(null); bump((n) => n + 1); };
 
   return (
     <>
-      <button type="button" className="xf-tab" onClick={() => setOpen(!open)} aria-expanded={open}><RiSparkling2Line aria-hidden /> Explore new features</button>
-      {open && (
+      {listed.length > 0 && <button type="button" className="xf-tab" onClick={() => setOpen(!open)} aria-expanded={open}><RiSparkling2Line aria-hidden /> Explore new features</button>}
+      {open && listed.length > 0 && (
         <aside className="xf-panel" aria-label="New features">
           <header><b>New features</b><button type="button" className="xf-x" onClick={() => setOpen(false)} aria-label="Close"><RiCloseLine /></button></header>
-          {mine.map((f) => (
+          {listed.map((f) => (
             <div key={f.key} className="xf-item">
               <button type="button" className="xf-go" onClick={() => { setOpen(false); navigate(f.to); }}>
                 <span><b>{f.title}</b>{!localStorage.getItem(seenKey(user.id, f.key)) && <em>New</em>}<small>{f.blurb}</small></span><RiArrowRightSLine aria-hidden />

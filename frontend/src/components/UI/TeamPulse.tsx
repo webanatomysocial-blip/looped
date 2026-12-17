@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { capacityApi } from '../../services/api';
-import { derive, scoreAll, CATEGORIES } from './TeamAnalytics';
+import { derive } from './TeamAnalytics';
 import '../../css/UI/TeamPulse.css';
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -41,7 +41,6 @@ export default function TeamPulse() {
   }, [per]);
 
   const rows = useMemo(() => (data?.people ?? []).map((p: any) => ({ id: p.id as number, name: p.name as string, d: derive(p) })), [data]);
-  const scores = useMemo(() => scoreAll(rows), [rows]);
   const t = rows.reduce((a: any, r: any) => { for (const k of ['opened', 'closed', 'open', 'overdue', 'reworks', 'escalations', 'late', 'absent', 'hours', 'office'] as const) a[k] = (a[k] || 0) + r.d[k]; return a; }, {});
 
   const tiles = [
@@ -53,10 +52,6 @@ export default function TeamPulse() {
     { label: 'Late logins', value: t.late, hint: `${t.absent} absent day${t.absent === 1 ? '' : 's'}`, to: '/attendance', bad: t.late > 0 },
     { label: 'Hours tracked', value: h(t.hours || 0), hint: `${pc(t.office ? t.hours / t.office : null)} of office time`, to: '/client-hours' },
   ];
-  const lagging = CATEGORIES.map((c) => {
-    const worst = rows.map((r: any) => ({ r, s: scores.get(r.id)?.cats[c.key] })).filter((x: any) => x.s != null && x.s < 50).sort((a: any, b: any) => a.s - b.s).slice(0, 3);
-    return { c, worst };
-  });
   const flags = FLAGS.map((f) => ({ f, list: rows.filter((r: any) => f.val(r.d) >= f.min).sort((a: any, b: any) => f.val(b.d) - f.val(a.d)).slice(0, 3) })).filter((x) => x.list.length);
 
   return (
@@ -72,16 +67,6 @@ export default function TeamPulse() {
           {tiles.map((x) => <Link key={x.label} to={x.to} className={`tp-tile${x.bad ? ' bad' : ''}`}><span>{x.label}</span><b>{x.value}</b><small>{x.hint}</small></Link>)}
         </div>
         <div className="tp-cols">
-          <div>
-            <h4>Lagging behind</h4>
-            <p className="tp-sub">Lowest scores among the team, by area (below 50 of 100).</p>
-            {lagging.map(({ c, worst }) => (
-              <div key={c.key} className="tp-cat">
-                <span className="tp-cat__name" title={c.what}>{c.label}</span>
-                {worst.length ? worst.map(({ r, s }: any) => <Link key={r.id} to={PERSON(r.id)} className="tp-chip">{r.name}<i>{s}</i></Link>) : <span className="tp-ok">Everyone on track</span>}
-              </div>
-            ))}
-          </div>
           <div>
             <h4>Needs attention</h4>
             <p className="tp-sub">Who has the most of each problem in this period.</p>
