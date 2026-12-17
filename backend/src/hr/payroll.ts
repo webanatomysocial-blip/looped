@@ -7,6 +7,7 @@ import { authenticate, requireRoles, AuthRequest } from '../middleware/auth';
 import { ymd, workingDayChecker } from './masters';
 import { officeNow, addDays } from './attendance';
 import { accrual, ensureBalance } from './leave';
+import { decryptSensitive } from './sensitive';
 
 const n = (v: unknown) => Number(v ?? 0) || 0;
 const r2 = (v: number) => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -320,9 +321,16 @@ router.get('/payslips', async (req: AuthRequest, res: Response) => {
       return true;
     });
     const out = [];
+    // PAN and UAN for the printed payslip (admins see everyone's; others only reach their own rows above)
+    const ids = [...new Set(rows.map((r: any) => Number(r.user_id)))];
+    const enc = ids.length ? await db('hr_employee_profiles').whereIn('user_id', ids).select('user_id', 'sensitive_enc') : [];
+    const ids2 = new Map<number, { pan: string | null; uan: string | null }>();
+    for (const e of enc) { try { const d = decryptSensitive(Number(e.user_id), e.sensitive_enc); ids2.set(Number(e.user_id), { pan: d.pan ?? null, uan: d.uan ?? null }); } catch { /* a damaged value shows as blank, never blocks the list */ } }
     for (const r of rows) {
       const snap = await db('hr_payslip_snapshots').where({ user_id: r.user_id, year: r.year, month: r.month }).first('data');
-      out.push(snap ? { ...JSON.parse(snap.data), id: r.id, is_released: Boolean(Number(r.is_released)), frozen: true } : await payslipView(db, r));
+      const slip = snap ? { ...JSON.parse(snap.data), id: r.id, is_released: Boolean(Number(r.is_released)), frozen: true } : await payslipView(db, r);
+      const k = ids2.get(Number(r.user_id));
+      out.push({ ...slip, pan: k?.pan ?? slip.pan ?? null, uan: k?.uan ?? slip.uan ?? null });
     }
     res.json(out);
   } catch (e) { fail(res, e, 'load payslips'); }

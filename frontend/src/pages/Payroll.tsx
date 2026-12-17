@@ -9,6 +9,7 @@ import { hrPayrollApi } from '../services/api';
 import '../css/admin/UserManagement.css';
 import '../css/pages/Hr.css';
 import PayrollInsights from '../components/UI/PayrollInsights';
+import Payslip, { PAYSLIP_CSS, printPayslip } from '../components/UI/Payslip';
 import { IndianRupee, TrendingUp, Briefcase, Home, FileText, Calendar, Users, Printer, History, Trash2 } from 'lucide-react';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -213,36 +214,10 @@ export default function Payroll() {
       </div>
 
       {slip && (
-        <Modal title={`Earnings statement: ${MONTHS[slip.month - 1]} ${slip.year}`} onClose={() => setSlip(null)} size="lg">
-          <div className="hr-item__meta" style={{ marginBottom: 12 }}>
-            <span><b>{slip.employee_name}</b></span>{slip.employee_code && <span>{slip.employee_code}</span>}<span>{slip.position}</span><span>{slip.department}</span>
-            {slip.joining_date && <span>Joined {fmtDate(slip.joining_date)}</span>}
-          </div>
-          <div className="hr-stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>
-            {[['Present', slip.days_present], ['Weekly offs', slip.weekly_offs], ['Paid off', slip.paid_holidays], ['LOP', slip.lop_days], ['Absent', slip.absent_days], ['Late marks', slip.late_count]].map(([l, v]) => (
-              <div key={l} className="card hr-stat" style={{ padding: 12 }}><div className="hr-stat__value" style={{ fontSize: 20 }}>{Number(v)}</div><div className="hr-stat__label">{l}</div></div>
-            ))}
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginTop: 12 }}>
-            {[
-              ['Earnings', [['Basic', slip.basic_monthly], ['HRA', slip.hra_monthly], ['Conveyance', slip.conveyance], ['Medical', slip.medical], ['Other allowance', slip.other_allowance], ['Special allowance', slip.special_monthly], ['Reimbursement', slip.expense_reimbursement]], ['Gross', slip.monthly_gross + slip.expense_reimbursement]],
-              ['Deductions', [['Loss of pay', slip.lop_deduction], ['Absent', slip.absent_deduction], ['Professional tax', slip.pt_monthly], ['PF', slip.pf_monthly]], ['Total', slip.total_deductions]],
-            ].map(([title, rows, total]: any) => (
-              <div key={title} className="card" style={{ padding: 14 }}>
-                <h3 style={{ margin: '0 0 8px', fontSize: 15 }}>{title}</h3>
-                {rows.map(([l, v]: any) => <div key={l} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 14, padding: '4px 0' }}><span>{l}</span><span>{inr(v)}</span></div>)}
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 700, borderTop: '1px solid var(--sand-border)', marginTop: 6, paddingTop: 6 }}><span>{total[0]}</span><span>{inr(total[1])}</span></div>
-              </div>
-            ))}
-          </div>
-          <div className="card" style={{ padding: 14, marginTop: 12, display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: tint('var(--green)', 10) }}>
-            <span className="hr-stat__label">Net pay</span><b style={{ fontSize: 22, color: 'var(--green)' }}>{inr(slip.net_salary)}</b>
-          </div>
-          <div className="hr-item__meta" style={{ marginTop: 10 }}>
-            <span>Leave balance: SL {slip.sl_balance} · CL {slip.cl_balance} · PL {slip.pl_balance} · LOP {slip.lop_balance} · Comp-off {slip.co_balance}</span>
-            <span>Taken this month: SL {slip.sl_taken} · CL {slip.cl_taken} · PL {slip.pl_taken} · Comp-off {slip.co_taken}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}><button className="btn-secondary" onClick={() => window.print()}><Printer size={14} /> Print</button></div>
+        <Modal title={`Payslip: ${MONTHS[slip.month - 1]} ${slip.year}`} onClose={() => setSlip(null)} size="lg">
+          <style>{PAYSLIP_CSS}</style>
+          <div style={{ overflowX: 'auto', background: '#fff', padding: 8 }}><Payslip slip={slip} /></div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}><button className="btn-primary" onClick={() => printPayslip(slip)}><Printer size={14} /> Download PDF</button></div>
         </Modal>
       )}
 
