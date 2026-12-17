@@ -37,3 +37,18 @@ test('sums every tracked minute per project and per ticket, clipped to the dates
   assert.equal(tickets.find((t) => t.task_id === T2)!.running, true);
   await assert.rejects(clientHours(db(), '2026-12-12', '2026-12-01'), /valid date range/);
 });
+
+test('hand-entered time counts on its day; time already on a timer session is not counted twice', async () => {
+  const [s] = await db()('task_sessions').where({ task_id: T1 }).orderBy('id').pluck('id');
+  await db()('time_logs').insert([
+    { task_id: T1, project_id: P, user_id: U, log_date: '2026-12-09', hours: 1.25 },                          // manual
+    { task_id: T1, project_id: P, user_id: U, log_date: '2026-12-10', hours: 1.5, task_session_id: s },     // the timer's own log
+  ]);
+  const now = at('2026-12-14T06:00:00Z');
+  const [p] = await clientHours(db(), '2026-12-09', '2026-12-09', now);
+  assert.equal(p.seconds, 1.25 * 3600);
+  const [d10] = await clientHours(db(), '2026-12-10', '2026-12-10', now);
+  assert.equal(d10.seconds, 2 * 3600, 'sessions only, the linked log is not added again');
+  const [t] = await projectTicketHours(db(), P, '2026-12-09', '2026-12-09', now);
+  assert.deepEqual([t.task_id, t.seconds, t.running], [T1, 1.25 * 3600, false]);
+});

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { capacityApi } from '../../services/api';
-import { derive } from './TeamAnalytics';
+import { derive, sum } from './TeamAnalytics';
 import '../../css/UI/TeamPulse.css';
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -41,7 +41,7 @@ export default function TeamPulse() {
   }, [per]);
 
   const rows = useMemo(() => (data?.people ?? []).map((p: any) => ({ id: p.id as number, name: p.name as string, d: derive(p) })), [data]);
-  const t = rows.reduce((a: any, r: any) => { for (const k of ['opened', 'closed', 'open', 'overdue', 'reworks', 'escalations', 'late', 'absent', 'hours', 'office'] as const) a[k] = (a[k] || 0) + r.d[k]; return a; }, {});
+  const t: any = useMemo(() => derive(sum(data?.people ?? [])), [data]);   // shared tickets count once for the team
 
   const tiles = [
     { label: 'Tickets opened', value: t.opened, hint: `${t.closed} closed · ${t.opened - t.closed > 0 ? '+' : ''}${t.opened - t.closed} backlog`, to: '/team-capacity' },

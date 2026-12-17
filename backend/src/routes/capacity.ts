@@ -571,18 +571,14 @@ function workingDays(from: string, to: string): number {
 router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequest, res: Response) => {
   try {
     const db = getDB();
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);   // India date
     const from = isYmd(req.query.from) ? String(req.query.from) : today;
     const to = isYmd(req.query.to) ? String(req.query.to) : today;
     if (to < from) { res.status(400).json({ error: 'The end date is before the start date' }); return; }
-    const fromMs = Date.parse(from + 'T00:00:00Z'), toMs_ = Date.parse(to + 'T23:59:59.999Z');
-    const inRange = (v: any) => { const m = toMs(v); return m >= fromMs && m <= toMs_; };
 
     let empQ = db('users').whereIn('role', ['employee', 'manager']).whereNull('deactivated_at').orderBy('name').select('id', 'name', 'avatar_color', 'avatar_url', 'role', 'pod');
     const pod: string | null = req.user!.role === 'manager' ? ((await db('users').where({ id: req.user!.id }).select('pod').first())?.pod ?? null) : (req.query.pod ? String(req.query.pod) : null);
     if (pod) empQ = empQ.where('pod', pod);
-    // A pod picked: only work on that pod's projects (a Pod 1 person's cross-pod Pod 2 ticket stays out of Pod 1)
-    const onlyPod = (q: any) => { if (pod) q.where('p.pod', pod); };
     const emps = await empQ;
     const ids = emps.map((e: any) => e.id);
     if (!ids.length) { res.json({ from, to, members: [] }); return; }
@@ -591,31 +587,31 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
     const lastCounted = to > today ? today : to;
     const availableHours = lastCounted < from ? 0 : workingDays(from, lastCounted) * dayCap;
 
-    // Logged time
-    const sessions = await db('task_sessions as s').leftJoin('tasks as t', 't.id', 's.task_id').leftJoin('projects as p', 'p.id', 't.project_id')
-      .whereIn('s.user_id', ids).where('s.session_date', '>=', from).where('s.session_date', '<=', to).where(onlyPod)
-      .select('s.user_id', 's.task_id', 's.session_date', 's.started_at', 's.ended_at', 't.title', 'p.name as project_name');
-    const now = Date.now();
-
-    // Assignments (employee/manager work, not skipped or declined)
-    const rows = await db('task_assignees as ta').join('tasks as t', 't.id', 'ta.task_id').leftJoin('projects as p', 'p.id', 't.project_id')
-      .whereIn('ta.user_id', ids).whereIn('ta.assignee_role', ['employee', 'manager'])
+    // The lists behind each box are the exact items the box counts: both come from the performance numbers
+    const { personStats } = await import('../services/performance');
+    const stats = new Map((await personStats(db, emps.map((e: any) => ({ id: Number(e.id), name: String(e.name), role: String(e.role), pod: e.pod ? String(e.pod).trim().toLowerCase() : null })), from, to))
+      .map((p) => [p.id, p]));
+    const idOf = (k: string) => Number(k.split(/[|:]/)[0]);
+    const taskIds = new Set<number>([0]);
+    for (const p of stats.values()) {
+      for (const k of [...p.keys.closed, ...p.keys.opened, ...p.keys.over, ...p.keys.backs.filter((b) => !b.startsWith('a'))]) taskIds.add(idOf(k));
+      for (const t of Object.keys(p.keys.task_secs)) taskIds.add(Number(t));
+    }
+    const info = new Map((await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id').whereIn('t.id', [...taskIds])
+      .select('t.id', 't.title', 't.status', 't.xlr8_status', 't.due_date', 't.ticket_type_id', 't.xlr8_stage_idx', 'p.name as project_name')).map((r: any) => [Number(r.id), r]));
+    // This person's own rows on those tickets: their stage, and whether their part is still to do
+    const rows = await db('task_assignees as ta').join('tasks as t', 't.id', 'ta.task_id').whereIn('ta.user_id', ids).whereIn('ta.task_id', [...taskIds]).where('ta.assignee_role', 'employee')
       .where((q: any) => q.whereNull('ta.skipped').orWhere('ta.skipped', 0))
-      .where((q: any) => q.whereNull('ta.acceptance_status').orWhereNot('ta.acceptance_status', 'declined'))
-      .whereNotIn('t.status', ['draft']).where(onlyPod)
-      .select('ta.user_id', 'ta.stage_idx', 'ta.acceptance_status', 'ta.est_hours', 't.estimated_hours', 't.id', 't.title', 't.status', 't.created_at', 't.due_date', 't.due_time',
-        't.ticket_type_id', 't.xlr8_stage_idx', 't.xlr8_status', 't.xlr8_assignee_id', 't.assigned_to', 'p.name as project_name');
+      .select('ta.user_id', 'ta.task_id', 'ta.stage_idx', 'ta.acceptance_status', 't.status', 't.ticket_type_id', 't.xlr8_stage_idx', 't.xlr8_status');
 
-    const typeIds = [...new Set(rows.filter((r: any) => r.ticket_type_id).map((r: any) => r.ticket_type_id))];
+    const typeIds = [...new Set([...info.values()].filter((r: any) => r.ticket_type_id).map((r: any) => r.ticket_type_id))];
     const stageNames = new Map<number, string[]>();
     for (const tt of typeIds.length ? await db('xlr8_ticket_types').whereIn('id', typeIds).select('id', 'stages') : []) {
       let st: any[] = []; try { st = typeof tt.stages === 'string' ? JSON.parse(tt.stages) : (tt.stages || []); } catch { /* bad json */ }
       stageNames.set(tt.id, st.map((x: any, i: number) => x?.category_name || `Stage ${i + 1}`));
     }
-    const stageName = (r: any, idx: any) => (r.ticket_type_id && idx != null ? stageNames.get(r.ticket_type_id)?.[Number(idx)] : null) || null;
-    const brief = (r: any, extra: Record<string, any> = {}): any => ({ id: r.id, title: r.title, project_name: r.project_name, due_date: r.due_date ? ymdOf(r.due_date) : null, status: r.xlr8_status || r.status, ...extra });
-
-    // Is this person's part still to do?
+    const stageName = (r: any, idx: any) => (r?.ticket_type_id && idx != null ? stageNames.get(r.ticket_type_id)?.[Number(idx)] : null) || null;
+    const brief = (r: any, extra: Record<string, any> = {}): any => ({ id: Number(r.id), title: r.title, project_name: r.project_name, due_date: r.due_date ? ymdOf(r.due_date) : null, status: r.xlr8_status || r.status, ...extra });
     const partOpen = (r: any) => {
       if (r.status === 'completed' || r.xlr8_status === 'completed') return false;
       if (!r.ticket_type_id) return !['in_review'].includes(r.status);
@@ -625,85 +621,45 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
       return ['pending_assignee', 'in_progress', 'pending_manager', 'pending_admin', 'needs_reassignment'].includes(r.xlr8_status);
     };
 
-    // Reworks: work sent back to this person's stage (tickets) or rejected (plain tasks)
-    const declines = await db('xlr8_ticket_log as l').join('tasks as t', 't.id', 'l.task_id').leftJoin('projects as p', 'p.id', 't.project_id')
-      .whereIn('l.action', ['manager_declined', 'admin_declined']).whereNotNull('l.to_stage_idx').where(onlyPod)
-      .select('l.task_id', 'l.to_stage_idx', 'l.actor_name', 'l.comment', 'l.created_at', 't.id', 't.title', 't.status', 't.xlr8_status', 't.due_date', 't.ticket_type_id', 'p.name as project_name');
-    const stageOwners = await db('task_assignees').whereIn('task_id', [...new Set(declines.map((d: any) => d.task_id))].concat([0]))
-      .whereIn('user_id', ids).where('assignee_role', 'employee').select('task_id', 'stage_idx', 'user_id');
-    const rejections = await db('approvals as a').join('tasks as t', 't.id', 'a.task_id').leftJoin('projects as p', 'p.id', 't.project_id')
-      .whereNull('t.ticket_type_id').whereNotNull('a.rejected_at').whereIn('t.assigned_to', ids).where(onlyPod)
-      .select('a.rejected_at', 'a.rejection_notes', 'a.rejected_by', 't.id', 't.title', 't.status', 't.due_date', 't.assigned_to', 'p.name as project_name');
-
-    // Escalations: due in the period and missed — still with them and overdue, or their part submitted late
-    // Same deadline rule as alerts and reports: India time, 7 pm when no time is set
-    const dueEnd = (r: any) => deadlineInstant(ymdOf(r.due_date), r.due_time ? String(r.due_time).slice(0, 5) : null) ?? NaN;
-    const doneLogs = await db('xlr8_ticket_log').where('action', 'work_done').whereIn('actor_id', ids).select('task_id', 'actor_id', 'created_at');
-    const submitted = await db('approvals').whereNotNull('work_submitted_at').select('task_id', 'work_submitted_at');
-    // All-time time per person per ticket, to compare against their estimate
-    const allSess = await db('task_sessions').whereIn('user_id', ids).whereIn('task_id', [...new Set(rows.map((r: any) => r.id))].concat([0]))
-      .select('user_id', 'task_id', 'started_at', 'ended_at', 'session_date');
-    const spent = (uid: number, tid: number) => allSess.filter((x: any) => x.user_id === uid && x.task_id === tid)
-      .reduce((a: number, x: any) => { const v = ((x.ended_at ? toMs(x.ended_at) : now) - toMs(x.started_at)) / 1000; return a + (Number.isFinite(v) && v > 0 ? v : 0); }, 0);
-    const workedInPeriod = (uid: number, tid: number) => allSess.some((x: any) => x.user_id === uid && x.task_id === tid && ymdOf(x.session_date) >= from && ymdOf(x.session_date) <= to);
+    // Send-backs and plain-task rejections, escalation records: the details for the keys
+    const backTasks = [...new Set([...stats.values()].flatMap((p) => p.keys.backs.filter((b) => !b.startsWith('a')).map(idOf)))];
+    const declines = backTasks.length ? await db('xlr8_ticket_log').whereIn('task_id', backTasks).whereIn('action', ['manager_declined', 'admin_declined']).select('task_id', 'to_stage_idx', 'actor_name', 'comment', 'created_at') : [];
+    const approvalIds = [...stats.values()].flatMap((p) => p.keys.backs.filter((b) => b.startsWith('a')).map((b) => Number(b.slice(1))));
+    const rejections = approvalIds.length ? await db('approvals as a').join('tasks as t', 't.id', 'a.task_id').leftJoin('projects as p', 'p.id', 't.project_id').leftJoin('users as u', 'u.id', 'a.rejected_by').whereIn('a.id', approvalIds)
+      .select('a.id as approval_id', 'a.rejected_at', 'a.rejection_notes', 'u.name as by', 't.id', 't.title', 't.status', 't.due_date', 'p.name as project_name') : [];
+    const escIds = [...stats.values()].flatMap((p) => p.keys.esc);
+    const escRows = escIds.length ? await db('employee_escalations as e').leftJoin('tasks as t', 't.id', 'e.task_id').leftJoin('projects as p', 'p.id', 't.project_id').whereIn('e.id', escIds)
+      .select('e.id as esc_id', 'e.task_id', 'e.task_title', 'e.kind', 'e.reason', 'e.status as esc_status', 'e.created_at', 't.title', 't.status', 't.xlr8_status', 't.due_date', 'p.name as project_name') : [];
+    const ESC_LABEL: Record<string, string> = { acceptance: 'Not accepted in time', delayed: 'Delayed past the deadline' };
 
     const members = emps.map((e: any) => {
-      const mySessions = sessions.filter((s: any) => s.user_id === e.id);
-      const byTask = new Map<number, any>(), byDay = new Map<string, number>();
-      let loggedSec = 0;
-      for (const s of mySessions) {
-        const sec = Math.max(0, ((s.ended_at ? toMs(s.ended_at) : now) - toMs(s.started_at)) / 1000);
-        if (!Number.isFinite(sec)) continue;
-        loggedSec += sec;
-        const day = ymdOf(s.session_date); byDay.set(day, (byDay.get(day) || 0) + sec);
-        const k = byTask.get(s.task_id) || { id: s.task_id, title: s.title, project_name: s.project_name, seconds: 0 };
-        k.seconds += sec; byTask.set(s.task_id, k);
-      }
-
-      const mine = rows.filter((r: any) => r.user_id === e.id);
-      const assignedMap = new Map<number, any>();
-      for (const r of mine) if (inRange(r.created_at) && !assignedMap.has(r.id)) assignedMap.set(r.id, r);
-      const assigned = [...assignedMap.values()].map((r) => brief(r, { stage: stageName(r, r.stage_idx) }));
-      const pending = [...assignedMap.values()].filter((r) => mine.some((m: any) => m.id === r.id && partOpen(m)))
-        .map((r) => brief(r, { stage: stageName(r, mine.find((m: any) => m.id === r.id && partOpen(m))?.stage_idx), accepted: mine.some((m: any) => m.id === r.id && m.acceptance_status === 'accepted') }));
-
-      const reworks = [
-        ...declines.filter((d: any) => inRange(d.created_at) && stageOwners.some((o: any) => o.task_id === d.task_id && o.user_id === e.id && Number(o.stage_idx) === Number(d.to_stage_idx)))
-          .map((d: any) => brief(d, { at: toMs(d.created_at), by: d.actor_name, reason: d.comment || null, stage: stageName(d, d.to_stage_idx) })),
-        ...rejections.filter((a: any) => a.assigned_to === e.id && inRange(a.rejected_at))
-          .map((a: any) => brief(a, { at: toMs(a.rejected_at), by: null, reason: a.rejection_notes || null, stage: null })),
-      ].sort((a, b) => b.at - a.at);
-
-      const escMap = new Map<string, any>();
-      // Over estimate: their time on their part went past its estimate, and they worked on it in this period
-      for (const r of mine) {
-        const est = Number(r.ticket_type_id ? r.est_hours : (r.est_hours ?? r.estimated_hours));
-        if (!(est > 0) || escMap.has(`${r.id}-over`) || !workedInPeriod(e.id, r.id)) continue;
-        const over = spent(e.id, r.id) - est * 3600;
-        if (over > 0) escMap.set(`${r.id}-over`, brief(r, { kind: 'overtime', over_seconds: Math.round(over), estimate_seconds: Math.round(est * 3600), stage: stageName(r, r.stage_idx) }));
-      }
-      for (const r of mine) {
-        if (!r.due_date || escMap.has(`${r.id}-due`)) continue;
-        const due = ymdOf(r.due_date);
-        if (due < from || due > to) continue;
-        const end = dueEnd(r);
-        const holding = r.ticket_type_id ? r.xlr8_assignee_id === e.id && ['pending_assignee', 'in_progress'].includes(r.xlr8_status) && Number(r.stage_idx) === (r.xlr8_stage_idx ?? 0)
-          : r.assigned_to === e.id && !['completed', 'in_review'].includes(r.status);
-        if (holding && now > end) { escMap.set(`${r.id}-due`, brief(r, { kind: 'overdue', days_late: Math.floor((now - end) / 86400000) + 1, stage: stageName(r, r.stage_idx) })); continue; }
-        const doneAt = r.ticket_type_id
-          ? Math.min(...doneLogs.filter((l: any) => l.task_id === r.id && l.actor_id === e.id).map((l: any) => toMs(l.created_at)).filter((m: number) => m > 0), Infinity)
-          : (r.assigned_to === e.id ? Math.min(...submitted.filter((a: any) => a.task_id === r.id).map((a: any) => toMs(a.work_submitted_at)).filter((m: number) => m > 0), Infinity) : Infinity);
-        if (Number.isFinite(doneAt) && doneAt > end) escMap.set(`${r.id}-due`, brief(r, { kind: 'late', days_late: Math.ceil((doneAt - end) / 86400000), stage: stageName(r, r.stage_idx) }));
-      }
-
+      const p = stats.get(Number(e.id))!;
+      const mine = rows.filter((r: any) => Number(r.user_id) === Number(e.id));
+      const myRow = (tid: number) => mine.filter((r: any) => Number(r.task_id) === tid);
+      const withStage = (tid: number) => { const r = info.get(tid); if (!r) return null; const m = myRow(tid); return brief(r, { stage: stageName(r, (m.find(partOpen) ?? m[0])?.stage_idx) }); };
+      const uniqIds = (keys: string[]) => [...new Set(keys.map(idOf))];
+      const assigned = uniqIds(p.keys.opened).map(withStage).filter(Boolean);
+      const completed = uniqIds(p.keys.closed).map(withStage).filter(Boolean);
+      const pending = assigned.filter((t: any) => myRow(t.id).some(partOpen)).map((t: any) => ({ ...t, accepted: myRow(t.id).some((m: any) => m.acceptance_status === 'accepted') }));
+      const reworks = p.keys.backs.map((b) => {
+        if (b.startsWith('a')) { const a = rejections.find((x: any) => Number(x.approval_id) === Number(b.slice(1))); return a && brief(a, { at: toMs(a.rejected_at), by: a.by ?? null, reason: a.rejection_notes || null, stage: null }); }
+        const [tid, ms] = b.split(':').map(Number); const d = declines.find((x: any) => Number(x.task_id) === tid && toMs(x.created_at) === ms); const r = info.get(tid);
+        return r && brief(r, { at: ms, by: d?.actor_name ?? null, reason: d?.comment || null, stage: stageName(r, d?.to_stage_idx) });
+      }).filter(Boolean).sort((a: any, b: any) => b.at - a.at);
+      const escalations = escRows.filter((x: any) => p.keys.esc.includes(Number(x.esc_id))).map((x: any) => ({
+        id: x.task_id ? Number(x.task_id) : null, title: x.title || x.task_title || 'Ticket', project_name: x.project_name, due_date: x.due_date ? ymdOf(x.due_date) : null, status: x.xlr8_status || x.status || '',
+        kind: x.kind, label: `${ESC_LABEL[x.kind] ?? String(x.kind).replace(/_/g, ' ')}${x.esc_status === 'pending' ? ' · waiting for review' : ''}`, reason: x.reason, at: toMs(x.created_at) })).sort((a: any, b: any) => b.at - a.at);
+      const overtime = p.keys.over.map((k) => { const [tid, st, sec] = k.split('|').map(Number); const r = info.get(tid); return r && brief(r, { kind: 'overtime', over_seconds: sec, stage: stageName(r, st) }); })
+        .filter(Boolean).sort((a: any, b: any) => b.over_seconds - a.over_seconds);
       return {
         user_id: e.id, name: e.name, avatar_color: e.avatar_color, avatar_url: e.avatar_url, role: e.role, pod: e.pod ?? null,
         capacity: {
-          logged_seconds: Math.round(loggedSec), available_hours: availableHours,
-          by_day: [...byDay.entries()].sort().map(([date, sec]) => ({ date, seconds: Math.round(sec) })),
-          by_task: [...byTask.values()].sort((a, b) => b.seconds - a.seconds).map((t) => ({ ...t, seconds: Math.round(t.seconds) })),
+          logged_seconds: Math.round(p.hours * 3600), available_hours: availableHours,
+          by_day: Object.entries(p.daily).filter(([, v]) => v.h > 0).sort().map(([date, v]) => ({ date, seconds: Math.round(v.h * 3600) })),
+          by_task: Object.entries(p.keys.task_secs).map(([tid, sec]) => { const r = info.get(Number(tid)); return { id: Number(tid), title: r?.title ?? 'Ticket', project_name: r?.project_name ?? null, seconds: Math.round(sec) }; })
+            .filter((t) => t.seconds > 0).sort((a, b) => b.seconds - a.seconds),
         },
-        reworks, escalations: [...escMap.values()], assigned, pending,
+        reworks, escalations, overtime, assigned, completed, pending,
       };
     });
     res.json({ from, to, available_hours: availableHours, members });

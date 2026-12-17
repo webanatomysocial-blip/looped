@@ -26,11 +26,11 @@ function fmtSeconds(sec: number) {
 }
 
 type Period = 'today' | 'week' | 'month' | 'last_month' | '90d' | 'custom';
-type Item = { id: number; title: string; project_name: string | null; due_date: string | null; status: string; stage?: string | null; at?: number; by?: string | null; reason?: string | null; kind?: 'overdue' | 'late' | 'overtime'; days_late?: number; over_seconds?: number; estimate_seconds?: number; accepted?: boolean; seconds?: number };
+type Item = { id: number; title: string; project_name: string | null; due_date: string | null; status: string; stage?: string | null; at?: number; by?: string | null; reason?: string | null; kind?: string; label?: string; days_late?: number; over_seconds?: number; estimate_seconds?: number; accepted?: boolean; seconds?: number };
 interface MemberStats {
   user_id: number; name: string; avatar_color: string; avatar_url?: string; role: string; pod: string | null;
   capacity: { logged_seconds: number; available_hours: number; by_day: { date: string; seconds: number }[]; by_task: Item[] };
-  reworks: Item[]; escalations: Item[]; assigned: Item[]; pending: Item[];
+  reworks: Item[]; escalations: Item[]; overtime: Item[]; assigned: Item[]; completed: Item[]; pending: Item[];
 }
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
@@ -272,14 +272,15 @@ export default function TeamCapacityPage() {
                   return list.map((t, i) => (
                     <div key={`${t.id}-${i}`} className="tc-item">
                       <div className="tc-item__main">
-                        <button type="button" className="tc-item__title" onClick={() => setViewTask(t.id)}>{t.title}</button>
+                        <button type="button" className="tc-item__title" disabled={!t.id} onClick={() => t.id && setViewTask(t.id)}>{t.title}</button>
                         <div className="tc-item__sub">
                           {[t.project_name, t.stage && `Stage: ${t.stage}`, t.due_date && `Due ${fmtDate(t.due_date)}`].filter(Boolean).join(' · ')}
                         </div>
+                        {kind === 'escalations' && t.reason && <div className="tc-item__sub">{t.reason}</div>}
                         {kind === 'reworks' && <div className="tc-item__sub" style={{ color: '#b45309' }}>Sent back{t.by ? ` by ${t.by}` : ''}{t.at ? ` on ${fmtDate(new Date(t.at))}` : ''}{t.reason ? ` — “${t.reason}”` : ''}</div>}
                       </div>
                       <div className="tc-item__side">
-                        {kind === 'escalations' && <span className="tc-pill tc-pill--esc">{t.kind === 'overtime' ? `Over estimate by ${fmtDur(t.over_seconds || 0)}` : t.kind === 'overdue' ? `Overdue · ${t.days_late}d` : `Submitted ${t.days_late}d late`}</span>}
+                        {kind === 'escalations' && <span className="tc-pill tc-pill--esc">{t.kind === 'overtime' ? `Over plan by ${fmtDur(t.over_seconds || 0)}` : t.label}</span>}
                         {kind === 'pending' && <span className={`tc-pill ${t.accepted ? 'tc-pill--pend' : 'tc-pill--rw'}`}>{t.accepted ? 'Accepted' : 'Not accepted'}</span>}
                         {(kind === 'assigned' || kind === 'reworks') && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{t.status.replace(/_/g, ' ')}</span>}
                       </div>
@@ -290,11 +291,11 @@ export default function TeamCapacityPage() {
   const detailFor = (box: string) => {
     if (!sel) return <p className="tc-empty">Loading…</p>;
     switch (box) {
-      case 'Tickets closed': return listView('assigned', sel.assigned.filter((t: any) => t.status === 'completed'));
+      case 'Tickets closed': return listView('assigned', sel.completed);
       case 'Tickets opened': return <>{sub(`Still open (${sel.pending.length})`)}{listView('pending', sel.pending)}{sub(`All tickets in the period (${sel.assigned.length})`)}{listView('assigned', sel.assigned)}</>;
       case 'Reworks': return listView('reworks', sel.reworks);
       case 'Escalations': return listView('escalations', sel.escalations);
-      case 'Extra time': return <>{sub('Over estimate')}{listView('escalations', sel.escalations.filter((t: any) => t.kind === 'overtime'))}{sub('Time per ticket')}{byTicket}</>;
+      case 'Extra time': return <>{sub('Stages that took longer than planned')}{listView('escalations', sel.overtime)}{sub('Time per ticket')}{byTicket}</>;
       case 'Hours worked': return capacityView;
       default: return <>{sub('Days worked')}{byDay}</>;   // login, logout, attendance
     }

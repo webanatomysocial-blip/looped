@@ -35,7 +35,18 @@ export function derive(c: P) {
   };
 }
 type D = ReturnType<typeof derive>;
-const sum = (rows: P[]) => { const o: P = {}; for (const r of rows) for (const [k, v] of Object.entries(r)) if (typeof v === 'number' && k !== 'id') o[k] = (o[k] || 0) + v; return o; };
+// A group's totals: counts added up, except tickets and send-backs shared by several people, which count once
+// (the server sends what each count is made of in `keys`; closed/opened entries are "ticketId|day")
+const uniq = (rows: P[], f: (k: any) => any[], byId = false) => new Set(rows.flatMap((r) => f(r.keys)).map((x) => (byId ? String(x).split('|')[0] : x))).size;
+export const sum = (rows: P[]) => {
+  const o: P = {};
+  for (const r of rows) for (const [k, v] of Object.entries(r)) if (typeof v === 'number' && k !== 'id') o[k] = (o[k] || 0) + v;
+  if (rows.length > 1 && rows.every((r) => r.keys)) {
+    o.tickets_completed = uniq(rows, (k) => k.closed, true); o.tickets_opened = uniq(rows, (k) => k.opened, true);
+    o.sent_back = uniq(rows, (k) => k.backs); o.open_now = uniq(rows, (k) => k.open); o.overdue_now = uniq(rows, (k) => k.overdue);
+  }
+  return o;
+};
 
 // ── Scoring: each metric is a percentile among the people shown (0 worst – 100 best); a category is the mean of its
 // metrics, the overall score the weighted mean of the categories. Missing data is skipped, never counted as zero.
@@ -112,6 +123,11 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
   const daily = useMemo(() => {
     const m = new Map(b.labels.map((l) => [l, { h: 0, office: 0, closed: 0, opened: 0 }]));
     for (const r of focus) for (const [d, v] of Object.entries((r.raw.daily ?? {}) as Record<string, any>)) { const x = m.get(b.key(d)); if (x) { x.h += v.h; x.office += v.office; x.closed += v.closed; x.opened += v.opened; } }
+    // several people: a shared ticket counts once on its day
+    if (focus.length > 1 && focus.every((r) => r.raw.keys)) {
+      for (const x of m.values()) { x.closed = 0; x.opened = 0; }
+      for (const kind of ['closed', 'opened'] as const) for (const k of new Set(focus.flatMap((r) => r.raw.keys[kind] as string[]))) { const x = m.get(b.key(k.split('|')[1])); if (x) x[kind]++; }
+    }
     return b.labels.map((l) => ({ label: b.nice(l), ...m.get(l)! }));
   }, [focus, b]);
 

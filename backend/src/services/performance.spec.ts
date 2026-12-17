@@ -119,3 +119,28 @@ test('tickets opened, extra time over estimate, average login/logout and the dai
   assert.equal(ana.daily['2026-12-01'].h, 2); assert.equal(ana.daily['2026-12-01'].opened, 1); assert.equal(ana.daily['2026-12-03'].closed, 1);
   assert.equal(ana.daily['2026-12-01'].office, 8);
 });
+
+test('group totals count a shared ticket once; skipped people are not on it; stray stored statuses; open clock-in today', async () => {
+  const d = db();
+  const people = await performancePeople(d);
+  const rows = await personStats(d, people, '2026-12-01', '2026-12-05', IST('2026-12-06T12:00:00'));
+  const pair = rows.filter((r) => r.id === U.ana || r.id === U.ben);
+  assert.equal(pair.reduce((n, r) => n + r.tickets_completed, 0), 2, 'each of them closed it');
+  assert.equal(sumCounts(pair).tickets_completed, 1, 'but it is one ticket for the team');
+  assert.equal(sumCounts(pair).tickets_opened, 1);
+  // a skipped stage holder is not counted on the ticket
+  const t = (await d('tasks').first('id')).id;
+  await d('task_assignees').insert({ task_id: t, user_id: U.cy, assignee_role: 'employee', stage_idx: 1, acceptance_status: 'accepted', skipped: 1 });
+  const cy = (await personStats(d, people, '2026-12-01', '2026-12-05', IST('2026-12-06T12:00:00'))).find((r) => r.id === U.cy)!;
+  assert.equal(cy.tickets_completed, 0);
+  await d('task_assignees').where({ task_id: t, user_id: U.cy }).delete();
+  // stored values in other spellings; a clocked-in person's open session counts up to now
+  await d('hr_attendance_daily').insert([
+    { user_id: U.ana, date: '2026-12-08', status: 'Late', total_working_hours: 0, first_clock_in: '09:40:00' },
+    { user_id: U.ben, date: '2026-12-08', status: 'leave', total_working_hours: 0 },
+  ]);
+  await d('hr_attendance_punches').insert({ user_id: U.ana, date: '2026-12-08', time: '09:40:00', entry_type: 'in' });
+  const days = await attendanceDays(d, [{ id: U.ana }, { id: U.ben }], '2026-12-08', '2026-12-08', IST('2026-12-08T11:40:00'));
+  const a = days.find((x) => x.user_id === U.ana)!, b = days.find((x) => x.user_id === U.ben)!;
+  assert.deepEqual([a.status, a.hours, b.status], ['late', 2, 'leave']);
+});
