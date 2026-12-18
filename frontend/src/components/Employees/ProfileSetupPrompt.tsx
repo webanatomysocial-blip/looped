@@ -37,7 +37,7 @@ export default function ProfileSetupPrompt() {
       <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
         <RiShieldUserLine size={34} style={{ color: 'var(--blue)', flex: 'none' }} aria-hidden />
         <div>
-          <p style={{ margin: '0 0 8px' }}>Please add the details HR needs for payroll and records. It takes about 3 minutes.</p>
+          <p style={{ margin: '0 0 8px' }}>Please add the details. It takes about 3 minutes.</p>
           <p className="page-subtitle" style={{ margin: '0 0 8px' }}>Still needed ({state.missing.length}): {state.missing.map((m) => m.label).join(', ')}.</p>
           <p className="page-subtitle" style={{ margin: 0 }}>Your ID and bank details are encrypted. Only you and HR can see them.</p>
         </div>

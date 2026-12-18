@@ -122,6 +122,7 @@ export default function Home() {
   const [doneModalChecklist, setDoneModalChecklist] = useState<{ id: number; text: string; completed: boolean }[]>([]);
   const [doneDeliverables, setDoneDeliverables] = useState<{ id: number; type: string; name: string; url: string }[]>([]);
   const [doneLinkInput, setDoneLinkInput] = useState('');
+  const [doneNote, setDoneNote] = useState('');   // saved as a ticket comment so the reviewer sees it
   const [doneUploading, setDoneUploading] = useState(false);
   const [viewTask, setViewTask] = useState<number | null>(null);
   const [declinedStages, setDeclinedStages] = useState<any[]>([]);
@@ -282,6 +283,10 @@ export default function Home() {
     if (doneLinkInput.trim()) {
       try { const r = await tasksApi.addDeliverableLink(doneConfirmTask.id, doneLinkInput.trim()); setDoneDeliverables(prev => [...prev, r.data]); } catch {}
       setDoneLinkInput('');
+    }
+    if (doneNote.trim()) {
+      try { await tasksApi.addComment(doneConfirmTask.id, `Submission note: ${doneNote.trim()}`); setDoneNote(''); }
+      catch { alert("Couldn't save your note. Please try again."); return; }
     }
     try {
       if (doneConfirmTask.ticket_type_id) await xlr8Api.markDone(doneConfirmTask.id);
@@ -888,7 +893,7 @@ export default function Home() {
           <div style={{
             position: 'absolute', inset: 0,
             background: 'rgba(26,26,26,0.4)', backdropFilter: 'blur(3px)',
-          }} onClick={() => { setDoneConfirmTask(null); setDoneModalChecklist([]); setDoneDeliverables([]); setDoneLinkInput(''); }} />
+          }} onClick={() => { setDoneConfirmTask(null); setDoneModalChecklist([]); setDoneDeliverables([]); setDoneLinkInput(''); setDoneNote(''); }} />
           <div style={{
             position: 'relative', background: '#fff', borderRadius: 20,
             width: '90%', maxWidth: 460, zIndex: 901,
@@ -989,6 +994,8 @@ export default function Home() {
                   }}
                 />
               </label>
+              <textarea aria-label="Notes for the reviewer" placeholder="Notes for the reviewer (optional)" rows={3} maxLength={2000} value={doneNote} onChange={(e) => setDoneNote(e.target.value)}
+                style={{ width: '100%', boxSizing: 'border-box', marginTop: 8, padding: '8px 12px', border: '1.5px solid #e8e3da', borderRadius: 8, font: 'inherit', fontSize: 13, resize: 'vertical' }} />
             </div>
 
             <div style={{ padding: '16px 24px', borderTop: '1px solid #e8e3da', display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -1005,7 +1012,7 @@ export default function Home() {
               >
                 <Check size={15} /> Yes, mark as complete
               </button>
-              <button className="drawer-cancel" onClick={() => { setDoneConfirmTask(null); setDoneModalChecklist([]); setDoneDeliverables([]); setDoneLinkInput(''); }}>
+              <button className="drawer-cancel" onClick={() => { setDoneConfirmTask(null); setDoneModalChecklist([]); setDoneDeliverables([]); setDoneLinkInput(''); setDoneNote(''); }}>
                 Go back
               </button>
             </div>
