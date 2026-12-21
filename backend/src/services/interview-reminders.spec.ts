@@ -12,7 +12,7 @@ const db = () => getDB();
 const DAY = 86_400_000;
 const sent: string[] = [];
 const mail: any = { interviewInvite: async () => {}, scheduled: async () => {}, cancelled: async () => {}, selected: async () => {}, welcome: async () => {},
-  rejected: async (a: any) => { sent.push(`rejected:${a.email}`); }, interviewReminder: async (a: any, _j: string, _l: string, _e: Date, final: boolean) => { sent.push(`${final ? 'final' : 'first'}:${a.email}`); } };
+  rejected: async (a: any) => { sent.push(`rejected:${a.email}`); }, interviewNotCompleted: async (a: any) => { sent.push(`not_completed:${a.email}`); }, interviewReminder: async (a: any, _j: string, _l: string, _e: Date, final: boolean) => { sent.push(`${final ? 'final' : 'first'}:${a.email}`); } };
 const person = (email: string, phone: string, extra: any = {}) => ({ name: 'Asha K', email, phone, experience_years: 1, current_ctc: '4', expected_ctc: '6', interview_mode: 'walkin', ...extra });
 const PDF = { file: 'r.pdf', name: 'r.pdf', mime: 'application/pdf' };
 
@@ -54,10 +54,10 @@ test('reminder on day 3, final with 24 hours left, then rejected; each once, by 
   assert.equal(JSON.parse(wa[0].payload).to, '919811100000@s.whatsapp.net');
   await R.runInterviewReminders(db(), at(7.1), mail);
   assert.equal((await db()('rec_applications').where({ id: a.id }).first()).status, 'rejected');
-  assert.ok(sent.includes('rejected:late@x.test'));
+  assert.ok(sent.includes('not_completed:late@x.test'), 'the interview-not-completed email, not the general rejection');
 });
 
-test('no reminders once the interview is taken; an old expired link with no warning is not auto-rejected', async () => {
+test('no reminders once the interview is taken; an old expired link and a half-finished interview are closed; a paused one waits for staff', async () => {
   const { ref } = await R.submitApplication(db(), 'dev-job', person('took@x.test', '9822200000'), PDF, mail);
   const a = await db()('rec_applications').where({ ref }).first();
   await db()('rec_interviews').insert({ application_id: a.id, status: 'submitted', consent_at: new Date(), consent_version: 'v1', seconds_per_question: 60, started_at: new Date() });
@@ -68,5 +68,15 @@ test('no reminders once the interview is taken; an old expired link with no warn
   const old = await R.submitApplication(db(), 'dev-job', person('old@x.test', '9833300000'), PDF, mail);
   await db()('rec_applications').where({ ref: old.ref }).update({ interview_expires_at: new Date(Date.now() - DAY) });
   await R.runInterviewReminders(db(), new Date(), mail);
-  assert.equal((await db()('rec_applications').where({ ref: old.ref }).first()).status, 'prelim_pending');
+  assert.equal((await db()('rec_applications').where({ ref: old.ref }).first()).status, 'rejected');
+  assert.ok(sent.includes('not_completed:old@x.test'));
+
+  for (const [email, phone, status, want] of [['half@x.test', '9844400000', 'in_progress', 'rejected'], ['held@x.test', '9855500000', 'paused', 'prelim_pending']]) {
+    const x = await R.submitApplication(db(), 'dev-job', person(email, phone), PDF, mail);
+    const row = await db()('rec_applications').where({ ref: x.ref }).first();
+    await db()('rec_interviews').insert({ application_id: row.id, status, consent_at: new Date(), consent_version: 'v1', seconds_per_question: 60, started_at: new Date() });
+    await db()('rec_applications').where({ id: row.id }).update({ interview_expires_at: new Date(Date.now() - DAY) });
+    await R.runInterviewReminders(db(), new Date(), mail);
+    assert.equal((await db()('rec_applications').where({ id: row.id }).first()).status, want, status);
+  }
 });

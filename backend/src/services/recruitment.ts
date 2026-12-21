@@ -1120,6 +1120,7 @@ export interface Mailer {
   cancelled(a: any, job: string, reason: string): Promise<string | void>;
   selected(a: any, job: string): Promise<string | void>;
   rejected?(a: any, job: string): Promise<string | void>;
+  interviewNotCompleted?(a: any, job: string): Promise<string | void>;
   welcome(a: any, job: string, link: string): Promise<string | void>;
   interviewReminder?(a: any, job: string, link: string, expires: Date, final: boolean): Promise<string | void>;
 }
@@ -1177,6 +1178,8 @@ export const defaultMailer: Mailer = {
     `Hi ${a.name},\n\nYour final interview for ${job} has been cancelled${reason ? ` (${reason})` : ''}. We will share a new time with you soon.\n\nReference: ${a.ref}`),
   rejected: (a, job) => sendMail({ email: a.email, name: a.name }, `Your application for ${job}`,
     `Hi ${a.name},\n\nThank you for your interest in ${job} and for the time you gave to our hiring process (reference ${a.ref}).\n\nAfter careful consideration, we will not be moving forward with your application at this time. This was not an easy decision.\n\nYou can apply for other open roles any time. For this same role, you can apply again after three months.\n\nWe wish you the very best.`, '', undefined, true),
+  interviewNotCompleted: (a, job) => sendMail({ email: a.email, name: a.name }, `Your application for ${job}`,
+    `Hi ${a.name},\n\nThank you for applying for ${job} (reference ${a.ref}).\n\nThe video interview is a required round of our hiring process, and it was not completed within the time allowed. As a result, we are unable to move your application forward and it has now been closed.\n\nYou can apply for other open roles any time. For this same role, you can apply again after three months.\n\nWe wish you the very best.`, '', undefined, true),
   interviewReminder: (a, job, link, expires, final) => sendMail({ email: a.email, name: a.name }, final ? `Final reminder: your video interview for ${job}` : `Reminder: your video interview for ${job}`, reminderText(a, job, link, expires, final)),
   selected: (a, job) => sendMail({ email: a.email, name: a.name }, `Congratulations! You've been shortlisted for ${job}`,
     `Hi ${a.name},\n\nWe're delighted to let you know that you have been shortlisted for ${job}. Our team will contact you shortly about the next steps.\n\nReference: ${a.ref}`, undefined, undefined, true),
@@ -1196,17 +1199,15 @@ function reminderText(a: any, job: string, link: string, expires: Date, final: b
 const DAY = 86_400_000;
 export async function runInterviewReminders(db: Knex, now = new Date(), mail: Mailer = defaultMailer) {
   const pending = await db('rec_applications').where({ status: 'prelim_pending' }).whereNotNull('interview_expires_at')
-    .whereNotExists(db('rec_interviews').whereRaw('rec_interviews.application_id = rec_applications.id').whereIn('status', ['in_progress', 'paused', 'submitted']));
+    .whereNotExists(db('rec_interviews').whereRaw('rec_interviews.application_id = rec_applications.id').whereIn('status', ['paused', 'submitted']));   // an interview started but never finished closes like one not taken
   for (const a of pending) {
     const expires = toDate(a.interview_expires_at); const left = expires.getTime() - now.getTime();
     const job = (await db('rec_jobs').where({ id: a.job_id }).first('title'))?.title ?? 'the role';
     if (left <= 0) {
-      // Only after the final warning went out: links that ran out before these reminders existed are left to staff
-      if (!a.interview_final_reminded_at) continue;
       // Out of time: rejected, like a reviewer's rejection (email, link closed), guarded so it happens once
       if (!(await db('rec_applications').where({ id: a.id, status: 'prelim_pending' }).update({ status: 'rejected', interview_hash: null, updated_at: now }))) continue;
       await log(db, { application_id: a.id, action: 'reject', from: 'prelim_pending', to: 'rejected', actor: null, comment: 'Video interview not taken within the time allowed' });
-      const sent = await mail.rejected?.(a, job);
+      const sent = await mail.interviewNotCompleted?.(a, job);
       if (sent) await log(db, { application_id: a.id, action: 'email', actor: null, comment: `Rejection email ${sent}` });
       continue;
     }

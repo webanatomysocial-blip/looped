@@ -28,7 +28,9 @@ export async function rejectionsToSend(db: Knex) {
 }
 
 const sendOne = async (db: Knex, a: any) => {
-  const res = await defaultMailer.rejected!(a, a.job_title ?? 'the role');
+  // Closed because the video interview was not completed: that email, not the general rejection
+  const expired = await db('rec_history').where({ application_id: a.id, to_status: 'rejected', comment: 'Video interview not taken within the time allowed' }).first('id');
+  const res = await (expired ? defaultMailer.interviewNotCompleted! : defaultMailer.rejected!)(a, a.job_title ?? 'the role');
   await log(db, { application_id: a.id, action: 'email', actor: { id: 0, name: 'System', role: 'admin' } as any, comment: `Rejection email ${res}` });
   return res;
 };
