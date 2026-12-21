@@ -29,7 +29,7 @@ export function backFor(backs: Back[], s: { task_id: number; stage_idx: number |
 export async function ticketBacks(db: Knex, taskIds: number[], nowMs = Date.now()): Promise<Map<number, Back[]>> {
   const out = new Map<number, Back[]>();
   if (!taskIds.length) return out;
-  const rows = await db('xlr8_ticket_log').whereIn('task_id', taskIds).whereIn('action', BACK_ACTIONS).whereNotNull('to_stage_idx').orderBy('id')
+  const rows = await db('xlr8_ticket_log').whereIn('task_id', taskIds).whereIn('action', BACK_ACTIONS).whereNotNull('to_stage_idx').where((q: any) => q.whereNull('back_kind').orWhereNot('back_kind', 'cancelled')).orderBy('id')
     .select('id', 'task_id', 'action', 'actor_id', 'actor_name', 'from_stage_idx', 'to_stage_idx', 'back_kind', 'back_reason', 'requested_by', 'created_at').catch(() => [] as any[]);
   const backs: Back[] = rows.map((r: any) => ({
     id: Number(r.id), task_id: Number(r.task_id), at: toMs(r.created_at), kind: r.back_kind === 'new_changes' || r.action === 'client_declined' ? 'new_changes' : 'rework',

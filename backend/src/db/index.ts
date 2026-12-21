@@ -1529,6 +1529,7 @@ async function createSchema(): Promise<void> {
       await db.raw('ALTER TABLE task_assignees MODIFY user_id INT UNSIGNED NULL');
     }
   }
+  if (!(await db.schema.hasColumn('task_assignees', 'stage_due_ms'))) await db.schema.table('task_assignees', (t) => { t.bigInteger('stage_due_ms').nullable(); });   // optional finish-by set for the stage at creation (after the SQLite rebuild above)
   // When a task was completed: used by the daily reports. Tasks completed before this column have none.
   if (!(await db.schema.hasColumn('tasks', 'completed_at'))) {
     await db.schema.table('tasks', (t) => { t.timestamp('completed_at').nullable(); });

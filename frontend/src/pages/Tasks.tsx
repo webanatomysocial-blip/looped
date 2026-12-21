@@ -149,7 +149,7 @@ export default function Tasks() {
     return t ? { name: t.name, stages: t.stages, final_approval: t.final_approval } : null;
   };
   // stageAssignments[stage_idx] = { user_ids, est_hours, est_minutes, skipped, is_reviewer }
-  const [stageAssignments, setStageAssignments] = useState<Record<number, { user_ids: number[]; est_hours: string; est_minutes: string; skipped?: boolean; is_reviewer?: boolean; cross_pod?: boolean; checklist?: CheckItem[]; skip_checklist?: boolean }>>({});
+  const [stageAssignments, setStageAssignments] = useState<Record<number, { user_ids: number[]; est_hours: string; est_minutes: string; skipped?: boolean; is_reviewer?: boolean; cross_pod?: boolean; checklist?: CheckItem[]; skip_checklist?: boolean; stage_due?: string }>>({});
   const [stageChecklistOpen, setStageChecklistOpen] = useState<Record<number, boolean>>({});
   const [stageSearchOpen, setStageSearchOpen] = useState<Record<number, boolean>>({});
   // Inline "+ add stage" between stages: which gap is open, and the category picked there
@@ -245,14 +245,14 @@ export default function Tasks() {
       const dec = (v.est_hours ? Number(v.est_hours) : 0) + (v.est_minutes ? Number(v.est_minutes) / 60 : 0);
       const isReviewer = v.is_reviewer || stg?.type === 'manager' || stg?.type === 'admin' || stg?.reviewer === true;
       // Each stage's own checklist (edited here, or the type's default); skip_checklist = this stage gets none
-      return { stage_idx: idx, user_ids: v.skipped ? [] : v.user_ids, est_hours: v.skipped ? 0 : dec, skipped: !!v.skipped, is_reviewer: !!isReviewer, checklist: cleanItems(v.checklist ?? stg?.checklist), skip_checklist: !!v.skip_checklist };
+      return { stage_idx: idx, user_ids: v.skipped ? [] : v.user_ids, est_hours: v.skipped ? 0 : dec, skipped: !!v.skipped, is_reviewer: !!isReviewer, checklist: cleanItems(v.checklist ?? stg?.checklist), skip_checklist: !!v.skip_checklist, ...(v.stage_due && !v.skipped ? { stage_due: v.stage_due } : {}) };
     })
     .filter((s: any) => s.user_ids.length > 0 || s.est_hours > 0 || s.skipped || s.checklist.length > 0 || s.skip_checklist);
   const planBody = (() => {
     if (!showModal || !form.ticket_type_id) return null;
     const tt = ticketTypes.find(t => String(t.id) === String(form.ticket_type_id));
     if (!tt) return null;
-    const sa = formStageAssignments(tt).map(({ stage_idx, user_ids, est_hours, skipped }: any) => ({ stage_idx, user_ids, est_hours, skipped }));
+    const sa = formStageAssignments(tt).map(({ stage_idx, user_ids, est_hours, skipped, stage_due }: any) => ({ stage_idx, user_ids, est_hours, skipped, stage_due }));
     if (!sa.some((s: any) => s.user_ids.length || s.est_hours > 0)) return null;
     return { ...(formCustomStages() ? { custom_stages: formCustomStages() } : { ticket_type_id: Number(form.ticket_type_id) }), due_date: form.due_date || null, due_time: form.due_time || null, priority: form.priority || 'medium', stage_assignments: sa };
   })();
@@ -1617,7 +1617,7 @@ export default function Tasks() {
                           const pool = isReviewer ? reviewPool : isCrossPod ? crossPodEmployees : catEmployees;
                           const selectedUsers = users.filter(u => sa.user_ids.includes(u.id));
                           const unselectedUsers = pool.filter(u => !sa.user_ids.includes(u.id));
-                          const updateSa = (patch: Partial<{ user_ids: number[]; est_hours: string; est_minutes: string; skipped?: boolean; is_reviewer?: boolean; cross_pod?: boolean; checklist?: CheckItem[]; skip_checklist?: boolean }>) =>
+                          const updateSa = (patch: Partial<{ user_ids: number[]; est_hours: string; est_minutes: string; skipped?: boolean; is_reviewer?: boolean; cross_pod?: boolean; checklist?: CheckItem[]; skip_checklist?: boolean; stage_due?: string }>) =>
                             setStageAssignments(prev => ({ ...prev, [idx]: { ...(prev[idx] || { user_ids: [], est_hours: '', est_minutes: '0' }), ...patch } }));
                           const bgColor = isAdmin ? 'rgba(234,88,12,0.05)' : isManager ? 'rgba(74,144,226,0.05)' : isEmpReviewer ? 'rgba(34,197,94,0.05)' : 'var(--surface-raised, #f8f8f8)';
                           const labelColor = isAdmin ? 'var(--orange, #ea580c)' : isManager ? 'var(--blue, #1a5fa0)' : isEmpReviewer ? '#16a34a' : 'var(--ink)';
@@ -1664,6 +1664,14 @@ export default function Tasks() {
                                   className="form-input"
                                   style={{ width: 48, marginBottom: 0, fontSize: 12, textAlign: 'center', border: '1.5px solid var(--sand-border)', background: 'var(--surface)', color: 'var(--ink)', padding: '6px 4px' }}
                                   title="Minutes"
+                                />}
+                                {!isSkipped && <input
+                                  type="datetime-local" value={sa.stage_due ?? ''}
+                                  max={form.due_date ? `${form.due_date}T${form.due_time || '19:00'}` : undefined}
+                                  onChange={e => updateSa({ stage_due: e.target.value })}
+                                  className="form-input" aria-label="Stage finish by (optional)"
+                                  style={{ width: 170, marginBottom: 0, fontSize: 11, border: '1.5px solid var(--sand-border)', background: 'var(--surface)', color: sa.stage_due ? 'var(--ink)' : 'var(--ink-muted)', padding: '6px 4px' }}
+                                  title="Finish by (optional). Empty: Loop works it out from the ticket deadline"
                                 />}
                               </div>
                               {!isSkipped && (() => {

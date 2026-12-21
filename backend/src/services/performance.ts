@@ -164,7 +164,7 @@ export async function personStats(db: Knex, people: Person[], from: string, to: 
     // New changes: counted for the people who received them, never as a rework
     if (r.action.endsWith('_declined') && r.to_stage_idx != null && r.back_kind === 'new_changes')
       for (const h of holders.filter((h: any) => h.task_id === r.task_id && Number(h.stage_idx) === Number(r.to_stage_idx))) { const p = out.get(Number(h.user_id)); if (p) { p.changes_in++; p.keys.changes.push(`${r.task_id}:${toMs(r.created_at)}`); } }
-    if (r.action.endsWith('_declined') && r.to_stage_idx != null && r.back_kind !== 'new_changes')   // new changes are not the holder's mistake
+    if (r.action.endsWith('_declined') && r.to_stage_idx != null && r.back_kind !== 'new_changes' && r.back_kind !== 'cancelled')   // new changes are not the holder's mistake
       for (const h of holders.filter((h: any) => h.task_id === r.task_id && Number(h.stage_idx) === Number(r.to_stage_idx))) { const p = out.get(Number(h.user_id)); if (p) { p.sent_back++; p.keys.backs.push(`${r.task_id}:${toMs(r.created_at)}`); } }
   }
 

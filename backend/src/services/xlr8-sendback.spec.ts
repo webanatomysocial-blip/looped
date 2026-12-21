@@ -51,3 +51,21 @@ test('halt: a person on the ticket asks, the manager approves and holds it, then
   t = await db()('tasks').where({ id: r.id }).first();
   assert.deepEqual([t.xlr8_status, Number(t.xlr8_assignee_id), String(t.due_date).slice(0, 10), t.halt], [before0, U.a, '2099-01-10', null]);
 });
+
+test('the person a send-back reaches can accept it, or reject it; the manager can cancel it and the ticket returns', async () => {
+  const x = await import('./xlr8');
+  const r: any = await createTicket(db(), who('m'), { title: 'Back and forth', project_id: U.P, ticket_type_id: U.T, stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }, { stage_idx: 1, user_ids: [U.b], est_hours: 1 }] });
+  await acceptCurrentStage(db(), who('b'), r.id).catch(() => {});
+  await acceptCurrentStage(db(), who('a'), r.id);
+  await markStageDone(db(), who('a'), r.id);
+  await acceptCurrentStage(db(), who('b'), r.id).catch(() => {});
+  await sendBackFromWorkStage(db(), who('b'), r.id, { comment: 'Again', target_stage_idx: 0, back_kind: 'new_changes' });
+  const back = await db()('xlr8_ticket_log').where({ task_id: r.id, action: 'sent_back' }).orderBy('id', 'desc').first();
+  await assert.rejects(x.disputeBack(db(), who('b'), r.id, back.id, { note: 'x' }), /Only the person/);
+  await assert.rejects(x.disputeBack(db(), who('a'), r.id, back.id, {}), /why/);
+  await x.disputeBack(db(), who('a'), r.id, back.id, { note: 'Out of scope' });
+  await x.decideBack(db(), who('m'), r.id, back.id, { kind: 'cancel' });
+  const t = await db()('tasks').where({ id: r.id }).first();
+  assert.deepEqual([t.xlr8_stage_idx, Number(t.xlr8_assignee_id)], [1, U.b], 'back with the person who sent it');
+  assert.equal((await db()('xlr8_ticket_log').where({ id: back.id }).first()).back_kind, 'cancelled');
+});

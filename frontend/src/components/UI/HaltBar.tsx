@@ -3,8 +3,9 @@ import { xlr8Api } from '../../services/api';
 // Halt a ticket: anyone on it asks with a reason, a manager approves (the ticket then waits with them), and resumes it with a new deadline
 const REASONS: [string, string][] = [['client_interference', 'Client interference'], ['waiting_on_client', 'Waiting on the client (content, access, feedback)'], ['requirements_unclear', 'Requirements unclear or changing'], ['blocked_dependency', 'Blocked by another ticket or team'], ['priority_change', 'Priorities changed'], ['other', 'Other']];
 const label = (r: string) => REASONS.find(([v]) => v === r)?.[1] ?? r;
-export default function HaltBar({ task, role, onDone }: { task: any; role?: string; onDone: () => void }) {
-  const [open, setOpen] = useState(false); const [reason, setReason] = useState(''); const [note, setNote] = useState('');
+export const canHalt = (task: any, role?: string) => !!task?.ticket_type_id && !task.halt && !['completed', 'cancelled'].includes(task.status) && role !== 'client';
+export default function HaltBar({ task, role, onDone, open, setOpen }: { task: any; role?: string; onDone: () => void; open: boolean; setOpen: (v: boolean) => void }) {
+   const [reason, setReason] = useState(''); const [note, setNote] = useState('');
   const [due, setDue] = useState(''); const [time, setTime] = useState(''); const [busy, setBusy] = useState(false);
   if (!task?.ticket_type_id || ['completed', 'cancelled'].includes(task.status) || role === 'client') return null;
   let h: any = null; try { h = task.halt ? JSON.parse(task.halt) : null; } catch { /* old value */ }
@@ -33,7 +34,7 @@ export default function HaltBar({ task, role, onDone }: { task: any; role?: stri
         : <span style={{ color: 'var(--ink-muted)' }}>Waiting for the manager to review.</span>}
     </div>
   );
-  if (!open) return <button className="btn btn-ghost btn-sm" style={{ marginBottom: 12 }} onClick={() => setOpen(true)}>⏸ Halt ticket</button>;
+  if (!open) return null;   // the Halt button sits in the drawer header
   return (
     <div style={box}>
       <b>Why should this ticket be halted?</b>

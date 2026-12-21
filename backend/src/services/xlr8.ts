@@ -7,7 +7,7 @@ import { getDB, createNotification } from '../db';
 import { stageChecklistItems, refreshChecklistCounts, uncheckedItems, uncheckedError } from '../utils/checklist';
 import { Actor, ServiceError, canSeeTask, canManageTask } from './access';
 import { handoverAt } from '../utils/workHours';
-import { replan, markPlanDone } from './stagePlan';
+import { replan, markPlanDone, stageDueMs } from './stagePlan';
 
 type Db = Knex | any;
 type Result = { ok: true; next?: string; [k: string]: unknown };
@@ -584,10 +584,10 @@ export async function createTicket(db: Db, actor: Actor, body: any): Promise<Rec
         rows.push({ task_id: id, user_id: null, assignee_role: sType, acceptance_status: 'pending', stage_idx: sa.stage_idx, est_hours: 0, skipped: 1, is_reviewer: isReviewer });
       } else if (sa.user_ids.length > 0) {
         // The creator never has to accept their own ticket
-        for (const uid of sa.user_ids) rows.push({ task_id: id, user_id: uid, assignee_role: sType, acceptance_status: Number(uid) === Number(actor.id) ? 'accepted' : 'pending', stage_idx: sa.stage_idx, est_hours: estH, skipped: 0, is_reviewer: isReviewer });
+        for (const uid of sa.user_ids) rows.push({ task_id: id, user_id: uid, assignee_role: sType, acceptance_status: Number(uid) === Number(actor.id) ? 'accepted' : 'pending', stage_idx: sa.stage_idx, est_hours: estH, skipped: 0, is_reviewer: isReviewer, stage_due_ms: stageDueMs(sa) });
       } else if (estH) {
         // No user yet (review stage with no pre-assignment)
-        rows.push({ task_id: id, user_id: null, assignee_role: sType, acceptance_status: 'pending', stage_idx: sa.stage_idx, est_hours: estH, skipped: 0, is_reviewer: isReviewer });
+        rows.push({ task_id: id, user_id: null, assignee_role: sType, acceptance_status: 'pending', stage_idx: sa.stage_idx, est_hours: estH, skipped: 0, is_reviewer: isReviewer, stage_due_ms: stageDueMs(sa) });
       }
     }
     if (rows.length > 0) await db('task_assignees').insert(rows);
@@ -663,7 +663,7 @@ export async function updateStageAssignments(db: Db, actor: Actor, id: number | 
     const sType = stg ? stageType(stg) : 'employee';
     const estH = sa.est_hours || null;
     const flags = prevByStage.get(sa.stage_idx);
-    const keep = { skipped: sa.skipped ?? flags?.skipped ?? 0, is_reviewer: sa.is_reviewer ?? flags?.is_reviewer ?? 0 };
+    const keep = { skipped: sa.skipped ?? flags?.skipped ?? 0, is_reviewer: sa.is_reviewer ?? flags?.is_reviewer ?? 0, stage_due_ms: 'stage_due' in sa ? stageDueMs(sa) : flags?.stage_due_ms ?? null };
     if (keep.skipped) {
       rows.push({ task_id: ticket.id, user_id: null, assignee_role: sType, acceptance_status: 'pending', stage_idx: sa.stage_idx, est_hours: 0, ...keep });
     } else if (sa.user_ids.length > 0) {
@@ -1356,29 +1356,39 @@ async function completeTicket(db: Db, ticket: any, actor: any) {
 // admin then decides. Until decided it still counts as a rework.
 export async function disputeBack(db: Db, actor: Actor, taskId: number | string, logId: number | string, body: any): Promise<Result> {
   const note = String(body?.note ?? '').trim().slice(0, 500);
-  if (!note) throw new ServiceError(400, 'Please say why this was not a rework');
+  if (!note && !body?.accept) throw new ServiceError(400, 'Please say why you are rejecting it');
   const b = await db('xlr8_ticket_log').where({ id: Number(logId), task_id: Number(taskId) }).whereIn('action', ['manager_declined', 'admin_declined', 'sent_back']).first();
   if (!b) throw new ServiceError(404, 'Send-back not found');
-  if (b.back_kind === 'new_changes') throw new ServiceError(409, 'This is already counted as new changes');
-  if (b.dispute_status) throw new ServiceError(409, 'This has already been contested');
+  if (b.dispute_status || b.back_kind === 'cancelled') throw new ServiceError(409, 'This send-back has already been answered');
   const mine = await db('task_assignees').where({ task_id: Number(taskId), user_id: actor.id, assignee_role: 'employee', stage_idx: b.to_stage_idx }).first('id');
-  if (!mine) throw new ServiceError(403, 'Only the person whose stage was sent back can contest it');
+  if (!mine) throw new ServiceError(403, 'Only the person it was sent back to can answer it');
+  if (body?.accept) { await db('xlr8_ticket_log').where({ id: b.id }).update({ dispute_status: 'acknowledged', disputed_by: actor.id }); return { ok: true }; }
   await db('xlr8_ticket_log').where({ id: b.id }).update({ dispute_status: 'pending', dispute_note: note, disputed_by: actor.id });
   const ticket = await db('tasks').where({ id: Number(taskId) }).first('id', 'title', 'project_id');
   for (const m of await projectManagers(db, ticket.project_id)) if (m.id !== actor.id)
-    await createNotification(m.id, `${actor.name} contested a rework on "${ticket.title}": ${note}. Decide whether it was rework or new changes.`, 'task', ticket.project_id);
+    await createNotification(m.id, `${actor.name} rejected the ${b.back_kind === 'new_changes' ? 'new changes' : 'rework'} on "${ticket.title}": ${note}. Decide on the ticket: keep it, change its type, or cancel the send-back.`, 'task', ticket.project_id);
   return { ok: true };
 }
 export async function decideBack(db: Db, actor: Actor, taskId: number | string, logId: number | string, body: any): Promise<Result> {
   if (actor.role !== 'admin') await requireManage(db, actor, taskId);
-  const kind = body?.kind === 'new_changes' ? 'new_changes' : body?.kind === 'rework' ? 'rework' : null;
-  if (!kind) throw new ServiceError(400, 'Choose rework or new changes');
+  const kind = ['new_changes', 'rework', 'cancel'].includes(body?.kind) ? String(body.kind) : null;
+  if (!kind) throw new ServiceError(400, 'Choose rework, new changes or cancel');
   const b = await db('xlr8_ticket_log').where({ id: Number(logId), task_id: Number(taskId), dispute_status: 'pending' }).first();
   if (!b) throw new ServiceError(404, 'No open dispute on this send-back');
-  await db('xlr8_ticket_log').where({ id: b.id }).update({ back_kind: kind, dispute_status: kind === 'new_changes' ? 'accepted' : 'rejected', decided_by: actor.id, decided_at: new Date(),
-    ...(kind === 'new_changes' ? { requested_by: 'internal', back_reason: null } : {}) });
-  const ticket = await db('tasks').where({ id: Number(taskId) }).first('title', 'project_id');
-  if (b.disputed_by) await createNotification(Number(b.disputed_by), kind === 'new_changes' ? `${actor.name} agreed: the send-back on "${ticket.title}" is new changes, not a rework` : `${actor.name} kept the send-back on "${ticket.title}" as a rework`, 'task', ticket.project_id);
+  const ticket = await db('tasks').where({ id: Number(taskId) }).first('id', 'title', 'project_id', 'xlr8_stage_idx');
+  if (kind === 'cancel') {
+    // Undo the send-back: the ticket goes back to the stage and person that sent it, as it was
+    if (Number(ticket.xlr8_stage_idx) !== Number(b.to_stage_idx) || b.from_stage_idx == null) throw new ServiceError(409, 'The ticket has moved on since; it can no longer be cancelled');
+    const st = String(b.from_state || 'in_progress');
+    await db('task_sessions').where({ task_id: ticket.id }).whereNull('ended_at').update({ ended_at: new Date() });
+    await db('tasks').where({ id: ticket.id }).update({ xlr8_stage_idx: Number(b.from_stage_idx), xlr8_status: st, xlr8_assignee_id: b.actor_id, assigned_to: b.actor_id, status: st.startsWith('pending_') ? 'in_review' : 'in_progress' });
+    await replan(db, ticket.id);
+  }
+  await db('xlr8_ticket_log').where({ id: b.id }).update({ back_kind: kind === 'cancel' ? 'cancelled' : kind, dispute_status: kind === b.back_kind ? 'rejected' : 'accepted', decided_by: actor.id, decided_at: new Date(),
+    ...(kind === 'new_changes' && b.back_kind !== 'new_changes' ? { requested_by: 'internal', back_reason: null } : {}) });
+  const said = kind === 'cancel' ? 'cancelled the send-back on' : kind === b.back_kind ? `kept the ${kind === 'rework' ? 'rework' : 'new changes'} on` : `changed the send-back to ${kind === 'rework' ? 'a rework' : 'new changes'} on`;
+  if (b.disputed_by) await createNotification(Number(b.disputed_by), `${actor.name} ${said} "${ticket.title}"`, 'task', ticket.project_id);
+  if (kind === 'cancel' && b.actor_id) await createNotification(Number(b.actor_id), `${actor.name} cancelled your send-back on "${ticket.title}"; it is back with you`, 'task', ticket.project_id);
   return { ok: true };
 }
 

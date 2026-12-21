@@ -199,3 +199,21 @@ test('a plan window becomes one calendar block per working day', () => {
   assert.deepEqual(planSegments({ start_ms: s, end_ms: e }), [{ day: '2026-12-09', startH: 16, hours: 2 }, { day: '2026-12-10', startH: 9, hours: 2.5 }]);
   assert.deepEqual(planSegments({ start_ms: e, end_ms: s }), []);
 });
+
+test('a ticket due today goes ahead of the person\'s other work instead of being planned for tomorrow', async () => {
+  const tid = (await db()('tasks').insert({ title: 'Long job', project_id: U.P, created_by: U.m, assigned_to: U.b, status: 'todo', estimated_hours: 8, due_date: '2026-12-20' }))[0];
+  const now = IST('2026-12-07T10:00:00');
+  const p = await computePlan(db(), { stages: [{ stage_idx: 0, user_id: U.b, hours: 1, name: 'A' }], deadlineMs: IST('2026-12-07T18:00:00'), nowMs: now });
+  assert.deepEqual([p.fits, p.stages[0].start_ms], [true, now], 'starts now, today');
+  const later = await computePlan(db(), { stages: [{ stage_idx: 0, user_id: U.b, hours: 1, name: 'A' }], deadlineMs: IST('2026-12-10T18:00:00'), nowMs: now });
+  assert.ok(later.stages[0].start_ms > now, 'a later deadline still waits its turn');
+  await db()('tasks').where({ id: tid }).delete();
+});
+
+test('a stage finish-by set at creation is kept as that stage\'s deadline; empty stages are worked out as before', async () => {
+  const d = farDay();
+  const r = await ticket([{ u: 'a', h: 1 }, { u: 'b', h: 1 }], { stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1, stage_due: `${d}T12:30` }, { stage_idx: 1, user_ids: [U.b], est_hours: 1 }] });
+  const p = await planOf(r.id);
+  assert.equal(p[0].due_ms, Date.parse(`${d}T12:30:00+05:30`));
+  assert.equal(p[1].due_ms, Date.parse(`${d}T17:00:00+05:30`), 'last stage: the ticket deadline');
+});

@@ -17,7 +17,7 @@ import { toMs } from '../db';
 
 type Db = Knex | any;
 type Span = [number, number];
-export interface StageInput { stage_idx: number; user_id: number | null; hours: number; name: string }
+export interface StageInput { stage_idx: number; user_id: number | null; hours: number; name: string; due_ms?: number | null }
 export interface PlannedStage extends StageInput { user_name?: string | null; start_ms: number; end_ms: number; due_ms: number; queued_min: number }
 export interface Plan { stages: PlannedStage[]; finish_ms: number | null; deadline_ms: number | null; fits: boolean; short_min: number }
 
@@ -156,8 +156,13 @@ export async function computePlan(db: Db, args: { stages: StageInput[]; deadline
       load = loads.get(st.user_id)!;
     }
     const span = book(ready, Math.round(st.hours * 60), args.urgent ? [] : load.busy, load.off) ?? [ready, ready];
-    out.push({ ...st, start_ms: span[0], end_ms: span[1], due_ms: span[1], queued_min: workMinutesBetween(ready, span[0]) });
+    out.push({ ...st, start_ms: span[0], end_ms: span[1], due_ms: span[1], due_ms_set: st.due_ms ?? null, queued_min: workMinutesBetween(ready, span[0]) } as any);
     ready = args.urgent ? span[1] : (handoverAt(span[1]) ?? span[1]);
+  }
+  // Queued behind their other work it would miss the deadline: it goes first (earliest deadline first), if that makes it fit
+  if (!args.urgent && args.deadlineMs != null && out.length && out[out.length - 1].end_ms > args.deadlineMs) {
+    const first = await computePlan(db, { ...args, urgent: true });
+    if (first.fits) return first;
   }
   const finish = out.length ? out[out.length - 1].end_ms : null;
   const deadline = args.deadlineMs;
@@ -175,6 +180,8 @@ export async function computePlan(db: Db, args: { stages: StageInput[]; deadline
       });
     } else short = workMinutesBetween(deadline, finish);
   }
+  // A finish-by set by hand for a stage wins over the worked-out one (never past the ticket deadline)
+  for (const p of out as any[]) { if (p.due_ms_set) p.due_ms = deadline != null ? Math.min(p.due_ms_set, deadline) : p.due_ms_set; delete p.due_ms_set; }
   return { stages: out, finish_ms: finish, deadline_ms: deadline, fits, short_min: short };
 }
 
@@ -186,12 +193,12 @@ function stageLabel(st: any): string {
 const isReview = (st: any) => st?.reviewer === true || st?.type === 'admin' || st?.type === 'manager';
 
 // Stages (from the ticket form or the ticket) that will run, with person and hours
-export function stageInputs(stages: any[], byIdx: (i: number) => { user_id: number | null; hours: number; skipped: boolean } | null, fromIdx = 0): StageInput[] {
+export function stageInputs(stages: any[], byIdx: (i: number) => { user_id: number | null; hours: number; skipped: boolean; due_ms?: number | null } | null, fromIdx = 0): StageInput[] {
   const out: StageInput[] = [];
   for (let i = fromIdx; i < stages.length; i++) {
     const a = byIdx(i);
     if (a?.skipped) continue;
-    out.push({ stage_idx: i, user_id: a?.user_id ?? null, hours: a?.hours && a.hours > 0 ? a.hours : (isReview(stages[i]) ? DEFAULT_STAGE_HOURS.review : DEFAULT_STAGE_HOURS.work), name: stageLabel(stages[i]) });
+    out.push({ stage_idx: i, user_id: a?.user_id ?? null, hours: a?.hours && a.hours > 0 ? a.hours : (isReview(stages[i]) ? DEFAULT_STAGE_HOURS.review : DEFAULT_STAGE_HOURS.work), name: stageLabel(stages[i]), due_ms: a?.due_ms ?? null });
   }
   return out;
 }
@@ -204,6 +211,8 @@ async function withNames(db: Db, plan: Plan): Promise<Plan> {
 }
 
 // Preview for the ticket form: the same calculation, nothing saved
+// The optional per-stage finish-by from the ticket form: "YYYY-MM-DDTHH:mm" in India time
+export const stageDueMs = (sa: any): number | null => { const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(String(sa?.stage_due ?? '')); return m ? deadlineInstant(m[1], m[2]) : null; };
 export async function previewPlan(db: Db, body: any, now = new Date()): Promise<Plan> {
   let stages: any[] = [];
   if (body?.custom_stages?.stages) stages = body.custom_stages.stages;
@@ -214,7 +223,7 @@ export async function previewPlan(db: Db, body: any, now = new Date()): Promise<
   const sas = new Map<number, any>((Array.isArray(body?.stage_assignments) ? body.stage_assignments : []).map((sa: any) => [Number(sa.stage_idx), sa]));
   const inputs = stageInputs(stages, (i) => {
     const sa = sas.get(i);
-    return sa ? { user_id: Array.isArray(sa.user_ids) && sa.user_ids.length ? Number(sa.user_ids[0]) : null, hours: Number(sa.est_hours) || 0, skipped: !!sa.skipped } : null;
+    return sa ? { user_id: Array.isArray(sa.user_ids) && sa.user_ids.length ? Number(sa.user_ids[0]) : null, hours: Number(sa.est_hours) || 0, skipped: !!sa.skipped, due_ms: stageDueMs(sa) } : null;
   });
   const deadlineMs = body?.due_date ? deadlineInstant(String(body.due_date).slice(0, 10), body.due_time ? String(body.due_time).slice(0, 5) : null) : null;
   const plan = await withNames(db, await computePlan(db, { stages: inputs, deadlineMs, nowMs: now.getTime(), urgent: body?.priority === 'urgent' }));
@@ -241,6 +250,7 @@ export async function saveTicketPlan(db: Db, taskId: number, now = new Date()): 
       user_id: person ? Number(person.user_id) : (i === cur && t.xlr8_assignee_id ? Number(t.xlr8_assignee_id) : null),
       hours: Math.max(0, ...r.map((x: any) => Number(x.est_hours) || 0)),
       skipped: r.every((x: any) => !!x.skipped),
+      due_ms: r.map((x: any) => Number(x.stage_due_ms) || 0).find(Boolean) || null,
     };
   }, fromIdx);
   const startMs = held && t.xlr8_hold_until ? toMs(t.xlr8_hold_until) : now.getTime();

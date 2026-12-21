@@ -1,4 +1,4 @@
-import HaltBar from './HaltBar';
+import HaltBar, { canHalt } from './HaltBar';
 import BackKindChoice, { BackKind, NEW_BACK } from './BackKindChoice';
 <title>TaskViewDrawer</title>
 import { useEffect, useState, useRef } from 'react';
@@ -123,6 +123,7 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
   const [task, setTask] = useState<any>(null);
   // Bumped after an approval action to reload the task (status, stage flow)
   const [reloadKey, setReloadKey] = useState(0);
+  const [haltOpen, setHaltOpen] = useState(false);
   const [accepting, setAccepting] = useState(false);
   const [log, setLog]   = useState<any[]>([]);
   const [deliverables, setDeliverables] = useState<any[]>([]);
@@ -188,7 +189,7 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
     setCommentText('');
     setReplyingTo(null);
     setEditingComment(null);
-    setTab('info');
+    setTab('info'); setHaltOpen(false);
     tasksApi.get(taskId)
       .then(r => {
         setTask(r.data);
@@ -245,6 +246,10 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
                 Stop recurring
               </button>
             )}
+            {canHalt(task, user?.role) && !haltOpen && (
+              <button type="button" onClick={() => { setTab('info'); setHaltOpen(true); }} title="Pause this ticket; a manager reviews the request"
+                style={{ fontSize: 12, fontWeight: 800, padding: '6px 14px', borderRadius: 8, border: 'none', background: '#dc2626', color: '#fff', cursor: 'pointer', boxShadow: '0 1px 3px rgba(220,38,38,0.4)', whiteSpace: 'nowrap' }}>⏸ Halt ticket</button>
+            )}
             {/* Admins edit any ticket: opens the full edit form on the Tasks page */}
             {user?.role === 'admin' && task && !task.recurring_task_id && (
               <button type="button" className="drawer-close" title="Edit ticket" aria-label="Edit ticket"
@@ -274,7 +279,7 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
         <div className="drawer-body" style={{ overflowY: 'auto' }}>
           {loading && <div style={{ fontSize: 13, color: 'var(--ink-muted)', padding: '20px 0' }}>Loading…</div>}
 
-          {task && tab === 'info' && <HaltBar task={task} role={user?.role} onDone={() => { setReloadKey((k) => k + 1); onChanged?.(); }} />}
+          {task && tab === 'info' && <HaltBar task={task} role={user?.role} open={haltOpen} setOpen={setHaltOpen} onDone={() => { setReloadKey((k) => k + 1); onChanged?.(); }} />}
           {task && tab === 'info' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               {/* A ticket under review has the clearer "Your review" panel below; showing both doubled the buttons */}
@@ -597,17 +602,19 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
                     {entry.back_kind && (() => {
                       const reload = () => xlr8Api.getTicketLog(task.id).then((lr) => setLog(lr.data)).catch(() => {});
                       const act = (p: Promise<any>) => p.then(reload).catch((e: any) => alert(e?.response?.data?.error || 'Could not save'));
-                      const tag = entry.back_kind === 'new_changes' ? `New changes${entry.requested_by === 'client' ? ' · from the client' : entry.requested_by === 'internal' ? ' · from our team' : ''}` : `Rework${entry.back_reason ? ' · ' + ({ missed_requirement: 'missed a requirement', quality: 'quality', wrong_file: 'wrong file', other: 'other' } as any)[entry.back_reason] : ''}`;
+                      const tag = entry.back_kind === 'cancelled' ? 'Send-back cancelled' : entry.back_kind === 'new_changes' ? `New changes${entry.requested_by === 'client' ? ' · from the client' : entry.requested_by === 'internal' ? ' · from our team' : ''}` : `Rework${entry.back_reason ? ' · ' + ({ missed_requirement: 'missed a requirement', quality: 'quality', wrong_file: 'wrong file', other: 'other' } as any)[entry.back_reason] : ''}`;
                       return (
                         <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
                           <span className="badge" style={{ fontSize: 10 }}>{tag}</span>
-                          {entry.dispute_status && <span className="badge" style={{ fontSize: 10 }}>{({ pending: 'Contested, waiting for a decision', accepted: 'Contest accepted', rejected: 'Contest turned down' } as any)[entry.dispute_status]}</span>}
+                          {entry.dispute_status && <span className="badge" style={{ fontSize: 10 }}>{({ pending: 'Rejected, waiting for the manager', accepted: 'Manager changed it', rejected: 'Manager kept it', acknowledged: 'Accepted' } as any)[entry.dispute_status]}</span>}
                           {entry.dispute_note && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>"{entry.dispute_note}"</span>}
-                          {entry.back_kind === 'rework' && !entry.dispute_status && user?.role === 'employee' && (
-                            <button className="btn btn-ghost btn-sm" onClick={() => { const n = window.prompt('Why was this not your mistake? (for example: these were new changes)'); if (n?.trim()) act(xlr8Api.disputeBack(task.id, entry.id, n.trim())); }}>Contest</button>)}
+                          {entry.back_kind !== 'cancelled' && !entry.dispute_status && user?.role === 'employee' && (<>
+                            <button className="btn btn-ghost btn-sm" onClick={() => act(xlr8Api.disputeBack(task.id, entry.id, '', true))}>Accept</button>
+                            <button className="btn btn-ghost btn-sm" onClick={() => { const n = window.prompt(entry.back_kind === 'rework' ? 'Why reject this rework? (for example: these were new changes, not a mistake)' : 'Why reject these changes? (for example: out of scope, already done)'); if (n?.trim()) act(xlr8Api.disputeBack(task.id, entry.id, n.trim())); }}>Reject</button></>)}
                           {entry.dispute_status === 'pending' && (user?.role === 'admin' || user?.role === 'manager') && (<>
-                            <button className="btn btn-ghost btn-sm" onClick={() => act(xlr8Api.decideBack(task.id, entry.id, 'new_changes'))}>Accept: new changes</button>
-                            <button className="btn btn-ghost btn-sm" onClick={() => act(xlr8Api.decideBack(task.id, entry.id, 'rework'))}>Keep as rework</button></>)}
+                            <button className="btn btn-ghost btn-sm" onClick={() => act(xlr8Api.decideBack(task.id, entry.id, entry.back_kind))}>Keep as {entry.back_kind === 'rework' ? 'rework' : 'new changes'}</button>
+                            <button className="btn btn-ghost btn-sm" onClick={() => act(xlr8Api.decideBack(task.id, entry.id, entry.back_kind === 'rework' ? 'new_changes' : 'rework'))}>Make it {entry.back_kind === 'rework' ? 'new changes' : 'a rework'}</button>
+                            <button className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm('Cancel this send-back? The ticket goes back to the person who sent it.')) act(xlr8Api.decideBack(task.id, entry.id, 'cancel')); }}>Cancel send-back</button></>)}
                         </div>
                       );
                     })()}
