@@ -40,10 +40,23 @@ export default function Notifications() {
   const openNotif = (n: Notification) => {
     if (!n.read) notificationsApi.markRead(n.id).catch(() => {});
     if (/regularisation/i.test(n.message)) return navigate('/regularisation');
+    // HR and other notifications carry no link: the page each kind of message belongs to (patterns match the server's texts)
+    const PAGES: [RegExp, string][] = [
+      [/^Your leave request|requested [\d.]+ day\(s\) of .*leave/i, '/leave'],
+      [/attendance correction|not clocked in yet/i, '/attendance'],
+      [/expense claim/i, '/hr-desk'],
+      [/help desk ticket/i, '/help-desk'],
+      [/^Your payslip/i, '/payroll'],
+      [/video interview of|You are an interviewer for/i, '/my-interviews'],
+      [/asked to reschedule the final interview/i, '/recruitment'],
+    ];
+    const page = PAGES.find(([re]) => re.test(n.message));
+    if (page) return navigate(page[1]);
     if (n.task_id) return navigate('/tasks', { state: { openTaskId: n.task_id } });
     if (n.type === 'approval') return navigate('/approvals');
     if (n.type === 'message') return navigate('/messages');
     if (n.type === 'project') return navigate('/projects');
+    if (n.type === 'recruitment') return navigate('/recruitment');
     if (!n.read) load();
   };
   const markAll  = async () => { await notificationsApi.markAllRead(); load(); };

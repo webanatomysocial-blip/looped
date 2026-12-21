@@ -1371,6 +1371,15 @@ async function createSchema(): Promise<void> {
   });
 
   // Exact stage movement for rejections, so the stage flow never has to guess
+  // Why work was sent back: 'rework' (the stage holder's mistake) or 'new_changes' (new requirements, not their fault)
+  if (!(await db.schema.hasColumn('tasks', 'halt'))) await db.schema.table('tasks', (t) => { t.text('halt').nullable(); });   // JSON: a halt request, or the halted ticket's previous state
+  if (!(await db.schema.hasColumn('xlr8_ticket_log', 'back_kind'))) await db.schema.table('xlr8_ticket_log', (t) => { t.string('back_kind', 20).nullable(); });
+  // Rework reason or who asked for the new changes; a stage holder can contest a rework label and a manager/admin decides
+  if (!(await db.schema.hasColumn('xlr8_ticket_log', 'back_reason'))) await db.schema.table('xlr8_ticket_log', (t) => {
+    t.string('back_reason', 40).nullable(); t.string('requested_by', 20).nullable();
+    t.string('dispute_status', 20).nullable(); t.string('dispute_note', 500).nullable(); t.integer('disputed_by').nullable(); t.integer('decided_by').nullable(); t.timestamp('decided_at').nullable();
+  });
+  if (await db.schema.hasTable('approvals') && !(await db.schema.hasColumn('approvals', 'rejection_kind'))) await db.schema.table('approvals', (t) => { t.string('rejection_kind', 20).nullable(); t.string('rejection_reason', 40).nullable(); });
   if (!(await db.schema.hasColumn('xlr8_ticket_log', 'to_stage_idx'))) {
     await db.schema.table('xlr8_ticket_log', (t) => {
       t.integer('from_stage_idx').nullable();

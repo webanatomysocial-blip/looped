@@ -547,7 +547,7 @@ export async function enqueueAcceptanceReminders(db: Knex, now: Date = new Date(
     .where((q: any) => q.whereNull('ta.skipped').orWhere('ta.skipped', 0))
     .where((q: any) => q.whereNull('ta.acceptance_status').orWhere('ta.acceptance_status', 'pending'))
     .whereNull('t.ticket_type_id')
-    .whereNotIn('t.status', ['completed', 'cancelled'])
+    .whereNotIn('t.status', ['completed', 'cancelled', 'on_hold'])
     .select('ta.id', 'ta.user_id', 'ta.assigned_at', 't.id as task_id', 't.title', 't.due_date', 't.due_time', 'p.name as project_name');
   const ppl = await peopleFor(db, rows.map((r: any) => r.user_id));
   const followStart = await followUpsSince(db);
@@ -690,7 +690,7 @@ export async function enqueueDeadlineAlerts(db: Knex, now: Date = new Date(), pe
   const nowMs = now.getTime();
   const tasks = await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id')
     .whereNotNull('t.due_date')
-    .whereNotIn('t.status', ['completed', 'cancelled', 'draft', 'pending_approval'])
+    .whereNotIn('t.status', ['completed', 'cancelled', 'on_hold', 'draft', 'pending_approval'])
     .where((q: any) => q.whereNull('t.pending_assign').orWhere('t.pending_assign', 0))
     // A recurring task's older copy is replaced by the next day's: no delay reminders or escalation for it
     .whereNotExists(function (this: any) {
@@ -743,12 +743,18 @@ export async function enqueueDeadlineAlerts(db: Knex, now: Date = new Date(), pe
     // A crossed deadline is also posted in the group, tagging the people on it, their managers and the admins
     if (crossed) {
       const { managers, admins } = await leadsFor(db, Number(t.id), people.map((p: any) => Number(p.user_id)));
-      const built = buildOverdueText({ title: String(t.title), project, dueLabel: due, minutesLate: Math.max(1, lateMin), status: statusLabel(t, []) || null, people: list, leads: [...managers, ...admins], level: step!.level, delayAt });
+      // Send-backs explain the delay first (time lost to rework vs new changes), else the stages that lost time
+      const sb = t.ticket_type_id ? await (await import('./sendBacks')).delayBlame(db, Number(t.id), nowMs) : null;
+      const built = buildOverdueText({ title: String(t.title), project, dueLabel: due, minutesLate: Math.max(1, lateMin), status: statusLabel(t, []) || null, people: list, leads: [...managers, ...admins], level: step!.level, delayAt: sb?.reason ?? delayAt });
       if (await insertRow(db, { event_key: `${eventKey}:group`, kind: 'deadline', task_id: Number(t.id), now, payload: { ...built, taskId: Number(t.id) } })) {
         queued++;
         // Escalated against the people whose stages lost the time (the holder only when no stage plan says otherwise)
-        const blamed = delay?.causes.length ? [...new Set(delay.causes.map((c) => c.user_id).filter((u): u is number => u != null))] : [];
-        if (step!.level === 3) await recordEscalation(db, { userIds: blamed.length ? blamed : people.map((p: any) => Number(p.user_id)), taskId: Number(t.id), kind: 'delayed', reason: `Still not closed about ${Math.round(lateMin / 60)} working hours after the deadline (due ${due})${delayAt ? `. Delay caused at: ${delayAt}` : ''}`, eventKey: `${eventKey}:group` });
+        // Send-backs decide it first: more new changes than reworks → whoever asked for the changes; more reworks →
+        // the people whose stages were reworked; otherwise the stages that lost time against the plan
+        const planned = delay?.causes.length ? [...new Set(delay.causes.map((c) => c.user_id).filter((u): u is number => u != null))] : [];
+        const blamed = sb?.ids.length ? sb.ids : planned;
+        // Late only because of the client's own new changes: nobody in the team is escalated
+        if (step!.level === 3 && !sb?.excused) await recordEscalation(db, { userIds: blamed.length ? blamed : people.map((p: any) => Number(p.user_id)), taskId: Number(t.id), kind: 'delayed', reason: `Still not closed about ${Math.round(lateMin / 60)} working hours after the deadline (due ${due})${sb?.reason ? `. ${sb.reason}` : delayAt ? `. Delay caused at: ${delayAt}` : ''}`, eventKey: `${eventKey}:group` });
       }
     }
   }
@@ -766,7 +772,7 @@ export async function enqueueTicketNotices(db: Knex, now: Date = new Date(), min
   const waiting = await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id')
     // in_progress too: a ticket whose people had all accepted (e.g. the creator works on it) starts at once and still needs announcing
     .whereNotNull('t.ticket_type_id').whereIn('t.xlr8_status', ['pending_assignee', 'in_progress']).whereNotNull('t.xlr8_assignee_id')
-    .whereNotIn('t.status', ['completed', 'cancelled'])
+    .whereNotIn('t.status', ['completed', 'cancelled', 'on_hold'])
     .leftJoin('users as cb', 'cb.id', 't.created_by')
     .select('t.id', 't.title', 't.priority', 't.due_date', 't.due_time', 't.xlr8_assignee_id', 't.status', 't.xlr8_status', 't.ticket_type_id', 't.xlr8_stage_idx', 'p.name as project_name', 'cb.name as created_by_name');
   let queued = 0;
@@ -894,10 +900,11 @@ export async function enqueueCrossPodApprovals(db: Knex, now: Date = new Date())
 // back to someone for rework, that person gets a private message. A stage still waiting for acceptance is not handled
 // here: the acceptance messages and reminders above cover it. One message per hand-over, only while it is recent.
 const TURN_FRESH_MIN = 60;
-export function buildTurnText(args: { title: string; project: string; name: string; kind: 'work' | 'review' | 'rework'; stage?: string | null; reason?: string | null; link?: string | null; due?: string | null; plan?: string | null }) {
-  const head = args.kind === 'review' ? heading(ICON.task, 'Ready for your review') : args.kind === 'rework' ? heading(ICON.reassigned, 'Back with you for changes') : heading(ICON.running, "It's your turn");
+export function buildTurnText(args: { title: string; project: string; name: string; kind: 'work' | 'review' | 'rework' | 'changes'; stage?: string | null; reason?: string | null; link?: string | null; due?: string | null; plan?: string | null }) {
+  const head = args.kind === 'review' ? heading(ICON.task, 'Ready for your review') : args.kind === 'rework' ? heading(ICON.reassigned, 'Rework needed') : args.kind === 'changes' ? heading(ICON.reassigned, 'New changes requested') : heading(ICON.running, "It's your turn");
   const ask = (args.kind === 'review' ? `Hi ${firstName(args.name)}, this ticket is ready for your review. Please review it in Loop.`
-    : args.kind === 'rework' ? `Hi ${firstName(args.name)}, this ticket has come back to you for changes. Please pick it up in Loop.`
+    : args.kind === 'rework' ? `Hi ${firstName(args.name)}, this ticket has come back to you for rework. Please fix it and resubmit in Loop.`
+    : args.kind === 'changes' ? `Hi ${firstName(args.name)}, new changes were requested on this ticket. They are not counted as a rework. Please pick them up in Loop.`
     : `Hi ${firstName(args.name)}, the previous stage is done and it's your turn on this ticket now. Please start working on it in Loop.`)
     + planSentence(args.plan) + (args.link ? `\n\n🔗 ${args.link}` : '');
   const pic = detailCard(head, clean(args.title, 60), [
@@ -914,7 +921,7 @@ export async function enqueueTurnMessages(db: Knex, now: Date = new Date()): Pro
   const since = new Date(Math.max(start, now.getTime() - TURN_FRESH_MIN * 60_000));
   // Moves forward (next_stage) and sends back for changes (a manager's or admin's decline, with its reason)
   const moves = await db('xlr8_ticket_log').whereIn('action', ['next_stage', 'manager_declined', 'admin_declined']).whereIn('to_state', ['in_progress', 'pending_manager']).where('created_at', '>=', since)
-    .select('id', 'task_id', 'action', 'to_state', 'comment', 'created_at', 'actor_id').catch(() => [] as any[]);
+    .select('id', 'task_id', 'action', 'to_state', 'comment', 'created_at', 'actor_id', 'back_kind').catch(() => [] as any[]);
   let queued = 0;
   for (const mv of moves) {
     if (toMs(mv.created_at) < start) continue;
@@ -924,7 +931,7 @@ export async function enqueueTurnMessages(db: Knex, now: Date = new Date()): Pro
     if (!t || t.xlr8_status !== mv.to_state || !t.xlr8_assignee_id) continue;
     if (mv.actor_id != null && Number(mv.actor_id) === Number(t.xlr8_assignee_id)) continue;   // they took it themselves ("Take it now")
     const sentBack = mv.action !== 'next_stage';
-    const kind: 'work' | 'review' | 'rework' = sentBack ? 'rework' : mv.to_state === 'pending_manager' ? 'review' : 'work';
+    const kind: 'work' | 'review' | 'rework' | 'changes' = sentBack ? (mv.back_kind === 'new_changes' ? 'changes' : 'rework') : mv.to_state === 'pending_manager' ? 'review' : 'work';
     const who = (await peopleFor(db, [Number(t.xlr8_assignee_id)])).get(Number(t.xlr8_assignee_id));
     if (!who?.mention) continue;
     const stage = sentBack ? null : String(mv.comment ?? '').replace(/^Stage \d+:\s*/, '') || null;
@@ -967,7 +974,7 @@ export async function enqueueOvertimeAlerts(db: Knex, now: Date = new Date()): P
   const start = await noticesSince(db);
   const nowMs = now.getTime();
   const tasks = await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id')
-    .whereNotIn('t.status', ['completed', 'cancelled', 'draft', 'pending_approval'])
+    .whereNotIn('t.status', ['completed', 'cancelled', 'on_hold', 'draft', 'pending_approval'])
     // Time only goes over while a timer runs: only tasks with a running timer (or one stopped in the last few minutes)
     .whereIn('t.id', db('task_sessions').where((q: any) => q.whereNull('ended_at').orWhere('ended_at', '>=', new Date(nowMs - 5 * 60_000))).select('task_id'))
     .select('t.id', 't.title', 't.status', 't.xlr8_status', 't.ticket_type_id', 't.xlr8_stage_idx', 't.estimated_hours', 'p.name as project_name');
@@ -1021,7 +1028,7 @@ export async function enqueueOvertimeAlerts(db: Knex, now: Date = new Date()): P
 // like the real ones; private samples go only to the admin who asked, never to an employee.
 export async function queueSamples(db: Knex, adminUserId: number, now: Date = new Date()): Promise<{ group: number; private: number; task: string }> {
   const { employeePods, morningReport, withPodManagers } = await import('./productivityReports');
-  const t = await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id').whereNotNull('t.assigned_to').whereNotIn('t.status', ['completed', 'cancelled'])
+  const t = await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id').whereNotNull('t.assigned_to').whereNotIn('t.status', ['completed', 'cancelled', 'on_hold'])
     .leftJoin('users as cb', 'cb.id', 't.created_by')
     .orderBy('t.id', 'desc').first('t.id', 't.title', 't.priority', 't.due_date', 't.due_time', 't.status', 't.ticket_type_id', 't.xlr8_status', 't.assigned_to', 'p.name as project_name', 'cb.name as created_by_name');
   if (!t) throw new Error('no_task');
@@ -1303,7 +1310,7 @@ export async function enqueueStagePlanNotices(db: Knex, now: Date = new Date()):
   if (!inWorkHours(nowMs) || !(await db.schema.hasTable('task_stage_plan'))) return 0;
   const rows = await db('task_stage_plan as p').join('tasks as t', 't.id', 'p.task_id').leftJoin('projects as pr', 'pr.id', 't.project_id')
     .whereNull('p.done_ms').whereRaw('p.stage_idx = COALESCE(t.xlr8_stage_idx, 0)').whereRaw('p.user_id = t.xlr8_assignee_id')
-    .whereIn('t.xlr8_status', PLAN_STATES).whereNotIn('t.status', ['completed', 'cancelled'])
+    .whereIn('t.xlr8_status', PLAN_STATES).whereNotIn('t.status', ['completed', 'cancelled', 'on_hold'])
     .where('p.start_ms', '<=', nowMs)
     .select('p.task_id', 'p.stage_idx', 'p.user_id', 'p.start_ms', 'p.end_ms', 'p.due_ms', 'p.hours', 'p.planned_ms', 't.title', 't.ticket_type_id', 'pr.name as project_name');
   let queued = 0;

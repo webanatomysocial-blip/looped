@@ -1,3 +1,4 @@
+import { BackChoice, NEW_BACK } from '../UI/BackKindChoice';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Paperclip, Link2, ExternalLink } from 'lucide-react';
@@ -21,6 +22,7 @@ export function useApprovalActions({ onChanged, inlineReview = false }: { onChan
   const [linksPopup, setLinksPopup]     = useState<{ title: string; items: any[] | null } | null>(null);
   const [action, setAction]             = useState<ReviewAction>('approve');
   const [returnIdx, setReturnIdx]       = useState<number | null>(null);
+  const [backKind, setBackKind]         = useState<BackChoice>(NEW_BACK);
   const [notes, setNotes]               = useState('');
   const [submitting, setSubmitting]     = useState(false);
   // Next-stage assignment after approval
@@ -106,7 +108,7 @@ export function useApprovalActions({ onChanged, inlineReview = false }: { onChan
         let res: any = null;
         if (st === 'pending_admin') {
           if (action === 'reject') {
-            await xlr8Api.adminDecline(tid, notes || undefined, returnIdx);
+            await xlr8Api.adminDecline(tid, notes || undefined, returnIdx, backKind);
           } else if (skipType === 'send_client') {
             // "Skip Client": approve and complete without client review
             await xlr8Api.adminApprove(tid, notes || undefined, true);
@@ -118,7 +120,7 @@ export function useApprovalActions({ onChanged, inlineReview = false }: { onChan
         } else {
           // pending_manager — manager review; skip_admin=true bypasses admin stage
           const xlr8Action = action === 'approve' ? 'approve' : 'decline';
-          res = await xlr8Api.reviewTicket(tid, xlr8Action, notes, skipType === 'skip_admin', xlr8Action === 'decline' ? returnIdx : undefined);
+          res = await xlr8Api.reviewTicket(tid, xlr8Action, notes, skipType === 'skip_admin', xlr8Action === 'decline' ? returnIdx : undefined, xlr8Action === 'decline' ? backKind : undefined);
         }
         setReviewModal(null);
         setReviewedAt(Date.now());
@@ -130,7 +132,7 @@ export function useApprovalActions({ onChanged, inlineReview = false }: { onChan
           }
         }
       } else {
-        await approvalsApi.review(reviewModal.id, action, notes);
+        await approvalsApi.review(reviewModal.id, action, notes, action === 'reject' ? backKind : undefined);
         setReviewModal(null);
         setReviewedAt(Date.now());
       }
@@ -139,7 +141,7 @@ export function useApprovalActions({ onChanged, inlineReview = false }: { onChan
     finally { setSubmitting(false); }
   };
 
-  const form = { reviewModal, setReviewModal, action, setAction, returnIdx, setReturnIdx, notes, setNotes, submitting, submitReview };
+  const form = { reviewModal, setReviewModal, action, setAction, returnIdx, setReturnIdx, backKind, setBackKind, notes, setNotes, submitting, submitReview };
 
   // Popups shared by every surface; render once next to the cards
   const overlays = (

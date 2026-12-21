@@ -33,3 +33,21 @@ test('the stage-2 person sends it back to stage 1 with a note; others cannot; a 
   const log = await db()('xlr8_ticket_log').where({ task_id: r.id, action: 'sent_back' }).first();
   assert.equal(log.comment, 'Add the Christmas posts');
 });
+
+test('halt: a person on the ticket asks, the manager approves and holds it, then resumes with a new deadline', async () => {
+  const x = await import('./xlr8');
+  const r: any = await createTicket(db(), who('m'), { title: 'Halt me', project_id: U.P, ticket_type_id: U.T, stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }, { stage_idx: 1, user_ids: [U.b], est_hours: 1 }] });
+  await acceptCurrentStage(db(), who('a'), r.id);
+  await assert.rejects(x.requestHalt(db(), who('a'), r.id, {}), /Choose why/);
+  await assert.rejects(x.requestHalt(db(), who('c'), r.id, { reason: 'client_interference' }), /Only people/);
+  const before0 = (await db()('tasks').where({ id: r.id }).first()).xlr8_status;
+  await x.requestHalt(db(), who('a'), r.id, { reason: 'client_interference', note: 'Client paused' });
+  await assert.rejects(x.decideHalt(db(), who('a'), r.id, { approve: true }), /pod/);
+  await x.decideHalt(db(), who('m'), r.id, { approve: true });
+  let t = await db()('tasks').where({ id: r.id }).first();
+  assert.deepEqual([t.xlr8_status, t.status, Number(t.xlr8_assignee_id)], ['halted', 'on_hold', U.m]);
+  await assert.rejects(x.resumeHalt(db(), who('m'), r.id, { due_date: '2020-01-01' }), /new deadline/);
+  await x.resumeHalt(db(), who('m'), r.id, { due_date: '2099-01-10', due_time: '18:00' });
+  t = await db()('tasks').where({ id: r.id }).first();
+  assert.deepEqual([t.xlr8_status, Number(t.xlr8_assignee_id), String(t.due_date).slice(0, 10), t.halt], [before0, U.a, '2099-01-10', null]);
+});

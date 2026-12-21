@@ -1,6 +1,7 @@
 import { CheckCircle, XCircle, RotateCcw } from 'lucide-react';
 import { Approval } from '../../types';
 import SendBackStagePicker from '../UI/SendBackStagePicker';
+import BackKindChoice, { BackKind, NEW_BACK } from '../UI/BackKindChoice';
 import ReviewAttachments from '../UI/ReviewAttachments';
 import StageChecklist from '../UI/StageChecklist';
 import { WORKFLOWS, getCurrentStageLabel, isNewWorkflow } from './approvalWorkflow';
@@ -13,6 +14,8 @@ interface Props {
   setAction: (a: ReviewAction) => void;
   returnIdx: number | null;
   setReturnIdx: (i: number | null) => void;
+  backKind?: BackKind;
+  setBackKind?: (k: BackKind) => void;
   notes: string;
   setNotes: (n: string) => void;
   submitting: boolean;
@@ -21,7 +24,7 @@ interface Props {
 
 // Body + footer of the review form: what was submitted, approve/reject/revision, skips, send-back stage.
 // Used inside a side drawer on the Approvals page and inline in the task drawer.
-export default function ReviewForm({ reviewModal, setReviewModal, action, setAction, returnIdx, setReturnIdx, notes, setNotes, submitting, submitReview }: Props) {
+export default function ReviewForm({ reviewModal, setReviewModal, action, setAction, returnIdx, setReturnIdx, backKind, setBackKind, notes, setNotes, submitting, submitReview }: Props) {
   if (!reviewModal) return null;
   return (
     <>
@@ -90,8 +93,10 @@ export default function ReviewForm({ reviewModal, setReviewModal, action, setAct
         </div>
 
         {reviewModal.workflow_type === 'xlr8' && action === 'reject' && reviewModal.task_id && ((reviewModal as any).xlr8_status ?? reviewModal.status) !== 'pending_client' && (
-          <SendBackStagePicker ticketId={reviewModal.task_id} value={returnIdx} onChange={setReturnIdx} />
+          <><SendBackStagePicker ticketId={reviewModal.task_id} value={returnIdx} onChange={setReturnIdx} />
+</>
         )}
+        {action === 'reject' && setBackKind && ((reviewModal as any).xlr8_status ?? reviewModal.status) !== 'pending_client' && <BackKindChoice value={backKind ?? NEW_BACK} onChange={setBackKind} />}
 
         <div>
           <label className="form-label">

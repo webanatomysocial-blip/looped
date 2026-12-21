@@ -2,6 +2,7 @@ import { Paperclip, Link2 } from 'lucide-react';
 import { useEffect, useState, useCallback } from 'react';
 import Layout from '../components/Layout/Layout';
 import SendBackStagePicker from '../components/UI/SendBackStagePicker';
+import BackKindChoice, { BackKind, NEW_BACK } from '../components/UI/BackKindChoice';
 import { xlr8Api, projectsApi, categoriesApi, tasksApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import StageChecklist from '../components/UI/StageChecklist';
@@ -114,6 +115,7 @@ export default function XLR8Tickets() {
   const [declineComment, setDeclineComment] = useState('');
   const [showDecline, setShowDecline] = useState(false);
   const [returnIdx, setReturnIdx] = useState<number | null>(null);
+  const [backKind, setBackKind] = useState<BackKind>(NEW_BACK);
   const [showEmployeeDecline, setShowEmployeeDecline] = useState(false);
   const [employeeDeclineComment, setEmployeeDeclineComment] = useState('');
   const [showDoneModal, setShowDoneModal] = useState(false);
@@ -232,7 +234,7 @@ export default function XLR8Tickets() {
   const decline = async () => {
     if (!selected) return;
     setActionLoading(true);
-    try { await xlr8Api.reviewTicket(selected.id, 'decline', declineComment, undefined, returnIdx); await refresh(); setShowDecline(false); }
+    try { await xlr8Api.reviewTicket(selected.id, 'decline', declineComment, undefined, returnIdx, backKind); await refresh(); setShowDecline(false); }
     finally { setActionLoading(false); }
   };
 
@@ -509,6 +511,7 @@ export default function XLR8Tickets() {
                 {showDecline && (
                   <div style={{ marginTop: 12, padding: 12, background: 'var(--surface-2)', borderRadius: 8 }}>
                     <SendBackStagePicker ticketId={selected.id} value={returnIdx} onChange={setReturnIdx} />
+                    <BackKindChoice value={backKind} onChange={setBackKind} />
                     <p style={{ fontSize: 13, fontWeight: 600, marginBottom: 8 }}>Reason for decline:</p>
                     <textarea
                       className="form-input"

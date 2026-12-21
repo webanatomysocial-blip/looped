@@ -17,17 +17,18 @@ const range = (p: Per): [string, string] => {
 };
 const h = (n: number) => (n > 0 && n < 1 ? `${Math.round(n * 60)}m` : `${Math.round(n * 10) / 10}h`);
 const pc = (n: number | null) => (n == null ? '—' : `${Math.round(n * 100)}%`);
-const PERSON = (id: number) => `/team-capacity?person=${id}`;
+// Opens Team Capacity on that person, the same period, with the matching overview box open
+const PERSON = (id: number, per?: string, box?: string) => `/team-capacity?person=${id}${per ? `&period=${per}` : ''}${box ? `&box=${encodeURIComponent(box)}` : ''}`;
 
 // "Who needs attention": one row per problem, worst first, only people who actually have it
 type D = ReturnType<typeof derive>;
-const FLAGS: { label: string; val: (d: D) => number; show: (d: D) => string; min: number }[] = [
-  { label: 'Overdue tickets', val: (d) => d.overdue, show: (d) => `${d.overdue} overdue`, min: 1 },
-  { label: 'Reworks', val: (d) => d.reworks, show: (d) => `${d.reworks} sent back`, min: 1 },
-  { label: 'Escalations', val: (d) => d.escalations, show: (d) => `${d.escalations} escalated`, min: 1 },
-  { label: 'Late logins', val: (d) => d.late, show: (d) => `${d.late} late day${d.late === 1 ? '' : 's'}`, min: 1 },
-  { label: 'Absent', val: (d) => d.absent, show: (d) => `${d.absent} day${d.absent === 1 ? '' : 's'} absent`, min: 1 },
-  { label: 'Low time tracked', val: (d) => (d.tracked == null ? 0 : 1 - d.tracked), show: (d) => `${pc(d.tracked)} of office time tracked`, min: 0.4 },
+const FLAGS: { label: string; box: string; val: (d: D) => number; show: (d: D) => string; min: number }[] = [
+  { label: 'Overdue tickets', box: 'Tickets opened', val: (d) => d.overdue, show: (d) => `${d.overdue} overdue`, min: 1 },
+  { label: 'Reworks', box: 'Reworks', val: (d) => d.reworks, show: (d) => `${d.reworks} sent back`, min: 1 },
+  { label: 'Escalations', box: 'Escalations', val: (d) => d.escalations, show: (d) => `${d.escalations} escalated`, min: 1 },
+  { label: 'Late logins', box: 'Avg login', val: (d) => d.late, show: (d) => `${d.late} late day${d.late === 1 ? '' : 's'}`, min: 1 },
+  { label: 'Absent', box: 'Attendance', val: (d) => d.absent, show: (d) => `${d.absent} day${d.absent === 1 ? '' : 's'} absent`, min: 1 },
+  { label: 'Low time tracked', box: 'Hours worked', val: (d) => (d.tracked == null ? 0 : 1 - d.tracked), show: (d) => `${pc(d.tracked)} of office time tracked`, min: 0.4 },
 ];
 
 export default function TeamPulse() {
@@ -72,7 +73,7 @@ export default function TeamPulse() {
             {!flags.length ? <p className="tp-ok">Nothing to flag.</p> : flags.map(({ f, list }) => (
               <div key={f.label} className="tp-cat">
                 <span className="tp-cat__name">{f.label}</span>
-                {list.map((r: any) => <Link key={r.id} to={PERSON(r.id)} className="tp-chip" title={f.show(r.d)}>{r.name}<i>{f.show(r.d).split(' ')[0]}</i></Link>)}
+                {list.map((r: any) => <Link key={r.id} to={PERSON(r.id, per, f.box)} className="tp-chip" title={f.show(r.d)}>{r.name}<i>{f.show(r.d).split(' ')[0]}</i></Link>)}
               </div>
             ))}
           </div>

@@ -30,7 +30,7 @@ type Item = { id: number; title: string; project_name: string | null; due_date: 
 interface MemberStats {
   user_id: number; name: string; avatar_color: string; avatar_url?: string; role: string; pod: string | null;
   capacity: { logged_seconds: number; available_hours: number; by_day: { date: string; seconds: number }[]; by_task: Item[] };
-  reworks: Item[]; escalations: Item[]; overtime: Item[]; assigned: Item[]; completed: Item[]; pending: Item[];
+  reworks: Item[]; new_changes?: Item[]; escalations: Item[]; overtime: Item[]; assigned: Item[]; completed: Item[]; pending: Item[];
 }
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d); };
@@ -58,7 +58,7 @@ export default function TeamCapacityPage() {
   const [expanded, setExpanded] = useState<number | null>(null);
   const [podTab, setPodTab] = useState<'all' | 'pod1' | 'pod2'>('all');
   const [page, setPage] = useState(1);
-  const [period, setPeriod] = useState<Period>('month');
+  const [period, setPeriod] = useState<Period>(() => { const q = new URLSearchParams(window.location.search).get('period'); return (['today', 'week', 'month'].includes(q ?? '') ? q : 'month') as Period; });
   const [customFrom, setCustomFrom] = useState(daysAgo(7));
   const [customTo, setCustomTo] = useState(ymd(new Date()));
   const [stats, setStats] = useState<MemberStats[] | null>(null);
@@ -265,8 +265,8 @@ export default function TeamCapacityPage() {
                   </>
   );
 
-  type Kind = 'reworks' | 'escalations' | 'assigned' | 'pending';
-  const EMPTY: Record<Kind, string> = { reworks: 'No work was sent back to them in this period.', escalations: 'No escalations in this period.', assigned: 'No tickets in this period.', pending: 'Nothing pending.' };
+  type Kind = 'reworks' | 'new_changes' | 'escalations' | 'assigned' | 'pending';
+  const EMPTY: Record<Kind, string> = { reworks: 'No work was sent back to them in this period.', new_changes: 'No new changes came to them in this period.', escalations: 'No escalations in this period.', assigned: 'No tickets in this period.', pending: 'Nothing pending.' };
   const listView = (kind: Kind, list: any[]) => {
     if (!list.length) return <p className="tc-empty">{EMPTY[kind]}</p>;
                   return list.map((t, i) => (
@@ -277,6 +277,7 @@ export default function TeamCapacityPage() {
                           {[t.project_name, t.stage && `Stage: ${t.stage}`, t.due_date && `Due ${fmtDate(t.due_date)}`].filter(Boolean).join(' · ')}
                         </div>
                         {kind === 'escalations' && t.reason && <div className="tc-item__sub">{t.reason}</div>}
+                        {kind === 'new_changes' && <div className="tc-item__sub">New changes{t.by ? ` asked for by ${t.by}` : ''}{t.at ? ` on ${fmtDate(new Date(t.at))}` : ''}{t.reason ? ` — “${t.reason}”` : ''}</div>}
                         {kind === 'reworks' && <div className="tc-item__sub" style={{ color: '#b45309' }}>Sent back{t.by ? ` by ${t.by}` : ''}{t.at ? ` on ${fmtDate(new Date(t.at))}` : ''}{t.reason ? ` — “${t.reason}”` : ''}</div>}
                       </div>
                       <div className="tc-item__side">
@@ -294,6 +295,7 @@ export default function TeamCapacityPage() {
       case 'Tickets closed': return listView('assigned', sel.completed);
       case 'Tickets opened': return <>{sub(`Still open (${sel.pending.length})`)}{listView('pending', sel.pending)}{sub(`All tickets in the period (${sel.assigned.length})`)}{listView('assigned', sel.assigned)}</>;
       case 'Reworks': return listView('reworks', sel.reworks);
+      case 'New changes': return listView('new_changes', sel.new_changes ?? []);
       case 'Escalations': return listView('escalations', sel.escalations);
       case 'Extra time': return <>{sub('Stages that took longer than planned')}{listView('escalations', sel.overtime)}{sub('Time per ticket')}{byTicket}</>;
       case 'Hours worked': return capacityView;

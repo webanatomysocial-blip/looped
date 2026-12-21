@@ -71,3 +71,26 @@ test('each box equals its list, and the team counts a shared ticket once', async
   assert.equal(ana.overtime[0].over_seconds, 3600, 'planned 2h, took 3h');
   assert.equal(perf.company.counts.tickets_completed, 1, 'Shared was closed by both, but it is one ticket');
 });
+
+test('new changes are not a rework; a late ticket is blamed on whichever is higher, with the reason', async () => {
+  const { delayBlame } = await import('../services/sendBacks');
+  const t = (await db()('tasks').where({ title: 'Shared' }).first('id')).id;
+  const at = (s: string) => new Date(IST(s));
+  await db()('xlr8_ticket_log').insert([
+    { task_id: t, actor_id: U.boss.id, actor_name: 'boss', action: 'manager_declined', to_stage_idx: 1, back_kind: 'new_changes', comment: 'Client wants a new logo', created_at: at('2026-12-03T10:00:00') },
+    { task_id: t, actor_id: U.boss.id, actor_name: 'boss', action: 'admin_declined', to_stage_idx: 1, back_kind: 'new_changes', comment: 'One more size', created_at: at('2026-12-03T12:00:00') },
+  ]);
+  const perf = await get('/api/capacity/performance?from=2026-12-01&to=2026-12-05');
+  assert.equal(perf.people.find((p: any) => p.id === U.ben.id).sent_back, 1, 'only the first send-back (rework) counts against Ben');
+  const b = (await delayBlame(db(), t))!;
+  assert.deepEqual(b.ids, [U.boss.id], '2 new changes vs 1 rework: whoever asked for the changes');
+  assert.match(b.reason, /^Delayed by new changes: .*Asked for by boss/);
+  await db()('xlr8_ticket_log').where({ task_id: t, back_kind: 'new_changes' }).delete();
+  const r = (await delayBlame(db(), t))!;
+  assert.deepEqual([r.ids, /^Delayed by rework/.test(r.reason)], [[U.ben.id], true], 'more reworks: the reworked stage holder');
+  // Time comes first: one long new change beats a short rework; only the client asked, so nobody is flagged
+  await db()('xlr8_ticket_log').insert({ task_id: t, actor_id: null, actor_name: 'client', action: 'client_declined', to_stage_idx: 1, from_stage_idx: 1, created_at: at('2026-12-04T09:00:00') });
+  await db()('task_sessions').insert({ task_id: t, user_id: U.ben.id, stage_idx: 1, session_date: '2026-12-04', started_at: at('2026-12-04T10:00:00'), ended_at: at('2026-12-04T15:00:00') });
+  const c = (await delayBlame(db(), t))!;
+  assert.deepEqual([c.excused, /^Delayed by new changes/.test(c.reason)], [true, true], 'the client asked: not anyone\'s fault');
+});

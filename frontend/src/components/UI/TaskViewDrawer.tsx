@@ -1,3 +1,5 @@
+import HaltBar from './HaltBar';
+import BackKindChoice, { BackKind, NEW_BACK } from './BackKindChoice';
 <title>TaskViewDrawer</title>
 import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -34,7 +36,7 @@ interface Props {
 
 const ACTION_LABELS: Record<string, string> = {
   created: 'Created', assigned: 'Assigned to employee', employee_accepted: 'Accepted',
-  employee_declined: 'Declined', work_done: 'Marked done',
+  employee_declined: 'Declined', halt_requested: 'Asked to halt', halted: 'Halted', halt_declined: 'Halt turned down', resumed: 'Resumed', work_done: 'Marked done',
   manager_approved: 'Manager approved', manager_declined: 'Returned to employee', sent_back: 'Sent back to an earlier stage',
   next_stage: 'Moved to next stage', sent_to_admin: 'Sent to admin',
   admin_approved: 'Admin approved', admin_declined: 'Admin returned to employee', admin_skip_client: 'Completed (client skipped)',
@@ -46,12 +48,13 @@ const ACTION_LABELS: Record<string, string> = {
 function WorkSendBack({ task, onDone }: { task: any; onDone: () => void }) {
   const [back, setBack] = useState<{ idx: number; name: string; assignee: string | null }[] | null>(null);
   const [target, setTarget] = useState<number | null>(null); const [comment, setComment] = useState(''); const [busy, setBusy] = useState(false);
+  const [kind, setKind] = useState<BackKind>(NEW_BACK);
   if (!((task.xlr8_stage_idx ?? 0) > 0)) return null;
   const open = async () => { try { const r = await xlr8Api.returnStages(task.id); setBack(r.data); setTarget(r.data.length ? r.data[r.data.length - 1].idx : null); } catch { setBack([]); } };
   const send = async () => {
     if (!comment.trim()) { alert('Please say what needs to change'); return; }
     setBusy(true);
-    try { await xlr8Api.sendBack(task.id, comment, target); setBack(null); setComment(''); onDone(); }
+    try { await xlr8Api.sendBack(task.id, comment, target, kind); setBack(null); setComment(''); onDone(); }
     catch (e: any) { alert(e?.response?.data?.error || 'Something went wrong — please try again'); } finally { setBusy(false); }
   };
   const btn = { padding: '7px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' } as const;
@@ -62,6 +65,7 @@ function WorkSendBack({ task, onDone }: { task: any; onDone: () => void }) {
         {back.length > 0 ? <select className="form-input" value={target ?? ''} onChange={(e) => setTarget(e.target.value === '' ? null : Number(e.target.value))}>
           {back.map((b) => <option key={b.idx} value={b.idx}>Back to stage {b.idx + 1}: {b.name}{b.assignee ? ` (${b.assignee})` : ''}</option>)}
         </select> : <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>It goes back to the previous stage.</span>}
+        <BackKindChoice value={kind} onChange={setKind} />
         <textarea className="form-input" rows={2} placeholder="What needs to change? (required)" value={comment} onChange={(e) => setComment(e.target.value)} />
         <div><button disabled={busy} style={{ ...btn, border: 'none', background: '#b91c1c', color: '#fff' }} onClick={send}>Send back with this note</button></div>
       </div>
@@ -73,7 +77,7 @@ function WorkSendBack({ task, onDone }: { task: any; onDone: () => void }) {
 // an admin at a manager review; an admin at an admin review. The server checks the same rules on every action.
 function ReviewPanel({ task, me, onDone }: { task: any; me: any; onDone: () => void }) {
   const [busy, setBusy] = useState(false); const [back, setBack] = useState<{ idx: number; name: string; assignee: string | null }[] | null>(null);
-  const [comment, setComment] = useState(''); const [target, setTarget] = useState<number | null>(null);
+  const [comment, setComment] = useState(''); const [target, setTarget] = useState<number | null>(null); const [kind, setKind] = useState<BackKind>(NEW_BACK);
   const stageIdx = task.xlr8_stage_idx ?? 0;
   const mgrReview = task.xlr8_status === 'pending_manager' && (task.xlr8_assignee_id ? task.xlr8_assignee_id === me.id || me.role === 'admin' : ['admin', 'manager'].includes(me.role));
   const adminReview = task.xlr8_status === 'pending_admin' && me.role === 'admin';
@@ -83,7 +87,7 @@ function ReviewPanel({ task, me, onDone }: { task: any; me: any; onDone: () => v
   const openBack = async () => { try { const r = await xlr8Api.returnStages(task.id); setBack(r.data); setTarget(r.data.length ? r.data[r.data.length - 1].idx : null); } catch { setBack([]); } };
   const sendBack = () => {
     if (!comment.trim()) { alert('Please say what needs to change'); return; }
-    run(async () => { if (adminReview) await xlr8Api.adminDecline(task.id, comment, target); else await xlr8Api.reviewTicket(task.id, 'decline', comment, undefined, target); setBack(null); setComment(''); });
+    run(async () => { if (adminReview) await xlr8Api.adminDecline(task.id, comment, target, kind); else await xlr8Api.reviewTicket(task.id, 'decline', comment, undefined, target, kind); setBack(null); setComment(''); });
   };
   const btn = { padding: '7px 14px', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' } as const;
   return (
@@ -101,6 +105,7 @@ function ReviewPanel({ task, me, onDone }: { task: any; me: any; onDone: () => v
           {back.length > 0 && <select className="form-input" value={target ?? ''} onChange={(e) => setTarget(e.target.value === '' ? null : Number(e.target.value))}>
             {back.map((b) => <option key={b.idx} value={b.idx}>Back to stage {b.idx + 1}: {b.name}{b.assignee ? ` (${b.assignee})` : ''}</option>)}
           </select>}
+          <BackKindChoice value={kind} onChange={setKind} />
           <textarea className="form-input" rows={2} placeholder="What needs to change? (required)" value={comment} onChange={(e) => setComment(e.target.value)} />
           <div><button disabled={busy} style={{ ...btn, border: 'none', background: '#b91c1c', color: '#fff' }} onClick={sendBack}>Send back with this note</button></div>
         </div>
@@ -269,6 +274,7 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
         <div className="drawer-body" style={{ overflowY: 'auto' }}>
           {loading && <div style={{ fontSize: 13, color: 'var(--ink-muted)', padding: '20px 0' }}>Loading…</div>}
 
+          {task && tab === 'info' && <HaltBar task={task} role={user?.role} onDone={() => { setReloadKey((k) => k + 1); onChanged?.(); }} />}
           {task && tab === 'info' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
               {/* A ticket under review has the clearer "Your review" panel below; showing both doubled the buttons */}
@@ -588,6 +594,23 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
                       </span>
                     </div>
                     {entry.comment && <div style={{ fontSize: 11, color: 'var(--ink-muted)', fontStyle: 'italic', marginTop: 3 }}>"{entry.comment}"</div>}
+                    {entry.back_kind && (() => {
+                      const reload = () => xlr8Api.getTicketLog(task.id).then((lr) => setLog(lr.data)).catch(() => {});
+                      const act = (p: Promise<any>) => p.then(reload).catch((e: any) => alert(e?.response?.data?.error || 'Could not save'));
+                      const tag = entry.back_kind === 'new_changes' ? `New changes${entry.requested_by === 'client' ? ' · from the client' : entry.requested_by === 'internal' ? ' · from our team' : ''}` : `Rework${entry.back_reason ? ' · ' + ({ missed_requirement: 'missed a requirement', quality: 'quality', wrong_file: 'wrong file', other: 'other' } as any)[entry.back_reason] : ''}`;
+                      return (
+                        <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+                          <span className="badge" style={{ fontSize: 10 }}>{tag}</span>
+                          {entry.dispute_status && <span className="badge" style={{ fontSize: 10 }}>{({ pending: 'Contested, waiting for a decision', accepted: 'Contest accepted', rejected: 'Contest turned down' } as any)[entry.dispute_status]}</span>}
+                          {entry.dispute_note && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>"{entry.dispute_note}"</span>}
+                          {entry.back_kind === 'rework' && !entry.dispute_status && user?.role === 'employee' && (
+                            <button className="btn btn-ghost btn-sm" onClick={() => { const n = window.prompt('Why was this not your mistake? (for example: these were new changes)'); if (n?.trim()) act(xlr8Api.disputeBack(task.id, entry.id, n.trim())); }}>Contest</button>)}
+                          {entry.dispute_status === 'pending' && (user?.role === 'admin' || user?.role === 'manager') && (<>
+                            <button className="btn btn-ghost btn-sm" onClick={() => act(xlr8Api.decideBack(task.id, entry.id, 'new_changes'))}>Accept: new changes</button>
+                            <button className="btn btn-ghost btn-sm" onClick={() => act(xlr8Api.decideBack(task.id, entry.id, 'rework'))}>Keep as rework</button></>)}
+                        </div>
+                      );
+                    })()}
                   </div>
                 );
               }) : (

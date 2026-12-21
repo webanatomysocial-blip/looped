@@ -23,6 +23,7 @@ export function derive(c: P) {
     closed: c.tickets_completed || 0, opened: c.tickets_opened || 0,
     hours: c.hours || 0, office: c.office_hours || 0, tracked: c.office_hours >= 1 ? c.hours / c.office_hours : null,
     extra: c.extra_hours || 0, extraRatio: div(c.extra_hours || 0, c.est_hours || 0),
+    changes: c.changes_in || 0, reworkHours: c.rework_hours || 0, changeHours: c.change_hours || 0,
     reworks: c.sent_back || 0, reworkRate: div(c.sent_back || 0, c.stages_done || 0),
     escalations: c.escalations || 0,
     login: div(c.in_min || 0, c.in_days || 0), logout: div(c.out_min || 0, c.out_days || 0),
@@ -43,7 +44,7 @@ export const sum = (rows: P[]) => {
   for (const r of rows) for (const [k, v] of Object.entries(r)) if (typeof v === 'number' && k !== 'id') o[k] = (o[k] || 0) + v;
   if (rows.length > 1 && rows.every((r) => r.keys)) {
     o.tickets_completed = uniq(rows, (k) => k.closed, true); o.tickets_opened = uniq(rows, (k) => k.opened, true);
-    o.sent_back = uniq(rows, (k) => k.backs); o.open_now = uniq(rows, (k) => k.open); o.overdue_now = uniq(rows, (k) => k.overdue);
+    o.sent_back = uniq(rows, (k) => k.backs); o.changes_in = uniq(rows, (k) => k.changes || []); o.open_now = uniq(rows, (k) => k.open); o.overdue_now = uniq(rows, (k) => k.overdue);
   }
   return o;
 };
@@ -104,7 +105,7 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
   const [cat, setCat] = useState('overall');
   const [sort, setSort] = useState<{ k: SortKey; desc: boolean }>({ k: 'score', desc: true });
   const [trend, setTrend] = useState<any[] | null>(null);
-  const [box, setBox] = useState<string | null>('Tickets closed');
+  const [box, setBox] = useState<string | null>(() => new URLSearchParams(window.location.search).get('box') || 'Tickets closed');
 
   useEffect(() => {
     setData(null); setError('');
@@ -158,6 +159,7 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
       { label: 'Hours worked', value: hrs(total.hours), hint: `${pct(total.tracked)} of ${hrs(total.office)} in office`, color: 'var(--purple)', icon: <Timer size={22} /> },
       { label: 'Extra time', value: hrs(total.extra), hint: total.extraRatio == null ? 'over the estimates' : `${pct(total.extraRatio)} over the estimates`, color: 'var(--orange)', icon: <Hourglass size={22} /> },
       { label: 'Reworks', value: num(total.reworks), hint: total.reworkRate == null ? 'sent back for changes' : `${pct(total.reworkRate)} of work handed in`, color: 'var(--red)', icon: <RotateCcw size={22} /> },
+      { label: 'New changes', value: num(total.changes), hint: `${hrs(total.changeHours)} on new changes · ${hrs(total.reworkHours)} on rework · not counted as reworks`, color: 'var(--blue)', icon: <RotateCcw size={22} /> },
       { label: 'Escalations', value: num(total.escalations), hint: 'raised and not rejected', color: 'var(--red)', icon: <AlertTriangle size={22} /> },
       { label: 'Avg login', value: clock(total.login), hint: `${total.late} late day${total.late === 1 ? '' : 's'} (after 9:15)`, color: 'var(--blue)', icon: <LogIn size={22} /> },
       { label: 'Avg logout', value: clock(total.logout), hint: total.login != null && total.logout != null ? `${hrs((total.logout - total.login) / 60)} average day` : 'last clock-out', color: 'var(--ink-muted)', icon: <LogOut size={22} /> },

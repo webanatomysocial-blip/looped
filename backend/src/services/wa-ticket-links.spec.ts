@@ -101,7 +101,7 @@ test('the next person is told privately: their turn, a review, or changes with t
   const w = await byTask(work); assert.match(w.text, /it's your turn on this ticket/i); assert.equal(w.to, '2222222222@lid'); assert.match(w.text, /Your stage:\*? QA/);
   assert.match(w.caption, /🔗 https:\/\/loooped\.in\/share\/task\//);
   assert.match((await byTask(review)).text, /ready for your review/);
-  const b = await byTask(back); assert.match(b.text, /come back to you for changes/); assert.match(b.text, /Fix the header spacing/); assert.equal(b.to, '1111111111@lid');
+  const b = await byTask(back); assert.match(b.text, /come back to you for rework/); assert.match(b.text, /Fix the header spacing/); assert.equal(b.to, '1111111111@lid');
   assert.equal(await d('whatsapp_outbox').where({ kind: 'turn', task_id: waiting }).first(), undefined, 'acceptance messages cover that one');
   // Moved on before sending: dropped
   await d('tasks').where({ id: work }).update({ xlr8_status: 'pending_manager', xlr8_assignee_id: U.udaya });

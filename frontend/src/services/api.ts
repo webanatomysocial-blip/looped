@@ -261,8 +261,8 @@ export const capacityApi = {
 export const approvalsApi = {
   list: (pod?: string, taskId?: number) => api.get('/approvals', { params: { ...(pod ? { pod } : {}), ...(taskId ? { task_id: taskId } : {}) } }),
   submit: (data: any) => api.post('/approvals', data),
-  review: (id: number, action: 'approve' | 'reject' | 'request_revision', notes?: string) =>
-    api.put(`/approvals/${id}`, { action, notes }),
+  review: (id: number, action: 'approve' | 'reject' | 'request_revision', notes?: string, back?: object) =>
+    api.put(`/approvals/${id}`, { action, notes, ...back }),
   markComplete: (id: number) => api.post(`/approvals/${id}/complete`),
   steps: (id: number) => api.get(`/approvals/${id}/steps`),
 };
@@ -462,12 +462,17 @@ export const xlr8Api = {
     if (r.data?.held_until) notify(`Saved as done. It's after working hours, so the next stage gets it at ${new Date(r.data.held_until).toLocaleString('en-IN', { weekday: 'short', day: '2-digit', month: 'short', hour: 'numeric', minute: '2-digit' })}.`, 'good');
     return r;
   }),
-  sendBack: (id: number, comment: string, target_stage_idx?: number | null) => api.post(`/xlr8/tickets/${id}/send-back`, { comment, target_stage_idx }),
-  reviewTicket: (id: number, action: 'approve' | 'decline', comment?: string, skip_admin?: boolean, target_stage_idx?: number | null) =>
-    api.post(`/xlr8/tickets/${id}/review`, { action, comment, skip_admin, target_stage_idx }),
+  sendBack: (id: number, comment: string, target_stage_idx?: number | null, back?: object) => api.post(`/xlr8/tickets/${id}/send-back`, { comment, target_stage_idx, ...back }),
+  reviewTicket: (id: number, action: 'approve' | 'decline', comment?: string, skip_admin?: boolean, target_stage_idx?: number | null, back?: object) =>
+    api.post(`/xlr8/tickets/${id}/review`, { action, comment, skip_admin, target_stage_idx, ...back }),
   returnStages: (id: number) => api.get<{ idx: number; name: string; assignee: string | null }[]>(`/xlr8/tickets/${id}/return-stages`),
   adminApprove: (id: number, comment?: string, skipClient?: boolean) => api.post(`/xlr8/tickets/${id}/admin-approve`, { comment, skip_client: skipClient }),
-  adminDecline: (id: number, comment?: string, target_stage_idx?: number | null) => api.post(`/xlr8/tickets/${id}/admin-decline`, { comment, target_stage_idx }),
+  requestHalt: (id: number, reason: string, note?: string) => api.post(`/xlr8/tickets/${id}/halt`, { reason, note }),
+  decideHalt: (id: number, approve: boolean) => api.post(`/xlr8/tickets/${id}/halt/decide`, { approve }),
+  resumeHalt: (id: number, due_date: string, due_time?: string) => api.post(`/xlr8/tickets/${id}/resume`, { due_date, due_time }),
+  disputeBack: (id: number, logId: number, note: string) => api.post(`/xlr8/tickets/${id}/backs/${logId}/dispute`, { note }),
+  decideBack: (id: number, logId: number, kind: 'rework' | 'new_changes') => api.post(`/xlr8/tickets/${id}/backs/${logId}/decide`, { kind }),
+  adminDecline: (id: number, comment?: string, target_stage_idx?: number | null, back?: object) => api.post(`/xlr8/tickets/${id}/admin-decline`, { comment, target_stage_idx, ...back }),
   adminSendClient: (id: number, comment?: string) => api.post(`/xlr8/tickets/${id}/admin-send-client`, { comment }),
   clientApprove: (id: number) => api.post(`/xlr8/tickets/${id}/client-approve`),
   closeTicket: (id: number) => api.post(`/xlr8/tickets/${id}/close`, {}),

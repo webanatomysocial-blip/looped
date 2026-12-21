@@ -20,18 +20,19 @@ export interface Counts {
   est_hours: number; actual_hours: number;
   reviews: number; reviews_sent_back: number; escalations: number; open_now: number; overdue_now: number;
   tickets_opened: number; extra_hours: number; in_min: number; in_days: number; out_min: number; out_days: number;
+  rework_hours: number; change_hours: number; changes_in: number; changes_asked: number;   // time redoing work, by why it went back
 }
 // Per IST day: hours tracked, office hours, tickets closed and opened (for the charts)
 export type Daily = Record<string, { h: number; office: number; closed: number; opened: number }>;
 // keys: what each count is made of, so a group counts a ticket shared by several people once (closed/opened are "id|day")
 // backs: "taskId:ms" for a ticket send-back, "a<approvalId>" for a rejected plain task; esc: escalation ids;
 // over: stage plans that went over, "taskId|stageIdx|overSeconds"; task_secs: seconds tracked per ticket in the range
-export type Keys = { closed: string[]; opened: string[]; backs: string[]; open: number[]; overdue: number[]; esc: number[]; over: string[]; task_secs: Record<number, number> };
+export type Keys = { closed: string[]; opened: string[]; backs: string[]; changes: string[]; open: number[]; overdue: number[]; esc: number[]; over: string[]; task_secs: Record<number, number> };
 export interface PersonStats extends Counts { id: number; name: string; role: string; pod: string | null; by_stage: Record<string, { done: number; on_time: number; est: number; actual: number }>; daily: Daily; keys: Keys }
 
 const zero = (): Counts => ({ hours: 0, office_hours: 0, days_present: 0, days_late: 0, days_absent: 0, days_half: 0, leave_days: 0, stages_done: 0, tickets_completed: 0, sent_back: 0,
   planned_done: 0, on_time: 0, late_min: 0, started_late: 0, start_known: 0, est_hours: 0, actual_hours: 0, reviews: 0, reviews_sent_back: 0, escalations: 0, open_now: 0, overdue_now: 0,
-  tickets_opened: 0, extra_hours: 0, in_min: 0, in_days: 0, out_min: 0, out_days: 0 });
+  tickets_opened: 0, extra_hours: 0, in_min: 0, in_days: 0, out_min: 0, out_days: 0, rework_hours: 0, change_hours: 0, changes_in: 0, changes_asked: 0 });
 const clockMin = (v: any) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v ?? '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 export function sumCounts(rows: (Counts & { keys?: Keys })[]): Counts {
   const out = zero();
@@ -40,7 +41,7 @@ export function sumCounts(rows: (Counts & { keys?: Keys })[]): Counts {
   if (rows.length > 1 && rows.every((r) => r.keys)) {
     const uniq = (f: (k: Keys) => (string | number)[], byId = false) => new Set(rows.flatMap((r) => f(r.keys!)).map((x) => (byId ? String(x).split('|')[0] : x))).size;
     out.tickets_completed = uniq((k) => k.closed, true); out.tickets_opened = uniq((k) => k.opened, true);
-    out.sent_back = uniq((k) => k.backs); out.open_now = uniq((k) => k.open); out.overdue_now = uniq((k) => k.overdue);
+    out.sent_back = uniq((k) => k.backs); out.changes_in = uniq((k) => k.changes); out.open_now = uniq((k) => k.open); out.overdue_now = uniq((k) => k.overdue);
   }
   return out;
 }
@@ -112,18 +113,23 @@ export async function personStats(db: Knex, people: Person[], from: string, to: 
   const ids = people.map((p) => p.id);
   const start = dayStart(from), end = Math.min(dayStart(to) + DAY, nowMs);
   const inRange = (ms: number) => ms >= start && ms < end;
-  const out = new Map<number, PersonStats>(people.map((p) => [p.id, { ...p, ...zero(), by_stage: {}, daily: {}, keys: { closed: [], opened: [], backs: [], open: [], overdue: [], esc: [], over: [], task_secs: {} } }]));
+  const out = new Map<number, PersonStats>(people.map((p) => [p.id, { ...p, ...zero(), by_stage: {}, daily: {}, keys: { closed: [], opened: [], backs: [], changes: [], open: [], overdue: [], esc: [], over: [], task_secs: {} } }]));
   const day = (uid: number, d: string) => (out.get(uid)!.daily[d] ??= { h: 0, office: 0, closed: 0, opened: 0 });
   if (!ids.length) return [];
   const loose = new Date(start - DAY);   // stored times may be server-local: widen, then clip exactly in JS
 
   // Hours: timer sessions clipped to the range, plus manual entries
   const sessions = await onPod(db('task_sessions').join('tasks as st', 'st.id', 'task_sessions.task_id'), 'st.project_id').whereIn('task_sessions.user_id', ids).where('task_sessions.started_at', '<', new Date(end + DAY))
-    .where((q: any) => q.whereNull('task_sessions.ended_at').orWhere('task_sessions.ended_at', '>=', loose)).select('task_sessions.user_id', 'task_sessions.task_id', 'task_sessions.started_at', 'task_sessions.ended_at');
+    .where((q: any) => q.whereNull('task_sessions.ended_at').orWhere('task_sessions.ended_at', '>=', loose)).select('task_sessions.user_id', 'task_sessions.task_id', 'task_sessions.stage_idx', 'task_sessions.started_at', 'task_sessions.ended_at');
+  const { ticketBacks, backFor } = await import('./sendBacks');
+  const backsBy = await ticketBacks(db, [...new Set<number>(sessions.map((s: any) => Number(s.task_id)))], nowMs);
   for (const s of sessions) {
     const a = Math.max(toMs(s.started_at), start), b = Math.min(s.ended_at == null ? nowMs : toMs(s.ended_at), end);
     if (b <= a) continue;
     const sp = out.get(Number(s.user_id))!;
+    // Time redoing work after a send-back, by why it went back
+    const bk = backFor(backsBy.get(Number(s.task_id)) ?? [], { task_id: Number(s.task_id), stage_idx: s.stage_idx == null ? null : Number(s.stage_idx), start: toMs(s.started_at) });
+    if (bk) sp[bk.kind === 'new_changes' ? 'change_hours' : 'rework_hours'] += (b - a) / 3600_000;
     sp.hours += (b - a) / 3600_000; sp.keys.task_secs[Number(s.task_id)] = (sp.keys.task_secs[Number(s.task_id)] ?? 0) + (b - a) / 1000;
     // split across IST midnights for the daily chart
     for (let t = a; t < b;) { const d = istYmd(t); const next = Math.min(b, dayStart(d) + DAY); day(Number(s.user_id), d).h += (next - t) / 3600_000; t = next; }
@@ -147,15 +153,18 @@ export async function personStats(db: Knex, people: Person[], from: string, to: 
 
   // Ticket log: stages handed in, reviews decided, send-backs (charged to whoever holds the stage it went back to)
   const log = (await onPod(db('xlr8_ticket_log').join('tasks as lt', 'lt.id', 'xlr8_ticket_log.task_id'), 'lt.project_id').whereIn('xlr8_ticket_log.action', ['work_done', 'manager_approved', 'admin_approved', 'manager_declined', 'admin_declined'])
-    .where('xlr8_ticket_log.created_at', '>=', loose).select('xlr8_ticket_log.task_id', 'xlr8_ticket_log.actor_id', 'xlr8_ticket_log.action', 'xlr8_ticket_log.to_stage_idx', 'xlr8_ticket_log.created_at')).filter((r: any) => inRange(toMs(r.created_at)));
+    .where('xlr8_ticket_log.created_at', '>=', loose).select('xlr8_ticket_log.task_id', 'xlr8_ticket_log.actor_id', 'xlr8_ticket_log.action', 'xlr8_ticket_log.to_stage_idx', 'xlr8_ticket_log.back_kind', 'xlr8_ticket_log.created_at')).filter((r: any) => inRange(toMs(r.created_at)));
   const backs = log.filter((r: any) => r.action.endsWith('_declined'));
   const holders = backs.length ? await db('task_assignees').whereIn('task_id', [...new Set<number>(backs.map((b: any) => Number(b.task_id)))]).where('assignee_role', 'employee')
     .where((q) => q.whereNull('skipped').orWhere('skipped', 0)).select('task_id', 'user_id', 'stage_idx') : [];
   for (const r of log) {
     const actor = out.get(Number(r.actor_id));
     if (r.action === 'work_done') { if (actor) actor.stages_done++; continue; }
-    if (actor) { actor.reviews++; if (r.action.endsWith('_declined')) actor.reviews_sent_back++; }
-    if (r.action.endsWith('_declined') && r.to_stage_idx != null)
+    if (actor) { actor.reviews++; if (r.action.endsWith('_declined')) actor.reviews_sent_back++; if (r.action.endsWith('_declined') && r.back_kind === 'new_changes') actor.changes_asked++; }
+    // New changes: counted for the people who received them, never as a rework
+    if (r.action.endsWith('_declined') && r.to_stage_idx != null && r.back_kind === 'new_changes')
+      for (const h of holders.filter((h: any) => h.task_id === r.task_id && Number(h.stage_idx) === Number(r.to_stage_idx))) { const p = out.get(Number(h.user_id)); if (p) { p.changes_in++; p.keys.changes.push(`${r.task_id}:${toMs(r.created_at)}`); } }
+    if (r.action.endsWith('_declined') && r.to_stage_idx != null && r.back_kind !== 'new_changes')   // new changes are not the holder's mistake
       for (const h of holders.filter((h: any) => h.task_id === r.task_id && Number(h.stage_idx) === Number(r.to_stage_idx))) { const p = out.get(Number(h.user_id)); if (p) { p.sent_back++; p.keys.backs.push(`${r.task_id}:${toMs(r.created_at)}`); } }
   }
 
@@ -165,7 +174,7 @@ export async function personStats(db: Knex, people: Person[], from: string, to: 
     if (inRange(toMs(a.work_submitted_at))) out.get(Number(a.assigned_to))!.stages_done++;
   // Plain tasks rejected at review: rework for the person the task is assigned to
   for (const a of await onPod(db('approvals as ap').join('tasks as at', 'at.id', 'ap.task_id'), 'at.project_id').whereNull('at.ticket_type_id').whereIn('at.assigned_to', ids)
-    .whereNotNull('ap.rejected_at').where('ap.rejected_at', '>=', loose).select('ap.id', 'at.assigned_to', 'ap.rejected_at').catch(() => [] as any[]))
+    .whereNotNull('ap.rejected_at').where('ap.rejected_at', '>=', loose).where((q: any) => q.whereNull('ap.rejection_kind').orWhereNot('ap.rejection_kind', 'new_changes')).select('ap.id', 'at.assigned_to', 'ap.rejected_at').catch(() => [] as any[]))
     if (inRange(toMs(a.rejected_at))) { const p = out.get(Number(a.assigned_to))!; p.sent_back++; p.keys.backs.push(`a${a.id}`); }
 
   // Tickets completed in the range that the person worked on
@@ -218,7 +227,7 @@ export async function personStats(db: Knex, people: Person[], from: string, to: 
   return finish(out);
 }
 function finish(out: Map<number, PersonStats>): PersonStats[] {
-  for (const p of out.values()) { p.hours = Math.round(p.hours * 100) / 100; p.actual_hours = Math.round(p.actual_hours * 100) / 100; p.office_hours = Math.round(p.office_hours * 100) / 100; p.extra_hours = Math.round(p.extra_hours * 100) / 100; }
+  for (const p of out.values()) { p.hours = Math.round(p.hours * 100) / 100; p.actual_hours = Math.round(p.actual_hours * 100) / 100; p.office_hours = Math.round(p.office_hours * 100) / 100; p.rework_hours = Math.round(p.rework_hours * 100) / 100; p.change_hours = Math.round(p.change_hours * 100) / 100; p.extra_hours = Math.round(p.extra_hours * 100) / 100; }
   return [...out.values()];
 }
 

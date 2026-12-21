@@ -594,7 +594,7 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
     const idOf = (k: string) => Number(k.split(/[|:]/)[0]);
     const taskIds = new Set<number>([0]);
     for (const p of stats.values()) {
-      for (const k of [...p.keys.closed, ...p.keys.opened, ...p.keys.over, ...p.keys.backs.filter((b) => !b.startsWith('a'))]) taskIds.add(idOf(k));
+      for (const k of [...p.keys.closed, ...p.keys.opened, ...p.keys.over, ...p.keys.changes, ...p.keys.backs.filter((b) => !b.startsWith('a'))]) taskIds.add(idOf(k));
       for (const t of Object.keys(p.keys.task_secs)) taskIds.add(Number(t));
     }
     const info = new Map((await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id').whereIn('t.id', [...taskIds])
@@ -622,8 +622,8 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
     };
 
     // Send-backs and plain-task rejections, escalation records: the details for the keys
-    const backTasks = [...new Set([...stats.values()].flatMap((p) => p.keys.backs.filter((b) => !b.startsWith('a')).map(idOf)))];
-    const declines = backTasks.length ? await db('xlr8_ticket_log').whereIn('task_id', backTasks).whereIn('action', ['manager_declined', 'admin_declined']).select('task_id', 'to_stage_idx', 'actor_name', 'comment', 'created_at') : [];
+    const backTasks = [...new Set([...stats.values()].flatMap((p) => [...p.keys.changes, ...p.keys.backs.filter((b) => !b.startsWith('a'))].map(idOf)))];
+    const declines = backTasks.length ? await db('xlr8_ticket_log').whereIn('task_id', backTasks).whereIn('action', ['manager_declined', 'admin_declined']).select('task_id', 'to_stage_idx', 'actor_name', 'comment', 'requested_by', 'created_at') : [];
     const approvalIds = [...stats.values()].flatMap((p) => p.keys.backs.filter((b) => b.startsWith('a')).map((b) => Number(b.slice(1))));
     const rejections = approvalIds.length ? await db('approvals as a').join('tasks as t', 't.id', 'a.task_id').leftJoin('projects as p', 'p.id', 't.project_id').leftJoin('users as u', 'u.id', 'a.rejected_by').whereIn('a.id', approvalIds)
       .select('a.id as approval_id', 'a.rejected_at', 'a.rejection_notes', 'u.name as by', 't.id', 't.title', 't.status', 't.due_date', 'p.name as project_name') : [];
@@ -646,6 +646,11 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
         const [tid, ms] = b.split(':').map(Number); const d = declines.find((x: any) => Number(x.task_id) === tid && toMs(x.created_at) === ms); const r = info.get(tid);
         return r && brief(r, { at: ms, by: d?.actor_name ?? null, reason: d?.comment || null, stage: stageName(r, d?.to_stage_idx) });
       }).filter(Boolean).sort((a: any, b: any) => b.at - a.at);
+      // New changes they received: not counted as reworks
+      const new_changes = p.keys.changes.map((b) => {
+        const [tid, ms] = b.split(':').map(Number); const d = declines.find((x: any) => Number(x.task_id) === tid && toMs(x.created_at) === ms); const r = info.get(tid);
+        return r && brief(r, { at: ms, by: d?.requested_by === 'client' ? 'the client' : d?.actor_name ?? null, reason: d?.comment || null, stage: stageName(r, d?.to_stage_idx) });
+      }).filter(Boolean).sort((a: any, b: any) => b.at - a.at);
       const escalations = escRows.filter((x: any) => p.keys.esc.includes(Number(x.esc_id))).map((x: any) => ({
         id: x.task_id ? Number(x.task_id) : null, title: x.title || x.task_title || 'Ticket', project_name: x.project_name, due_date: x.due_date ? ymdOf(x.due_date) : null, status: x.xlr8_status || x.status || '',
         kind: x.kind, label: `${ESC_LABEL[x.kind] ?? String(x.kind).replace(/_/g, ' ')}${x.esc_status === 'pending' ? ' · waiting for review' : ''}`, reason: x.reason, at: toMs(x.created_at) })).sort((a: any, b: any) => b.at - a.at);
@@ -659,7 +664,7 @@ router.get('/team-stats', requireRoles('admin', 'manager'), async (req: AuthRequ
           by_task: Object.entries(p.keys.task_secs).map(([tid, sec]) => { const r = info.get(Number(tid)); return { id: Number(tid), title: r?.title ?? 'Ticket', project_name: r?.project_name ?? null, seconds: Math.round(sec) }; })
             .filter((t) => t.seconds > 0).sort((a, b) => b.seconds - a.seconds),
         },
-        reworks, escalations, overtime, assigned, completed, pending,
+        reworks, new_changes, escalations, overtime, assigned, completed, pending,
       };
     });
     res.json({ from, to, available_hours: availableHours, members });

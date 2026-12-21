@@ -34,7 +34,7 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
   const lastWasRejected = lastLogEntry && !lastLogEntry.action.includes('stage_pre_declined') &&
     (lastLogEntry.action.includes('declined') || lastLogEntry.action.includes('reject'));
 
-  type DeclineEvent = { fromIdx: number; toIdx: number; comment: string | null; at: string; actor_name: string; fromLabel: string; toLabel: string; employeeDecline?: boolean };
+  type DeclineEvent = { fromIdx: number; toIdx: number; comment: string | null; at: string; actor_name: string; fromLabel: string; toLabel: string; employeeDecline?: boolean; changes?: boolean };
   const stageTypeOf = (s: any) => s?.type === 'manager' ? 'manager' : s?.type === 'admin' ? 'admin' : s?.reviewer ? 'admin' : 'employee';
   // A stage index is fully skipped only if every row for it is marked skipped (a null-user placeholder + skipped=1)
   const stageIdxSet = [...new Set(stageAssignees.map((a: any) => Number(a.stage_idx)))];
@@ -65,7 +65,7 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
     if ((entry.action === 'admin_declined' || entry.action === 'manager_declined') && entry.to_stage_idx != null) {
       const fromIdx = Number(entry.from_stage_idx ?? entry.to_stage_idx);
       const toIdx = Number(entry.to_stage_idx);
-      declineEvents.push({ fromIdx, toIdx, comment: entry.comment ?? null, at: entry.created_at, actor_name: entry.actor_name ?? '', fromLabel: stageLabelOf(fromIdx), toLabel: stageLabelOf(toIdx) });
+      declineEvents.push({ fromIdx, toIdx, comment: entry.comment ?? null, at: entry.created_at, actor_name: entry.actor_name ?? '', fromLabel: stageLabelOf(fromIdx), toLabel: stageLabelOf(toIdx), changes: entry.back_kind === 'new_changes' || entry.action === 'client_declined' });
       trackedIdx = toIdx; lastAdminInStageIdx = -1; lastManagerIdx = -1;
     } else if (entry.action === 'next_stage') {
       const m = (entry.comment ?? '').match(/^Stage (\d+):/);
@@ -80,14 +80,14 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
       let pi = searchFrom;
       while (pi >= 0 && (stageTypeOf(stages[pi]) !== 'employee' || skippedIdxSet.has(pi))) pi--;
       const toIdx = inferTarget(li, fromIdx, pi >= 0 ? pi : 0);
-      declineEvents.push({ fromIdx, toIdx, comment: entry.comment ?? null, at: entry.created_at, actor_name: entry.actor_name ?? '', fromLabel: stageLabelOf(fromIdx), toLabel: stageLabelOf(toIdx) });
+      declineEvents.push({ fromIdx, toIdx, comment: entry.comment ?? null, at: entry.created_at, actor_name: entry.actor_name ?? '', fromLabel: stageLabelOf(fromIdx), toLabel: stageLabelOf(toIdx), changes: entry.back_kind === 'new_changes' || entry.action === 'client_declined' });
       trackedIdx = toIdx; lastAdminInStageIdx = -1;
     } else if (entry.action === 'manager_declined') {
       const fromIdx = lastManagerIdx >= 0 ? lastManagerIdx : trackedIdx;
       let pi = fromIdx - 1;
       while (pi >= 0 && (stageTypeOf(stages[pi]) !== 'employee' || skippedIdxSet.has(pi))) pi--;
       const toIdx = inferTarget(li, fromIdx, pi >= 0 ? pi : 0);
-      declineEvents.push({ fromIdx, toIdx, comment: entry.comment ?? null, at: entry.created_at, actor_name: entry.actor_name ?? '', fromLabel: stageLabelOf(fromIdx), toLabel: stageLabelOf(toIdx) });
+      declineEvents.push({ fromIdx, toIdx, comment: entry.comment ?? null, at: entry.created_at, actor_name: entry.actor_name ?? '', fromLabel: stageLabelOf(fromIdx), toLabel: stageLabelOf(toIdx), changes: entry.back_kind === 'new_changes' || entry.action === 'client_declined' });
       trackedIdx = toIdx; lastManagerIdx = -1;
     } else if (entry.action === 'employee_declined') {
       declineEvents.push({ fromIdx: trackedIdx, toIdx: trackedIdx, comment: entry.comment ?? null, at: entry.created_at, actor_name: entry.actor_name ?? '', fromLabel: stageLabelOf(trackedIdx), toLabel: stageLabelOf(trackedIdx), employeeDecline: true });
@@ -299,7 +299,7 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
                 {realArcs.length > 0 && (
                   <div style={{ position: 'relative', minWidth: svgW }}>
                     <svg width={svgW} height={maxArcH + 4} viewBox={`0 0 ${svgW} ${maxArcH + 4}`} style={{ display: 'block', overflow: 'visible' }}>
-                      <defs><marker id="rejArrowHead2" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto-start-reverse"><polygon points="8,4 0,0 0,8" fill="#ef4444" /></marker></defs>
+                      <defs><marker id="rejArrowHead2" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto-start-reverse"><polygon points="8,4 0,0 0,8" fill="#ef4444" /></marker><marker id="chgArrowHead2" markerWidth="8" markerHeight="8" refX="1" refY="4" orient="auto-start-reverse"><polygon points="8,4 0,0 0,8" fill="#3b82f6" /></marker></defs>
                       {realArcs.map((ev, ei) => {
                         const fromX = cardCenterX(ev.fromIdx);
                         const toX = cardCenterX(ev.toIdx);
@@ -308,8 +308,8 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
                         return (
                           <path key={ei}
                             d={`M ${fromX} 4 C ${fromX} ${h}, ${toX} ${h}, ${toX} 4`}
-                            stroke="#ef4444" strokeWidth={isLast ? 2.5 : 1.5} fill="none"
-                            markerEnd="url(#rejArrowHead2)"
+                            stroke={ev.changes ? '#3b82f6' : '#ef4444'} strokeWidth={isLast ? 2.5 : 1.5} fill="none"
+                            markerEnd={ev.changes ? 'url(#chgArrowHead2)' : 'url(#rejArrowHead2)'}
                             strokeDasharray="5 3"
                             opacity={0.25 + (ei / Math.max(1, realArcs.length - 1)) * 0.75}
                           />
@@ -324,7 +324,7 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
                         <div style={{ position: 'absolute', top: baseArcH - 10, left: midX, transform: 'translateX(-50%)' }}>
                           <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 99, padding: '3px 10px', fontSize: 10, fontWeight: 700, color: '#ef4444', whiteSpace: 'nowrap' }}>
                             <XCircle size={11} color="#ef4444" />
-                            {declineEvents.length > 1 ? `${declineEvents.length} Rejections` : 'Rejected'}{atStr ? ` · ${atStr}` : ''}
+                            {(() => { const c = declineEvents.filter((e) => e.changes).length, r = declineEvents.length - c; return [r && `${r} Rework${r > 1 ? 's' : ''}`, c && `${c} New change${c > 1 ? 's' : ''}`].filter(Boolean).join(' · '); })()}{atStr ? ` · ${atStr}` : ''}
                           </div>
                         </div>
                       );
@@ -340,7 +340,7 @@ export default function XLR8StageFlow({ task, log, drawerElapsed = 0, onSkip }: 
                         <div style={{ width: 18, height: 18, borderRadius: '50%', background: isLast ? '#ef4444' : '#fca5a5', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, fontWeight: 800, color: '#fff', flexShrink: 0, marginTop: 1 }}>{ei + 1}</div>
                         <div style={{ flex: 1 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
-                            <span style={{ fontWeight: 700, color: isLast ? '#ef4444' : '#f87171' }}>Rejection {ei + 1}</span>
+                            <span style={{ fontWeight: 700, color: ev.changes ? '#3b82f6' : isLast ? '#ef4444' : '#f87171' }}>{ev.changes ? 'New changes' : 'Rework'} {ei + 1}</span>
                             {ev.actor_name && <span style={{ color: 'var(--ink-muted)' }}>by <strong style={{ color: 'var(--ink)' }}>{ev.actor_name}</strong></span>}
                             {atStr && <span style={{ color: 'var(--ink-muted)' }}>· {atStr}</span>}
                             {versionAfter[ei] != null && (

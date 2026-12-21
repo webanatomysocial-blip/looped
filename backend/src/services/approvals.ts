@@ -1,3 +1,4 @@
+import { sendBackMeta } from './sendBacks';
 import { getDB, createNotification, isNotifEnabled } from '../db';
 import { ServiceError, canManageTask } from './access';
 
@@ -427,6 +428,8 @@ export async function reviewApproval(actor: { id: number; role: string; name?: s
       acted_at: new Date(),
     });
 
+    // Why it was sent back: rework (counts against the person) or new changes (does not)
+    if (updates.rejected_at) { const m = sendBackMeta(body); await db('approvals').where({ id: approval.id }).update({ rejection_kind: m.back_kind, rejection_reason: m.back_reason ?? m.requested_by }).catch(() => {}); }
     res.json({ message: 'Updated', status: updates.status });
   return res.result;
 }
