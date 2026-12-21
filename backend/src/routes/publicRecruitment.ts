@@ -64,7 +64,7 @@ export const slugify = (t: string) => String(t ?? '').toLowerCase().normalize('N
 // Openings change when staff close or publish one: never let a browser or proxy keep an old list
 router.use('/jobs', (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 const shape = ({ role_name, ...j }: any) => ({ ...j, needs_portfolio: R.needsPortfolio(j.title, role_name) });
-router.get('/jobs', run(async () => (await openJobs().orderBy('j.id', 'desc')).map(shape).map((j: any) => ({ ...j, slug: slugify(j.title), deadline: j.deadline ? String(j.deadline).slice(0, 10) : null }))));
+router.get('/jobs', run(async () => (await openJobs().orderBy('j.id', 'desc')).map(shape).map((j: any) => ({ ...j, slug: slugify(j.title), deadline: j.deadline ? String(j.deadline).slice(0, 10) : null, apply_url: `${(process.env.PUBLIC_APP_URL || 'https://loooped.in').replace(/\/$/, '')}/careers/${slugify(j.title) || j.id}` }))));
 router.get('/jobs/:id', run(async (req) => {
   const key = String(req.params.id);
   // By the opening's id, else by its readable name (the newest open opening with that title)

@@ -96,6 +96,8 @@ app.use(
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   })
 );
+// Open roles are public and read-only: any site (the Web Anatomy website) may list them from the browser, without cookies
+app.get(['/api/public/careers/jobs', '/api/public/careers/jobs/:id'], cors({ origin: '*', credentials: false, methods: ['GET'] }));
 app.use(cors({
   origin: process.env.FRONTEND_URL || ['http://localhost:5173', 'https://agency.webanatomy.in'],
   credentials: true,
