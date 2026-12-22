@@ -75,7 +75,7 @@ export async function evaluatorMedia(db: Knex, actor: R.Actor, appId: number) {
   await R.audit(db, { application_id: appId, action: 'recording_opened', actor });
   const parts = JSON.parse(iv.segments || '[]').filter((s: any) => s.bytes > 0).map((s: any) => ({ segment: s.n, done: s.done, url: `/api/recruitment/media/${R.signMedia('recording', iv.id, s.n)}`,
     audio_url: s.audio ? `/api/recruitment/media/${R.signMedia('audio', iv.id, s.n)}` : null }));
-  return { status: iv.processing_status ?? null, final: iv.final_file ? `/api/recruitment/media/${R.signMedia('final', iv.id, 0)}` : null, parts, ...resume };
+  return { status: iv.processing_status ?? null, final: iv.final_file ? `/api/recruitment/media/${R.signMedia('final', iv.id, 0)}` : null, parts, ...resume, transcript: await (await import('./transcription')).transcriptFor(db, iv.id) };
 }
 
 // One evaluation: a 1–5 rating and a comment, optionally pinned to a moment of the video

@@ -929,6 +929,8 @@ async function buildAndVerify(db: Knex, ivId: number): Promise<string> {
     processing_status: status, verification: JSON.stringify(verification), verified_at: new Date(),
     final_file: final ? path.relative(dir, final) : null,
   });
+  // Transcript queued separately: its failures never change the recording's status
+  if (status !== 'failed' && parts.some((p) => p.file && p.probe.audio)) await (await import('./transcription')).enqueue(db, ivId).catch(() => console.error('[transcription] could not queue interview', ivId));
   return status;
 }
 
@@ -1242,6 +1244,7 @@ export async function purgeOldRecordings(db: Knex, now = new Date()): Promise<nu
   for (const r of old) {
     fs.rmSync(path.join(storageDir(), 'recordings', String(r.id)), { recursive: true, force: true });
     await db('rec_interviews').where({ id: r.id }).update({ recording_deleted_at: now });
+    await (await import('./transcription')).removeTranscript(db, r.id);
   }
   return old.length;
 }
@@ -1258,6 +1261,7 @@ export async function deleteCandidate(db: Knex, appId: number, actor: Actor | nu
     await trx('rec_applications').where({ id: appId }).update({ data_deleted_at: new Date() });
     if (iv) await trx('rec_interviews').where({ id: iv.id }).whereNull('recording_deleted_at').update({ recording_deleted_at: new Date(), final_file: null, processing_status: null });
   });
+  if (iv) await (await import('./transcription')).removeTranscript(db, iv.id);
   await log(db, { application_id: appId, action: 'data_deleted', actor, comment: 'Resume and interview recordings deleted' });
   const files = [path.join(resumeDir(), a.resume_file), ...(a.portfolio_file ? [path.join(resumeDir(), a.portfolio_file)] : []), ...(iv ? [path.join(storageDir(), 'recordings', String(iv.id))] : [])];
   for (const f of files) {
@@ -1276,6 +1280,7 @@ export async function deleteRecording(db: Knex, actor: Actor, interviewId: numbe
   const dir = path.join(storageDir(), 'recordings', String(iv.id));
   const freed = sizeOf(dir);
   await db('rec_interviews').where({ id: iv.id }).update({ recording_deleted_at: new Date(), final_file: null, processing_status: null });
+  await (await import('./transcription')).removeTranscript(db, iv.id);
   await log(db, { application_id: iv.application_id, action: 'recording_deleted', actor, comment: `${Math.round(freed / 1024)} KB` });
   fs.rmSync(dir, { recursive: true, force: true });
   return { freed_bytes: freed };

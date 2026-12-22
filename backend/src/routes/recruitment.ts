@@ -7,6 +7,7 @@ import { getDB } from '../db';
 import { authenticate, requireRoles, AuthRequest } from '../middleware/auth';
 import { sendServiceError, ServiceError } from '../services/access';
 import * as R from '../services/recruitment';
+import * as T from '../services/transcription';
 
 const router = Router();
 const run = (fn: (req: AuthRequest, res: Response) => Promise<unknown>, status = 200) => async (req: AuthRequest, res: Response) => {
@@ -234,7 +235,14 @@ router.get('/interviews/:id/recording-links', run(async (req) => {
   const parts = JSON.parse(iv.segments || '[]').filter((s: any) => s.bytes > 0).map((s: any) => ({ segment: s.n, done: s.done, url: `/api/recruitment/media/${R.signMedia('recording', iv.id, s.n)}`,
     audio_url: s.audio ? `/api/recruitment/media/${R.signMedia('audio', iv.id, s.n)}` : null }));
   // The joined recording (sound and video together, parts in order) once processing built it
-  return { status: iv.processing_status ?? null, final: iv.final_file ? `/api/recruitment/media/${R.signMedia('final', iv.id, 0)}` : null, parts };
+  return { status: iv.processing_status ?? null, final: iv.final_file ? `/api/recruitment/media/${R.signMedia('final', iv.id, 0)}` : null, parts, transcript: await T.transcriptFor(getDB(), iv.id) };
+}));
+// A failed or stale transcript is queued again (the recording itself is not touched)
+router.post('/interviews/:id/transcript/retry', requireRoles('admin'), run(async (req) => {
+  const iv = await getDB()('rec_interviews').where({ id: num(req.params.id) }).first('id', 'recording_deleted_at', 'processing_status');
+  if (!iv || iv.recording_deleted_at || !['verified', 'incomplete'].includes(iv.processing_status)) throw new ServiceError(409, 'There is no built recording to transcribe');
+  await T.enqueue(getDB(), iv.id);
+  return { status: 'pending' };
 }));
 
 // Interview integrity: admins decide (checked again in the service)

@@ -72,6 +72,22 @@ export function QuestionTrack({ questions, now, seek }: { questions: any[]; now:
     </div>
   );
 }
+// The locally made transcript, grouped by the question on screen; a time jumps the video there
+export function Transcript({ t, questions, seek, retry }: { t: any; questions: any[]; seek: (s: number) => void; retry?: () => void }) {
+  if (!t) return null;
+  if (t.status !== "completed") return <p className="rec-muted">Transcript: {t.status === "failed" ? `failed (${t.error || "unknown error"})` : "being prepared…"} {t.status === "failed" && retry && <button className="btn-secondary" onClick={retry}>Try again</button>}</p>;
+  if (!t.segments.length) return <p className="rec-muted">Transcript: no speech was heard.</p>;
+  const groups: { q: number | null; items: any[] }[] = [];
+  for (const s of t.segments) { const g = groups[groups.length - 1]; if (g && g.q === s.question) g.items.push(s); else groups.push({ q: s.question, items: [s] }); }
+  return (
+    <details className="rec-qtrack"><summary><b>Transcript</b> <span className="rec-muted">(made on our server, may contain errors)</span></summary>
+      {groups.map((g, i) => <div key={i} style={{ marginTop: 8 }}>
+        {g.q !== null && <div className="rec-qnow"><span className="rec-qnow-n">Question {g.q + 1}</span>{questions.find((q) => q.position === g.q)?.text}</div>}
+        <p style={{ margin: "4px 0", lineHeight: 1.6 }}>{g.items.map((s, j) => <span key={j}><button className="rec-qjump" onClick={() => seek(s.start)}>{mmss(s.start)}</button> {s.text} </span>)}</p>
+      </div>)}
+    </details>
+  );
+}
 // Staff asked to evaluate the recorded interview; they find it under My Interviews and rate it there
 function VideoEvaluators({ appId }: { appId: number }) {
   const [list, setList] = useState<{ id: number; name: string }[] | null>(null);
@@ -726,7 +742,7 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
               </div>
             )}
             {media && !iv.recording_deleted_at && (media.final
-              ? <><FinalVideo url={media.final} refresh={() => loadMedia(iv.id)} video={video} onTime={setNow} /><QuestionTrack questions={iv.questions ?? []} now={now} seek={seek} /></>
+              ? <><FinalVideo url={media.final} refresh={() => loadMedia(iv.id)} video={video} onTime={setNow} /><QuestionTrack questions={iv.questions ?? []} now={now} seek={seek} /><Transcript t={(media as any).transcript} questions={iv.questions ?? []} seek={seek} retry={user?.role === 'admin' ? async () => { await api.retryTranscript(iv.id); loadMedia(iv.id); } : undefined} /></>
               : media.parts.length > 0 && iv.processing_status !== 'processing' && <><p className="rec-muted">Not a verified recording: the uploaded parts as received.</p><Recording parts={media.parts} /></>)}
             <EvaluationNotes list={a.evaluations} videoNow={media?.final ? Math.floor(now) : null} seek={seek} save={saveEval} />
             {(iv.incidents?.length > 0 || iv.status === 'paused' || iv.integrity_status) && <IntegrityReview iv={iv} admin={user?.role === 'admin'} done={refresh} />}

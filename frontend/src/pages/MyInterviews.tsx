@@ -1,7 +1,7 @@
 // My Interviews: the final interviews this person takes. To do → evaluate (rating, recommendation, notes)
 // or, if it couldn't happen, report why. The admin makes the final decision.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FinalVideo, QuestionTrack, Recording } from './Recruitment';
+import { FinalVideo, QuestionTrack, Recording, Transcript } from './Recruitment';
 import { notify } from '../components/UI/dialogs';
 import Layout from '../components/Layout/Layout';
 import '../css/admin/UserManagement.css';
@@ -47,7 +47,7 @@ function VideoReview({ r, onDone }: { r: any; onDone: () => void }) {
         {media?.resume && r.has_resume && <a className="btn-secondary" href={media.resume} target="_blank" rel="noreferrer" style={{ textDecoration: 'none', marginBottom: 8, display: 'inline-block' }}>Open resume</a>}
         {!r.recording_available ? <p className="rec-muted">No recording available.</p>
           : !media ? <p className="rec-muted">Loading…</p>
-          : media.final ? <><FinalVideo url={media.final} refresh={load} video={video} onTime={setNow} /><QuestionTrack questions={r.questions} now={now} seek={seek} /></>
+          : media.final ? <><FinalVideo url={media.final} refresh={load} video={video} onTime={setNow} /><QuestionTrack questions={r.questions} now={now} seek={seek} /><Transcript t={media.transcript} questions={r.questions} seek={seek} /></>
           : media.parts.length ? <Recording parts={media.parts} /> : <p className="rec-muted">The recording is still being processed.</p>}
         {r.evaluations.map((e: any) => <p key={e.id} className="rec-muted">Your evaluation: {e.overall}/5 · {e.comments}</p>)}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>

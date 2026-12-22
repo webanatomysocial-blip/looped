@@ -8,7 +8,7 @@ import path from 'path';
 import { fixVideoTiming } from './mp4Timing';
 
 // Bundled with the app (npm ffmpeg-static), so no system install is needed; FFMPEG_PATH overrides it
-const ffmpegBin = (): string | null => {
+export const ffmpegBin = (): string | null => {
   const p = process.env.FFMPEG_PATH || (() => { try { return require('ffmpeg-static') as string; } catch { return null; } })();
   return p && fs.existsSync(p) ? p : null;
 };

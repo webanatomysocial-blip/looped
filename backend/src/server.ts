@@ -313,6 +313,8 @@ initDB()
     setInterval(() => require('./services/tasks').stopForgottenTimers(getDB()).catch(() => console.error('[timers] night stop failed')), 10 * 60_000).unref();
     // Recordings that were being built when the server stopped are built again (their uploaded chunks are kept)
     require('./services/recruitment').resumeProcessing(getDB()).catch(() => console.error('[recruitment] recording processing could not resume'));
+    // Interview transcripts (whisper.cpp, on this server): queued jobs, claimed with a lease so instances never collide
+    require('./services/transcription').startTranscriptionWorker(getDB(), require('./services/recruitment').recordingDir);
     scheduleWaitingReviewers(getDB()).catch((err) => console.error('[scheduler] Waiting reviews error:', err));
     httpServer.listen(PORT, () => console.log(`Agency API running on port ${PORT}`));
     httpServer.setTimeout(120000);

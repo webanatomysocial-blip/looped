@@ -545,6 +545,7 @@ export const recruitmentApi = {
   resumeLink: (id: number) => api.get(`/recruitment/applications/${id}/resume-link`),
   portfolioLink: (id: number) => api.get(`/recruitment/applications/${id}/portfolio-link`),
   recordingLinks: (interviewId: number) => api.get(`/recruitment/interviews/${interviewId}/recording-links`),
+  retryTranscript: (interviewId: number) => api.post(`/recruitment/interviews/${interviewId}/transcript/retry`),
   videoEvaluators: (appId: number) => api.get(`/recruitment/applications/${appId}/video-evaluators`),
   setVideoEvaluators: (appId: number, user_ids: number[]) => api.put(`/recruitment/applications/${appId}/video-evaluators`, { user_ids }),
   evaluate: (id: number, data: any) => api.post(`/recruitment/applications/${id}/evaluations`, data),
