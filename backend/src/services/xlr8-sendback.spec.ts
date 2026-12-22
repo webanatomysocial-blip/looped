@@ -69,3 +69,26 @@ test('the person a send-back reaches can accept it, or reject it; the manager ca
   assert.deepEqual([t.xlr8_stage_idx, Number(t.xlr8_assignee_id)], [1, U.b], 'back with the person who sent it');
   assert.equal((await db()('xlr8_ticket_log').where({ id: back.id }).first()).back_kind, 'cancelled');
 });
+
+test('halted, the manager changes the stage person, then resumes: the new person gets it, not the old one', async () => {
+  const x = await import('./xlr8');
+  const r: any = await createTicket(db(), who('m'), { title: 'Halt and edit', project_id: U.P, ticket_type_id: U.T, stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }, { stage_idx: 1, user_ids: [U.b], est_hours: 1 }] });
+  await x.requestHalt(db(), who('m'), r.id, { reason: 'priority_change' });
+  await x.decideHalt(db(), who('m'), r.id, { approve: true });
+  await x.updateStageAssignments(db(), who('m'), r.id, { stage_assignments: [{ stage_idx: 0, user_ids: [U.c], est_hours: 1 }, { stage_idx: 1, user_ids: [U.m], est_hours: 1, is_reviewer: true }] });
+  assert.equal((await db()('tasks').where({ id: r.id }).first()).xlr8_status, 'halted', 'editing stages keeps it halted');
+  await x.resumeHalt(db(), who('m'), r.id, { due_date: '2099-01-10' });
+  const t = await db()('tasks').where({ id: r.id }).first();
+  assert.equal(Number(t.xlr8_assignee_id), U.c);
+  assert.notEqual(t.xlr8_status, 'halted');
+});
+
+test('a new reviewer on the review stage the ticket is at gets it straight away', async () => {
+  const x = await import('./xlr8');
+  U.T2 = U.T2 ?? (await db()('xlr8_ticket_types').insert({ name: 'T2', stages: JSON.stringify([{ type: 'employee', category_name: 'Writer' }, { type: 'employee', category_name: 'Review', reviewer: true }]) }))[0];
+  U.m2 = U.m2 ?? (await db()('users').insert({ name: 'm2', email: 'm2@sb.t', password_hash: 'x', role: 'manager', pod: 'pod1' }))[0];
+  const r: any = await createTicket(db(), who('m'), { title: 'New reviewer', project_id: U.P, ticket_type_id: U.T2, stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }, { stage_idx: 1, user_ids: [U.m], est_hours: 1 }] });
+  await db()('tasks').where({ id: r.id }).update({ xlr8_stage_idx: 1, xlr8_status: 'pending_manager', xlr8_assignee_id: U.m, assigned_to: U.m });   // at the review stage
+  await x.updateStageAssignments(db(), who('m'), r.id, { stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }, { stage_idx: 1, user_ids: [U.m2], est_hours: 1 }] });
+  assert.equal(Number((await db()('tasks').where({ id: r.id }).first()).xlr8_assignee_id), U.m2);
+});

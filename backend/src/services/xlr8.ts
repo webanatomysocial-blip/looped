@@ -267,7 +267,7 @@ export async function creditRequester(db: Db, newId: number, old: any, actor: { 
 // (which keeps skipping, auto-starts pre-accepted people, and opens approvals). Returns true if it moved.
 export async function skipPastSkippedStage(db: Db, id: number, actor: any): Promise<boolean> {
   const ticket = await db('tasks').where({ id }).first();
-  if (!ticket?.ticket_type_id || ticket.crosspod_pods || ['completed', 'draft', 'pending_approval'].includes(ticket.xlr8_status)) return false;
+  if (!ticket?.ticket_type_id || ticket.crosspod_pods || ['completed', 'draft', 'pending_approval', 'halted'].includes(ticket.xlr8_status)) return false;   // a halted ticket waits for resume
   const { stages, finalApproval } = await loadType(db, ticket);
   const idx = ticket.xlr8_stage_idx ?? 0;
   if (idx >= stages.length || !(await fullySkippedIdxs(db, id)).has(idx)) return false;
@@ -694,6 +694,15 @@ export async function updateStageAssignments(db: Db, actor: Actor, id: number | 
       await db('task_sessions').where({ task_id: ticket.id }).whereNull('ended_at').update({ ended_at: new Date() });
       await db('tasks').where({ id: ticket.id }).update({ xlr8_assignee_id: cur.user_id, assigned_to: cur.user_id, xlr8_status: accepted ? 'in_progress' : 'pending_assignee', status: accepted ? 'in_progress' : 'todo' });
       await appendLog(ticket.id, actor, 'assigned', ticket.xlr8_status, accepted ? 'in_progress' : 'pending_assignee', `Stage ${currentStageIdx + 1} reassigned`);
+    }
+  }
+
+  // The review stage being worked on got a new reviewer: the ticket moves to them, or the old reviewer keeps it with no one able to review
+  if (curStage && ticket.xlr8_status === 'pending_manager' && (stageType(curStage) === 'manager' || rows.some(r => r.stage_idx === currentStageIdx && r.is_reviewer))) {
+    const cur = pickStageRow(rows.filter(r => r.stage_idx === currentStageIdx && r.user_id && !r.skipped));
+    if (cur && Number(cur.user_id) !== Number(ticket.xlr8_assignee_id)) {
+      await db('tasks').where({ id: ticket.id }).update({ xlr8_assignee_id: cur.user_id, assigned_to: cur.user_id });
+      await appendLog(ticket.id, actor, 'assigned', 'pending_manager', 'pending_manager', `Stage ${currentStageIdx + 1} review moved to a new reviewer`);
     }
   }
 
@@ -1435,14 +1444,19 @@ export async function resumeHalt(db: Db, actor: Actor, taskId: number | string, 
   if (actor.role !== 'admin') await requireManage(db, actor, taskId);
   const t = await db('tasks').where({ id: Number(taskId) }).first();
   const h = haltOf(t);
-  if (t?.xlr8_status !== 'halted' || !h?.prev) throw new ServiceError(409, 'This ticket is not halted');
+  if (h?.state !== 'halted') throw new ServiceError(409, 'This ticket is not halted');
   const due = String(body?.due_date ?? '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(due) || due < new Date().toISOString().slice(0, 10)) throw new ServiceError(400, 'Set a new deadline from today onwards');
   const time = /^\d{2}:\d{2}$/.test(String(body?.due_time ?? '')) ? String(body.due_time) : t.due_time;
-  await db('tasks').where({ id: t.id }).update({ ...h.prev, due_date: due, due_time: time, halt: null });
-  await appendLog(t.id, actor, 'resumed', 'halted', h.prev.xlr8_status, `New deadline ${due}${time ? ' ' + time : ''}`);
+  await db('tasks').where({ id: t.id }).update({ due_date: due, due_time: time, halt: null });
+  await appendLog(t.id, actor, 'resumed', 'halted', null, `New deadline ${due}${time ? ' ' + time : ''}`);
+  // Start the current stage afresh from today's assignments: the manager may have changed stages or people while it was halted
+  const fresh = await db('tasks').where({ id: t.id }).first();
+  const { stages, finalApproval } = await loadType(db, fresh);
+  await advanceToStage(db, fresh, stages, finalApproval, Number(fresh.xlr8_stage_idx ?? 0), actor, 'halted');
   await replan(db, t.id);   // stage dates move to fit the new deadline
-  const back = Number(h.prev.xlr8_assignee_id || h.prev.assigned_to);
+  const now = await db('tasks').where({ id: t.id }).first('xlr8_assignee_id');
+  const back = Number(now?.xlr8_assignee_id || h.prev?.xlr8_assignee_id);
   for (const u of new Set([back, Number(h.by)].filter(Boolean))) if (u !== actor.id)
     await createNotification(u, `"${t.title}" is resumed. New deadline: ${due}${time ? ' ' + time : ''}`, 'task', t.project_id);
   return { ok: true };
