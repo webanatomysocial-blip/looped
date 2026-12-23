@@ -52,7 +52,7 @@ export default function Login() {
       <div className="login-art">
         <div className="login-brand"><Knot size={48} /> Loooped</div>
         <Knot className="login-art__knot" size="100%" colors={['#ffdd00', '#fff', '#878787']} draw tickets={5} />
-        <h1>Keep every ticket in the loop.</h1>
+        <h1>One place for all your work.</h1>
       </div>
       <div className="login-card">
         <div className="login-panel">

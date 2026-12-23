@@ -25,8 +25,17 @@ const dayLabel = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleD
 const Badge = ({ s }: { s: string }) => <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 12, fontWeight: 700, color: STATUS_COLOUR[s] === '#ffdd00' ? '#000' : '#fff', background: STATUS_COLOUR[s] ?? '#666' }}>{STATUS_LABEL[s] ?? s}</span>;
 
 // Calendar and count colours: Loop's palette
-const CAL: Record<string, string> = { present: 'var(--green)', late: 'var(--yellow)', half_day: '#878787', absent: 'var(--red)', wfh: '#333', holiday: '#ffee80', leave: '#ccc' };
-const tint = (c: string, pct = 18) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
+// One look per status, used by the day, its legend swatch and the totals, so they always match
+const look = (background: string, borderColor: string, color: string) => ({ background, borderColor, color });
+const CAL: Record<string, ReturnType<typeof look>> = {
+  present: look('#d5e6dd', '#9cc3ae', '#1f7a4d'),
+  late: look('#ffdd00', '#e0c200', '#000'),
+  half_day: look('linear-gradient(135deg, #bdbdbd 50%, #fff 50%)', '#878787', '#000'),
+  absent: look('#f6d9d9', '#dd9393', '#c62828'),
+  wfh: look('#fff', '#222', '#222'),
+  holiday: look('var(--dark)', '#222', '#fff'),
+  leave: look('#ddd', '#bbb', '#333'),
+};
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const pad = (n: number) => String(n).padStart(2, '0');
 const prettyDate = (d: string) => fmtDate(d);
@@ -171,7 +180,7 @@ export default function Attendance() {
               <div className="att-head">
                 <h3>{now.toLocaleString(undefined, { month: 'long' })} {year}</h3>
                 <div className="att-legend">
-                  {[['present', 'Present'], ['late', 'Late'], ['half_day', 'Half day'], ['absent', 'Absent'], ['wfh', 'Work from home'], ['holiday', 'Holiday'], ['leave', 'On leave']].map(([k, l]) => <span key={k}><i className="att-dot" style={{ background: CAL[k] }} />{l}</span>)}
+                  {[['present', 'Present'], ['late', 'Late'], ['half_day', 'Half day'], ['absent', 'Absent'], ['wfh', 'Work from home'], ['holiday', 'Holiday'], ['leave', 'On leave']].map(([k, l]) => <span key={k}><i className="att-dot" style={CAL[k]} />{l}</span>)}
                 </div>
               </div>
               <div className="att-cal">
@@ -184,7 +193,7 @@ export default function Attendance() {
                   return (
                     <button key={i} type="button" disabled={!fixable}
                       className={`att-cal__cell att-cal__cell--day${fixable ? ' att-cal__cell--click' : ''}${ds === todayIso ? ' att-cal__cell--today' : ''}`}
-                      style={c ? { background: tint(c), borderColor: tint(c, 35), color: c } : status === 'weekend' ? { opacity: 0.45 } : undefined}
+                      style={c ?? (status === 'weekend' ? { opacity: 0.45 } : undefined)}
                       title={`${fmtDate(ds)}${status === 'holiday' ? `: ${holidayOn(ds)?.name}` : status === 'leave' ? ': on leave' : fixable ? `: ${STATUS_LABEL[status]} · click to request a correction` : ''}`}
                       onClick={() => fixable && openCorrection(ds)}>{day}</button>
                   );
@@ -192,7 +201,7 @@ export default function Attendance() {
               </div>
               <div className="att-counts">
                 {[['present', 'Present'], ['late', 'Late'], ['absent', 'Absent'], ['wfh', 'Work from home']].map(([k, l]) => (
-                  <div key={k} className="att-count" style={{ background: tint(CAL[k], 12) }}><b>{count(k)}</b><small>{l}</small></div>
+                  <div key={k} className="att-count" style={CAL[k]}><b>{count(k)}</b><small>{l}</small></div>
                 ))}
               </div>
             </section>

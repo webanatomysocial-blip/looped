@@ -210,18 +210,28 @@ test('import: HRMS user fields fill mapped profiles; personal fields merged encr
 });
 
 // Profile setup: self-fill only empty fields, strict formats, completion list
-test('profile setup: fills only empty fields, checks formats, lists what is missing', async () => {
+test('profile setup: a person fills in and corrects their own details, never job fields; formats checked', async () => {
   const before = (await call('emp', 'GET', '/api/employees/me/completion')).json;
   assert.equal(before.complete, false);
   assert.ok(before.missing.some((m: any) => m.key === 'avatar') && before.missing.some((m: any) => m.key === 'doc:PAN card (front)'));
   assert.ok(!before.missing.some((m: any) => m.key === 'pan'), 'PAN already on file');
   assert.equal((await call('emp', 'PUT', '/api/employees/me/profile', { aadhaar: '1234' })).status, 400, 'bad Aadhaar refused');
   assert.equal((await call('emp', 'PUT', '/api/employees/me/profile', { bank_ifsc: 'HDFC1234567' })).status, 400, 'bad IFSC refused');
-  const panBefore = decryptSensitive(U.emp, (await db()('hr_employee_profiles').where({ user_id: U.emp }).first()).sensitive_enc).pan;
-  const r = await call('emp', 'PUT', '/api/employees/me/profile', { pan: 'QQQQQ1111Q', aadhaar: '2345 6789 0123', bank_ifsc: 'hdfc0001234' });
+  await db()('hr_employee_profiles').where({ user_id: U.emp }).update({ bank_details_verified: true });
+  const jobBefore = (await db()('hr_employee_profiles').where({ user_id: U.emp }).first()).employee_code;
+  await call('emp', 'PUT', '/api/employees/me/profile', { address: '1 Test Street' });
+  assert.ok((await db()('hr_employee_profiles').where({ user_id: U.emp }).first()).bank_details_verified, 'other edits leave the bank check alone');
+  const r = await call('emp', 'PUT', '/api/employees/me/profile', { pan: 'QQQQQ1111Q', aadhaar: '2345 6789 0123', bank_ifsc: 'hdfc0001234', employee_code: 'HACK', bank_details_verified: true });
   assert.equal(r.status, 200);
-  const s = decryptSensitive(U.emp, (await db()('hr_employee_profiles').where({ user_id: U.emp }).first()).sensitive_enc);
-  assert.equal(s.pan, panBefore, 'a value already on file is never replaced by the person');
+  const row = await db()('hr_employee_profiles').where({ user_id: U.emp }).first();
+  const s = decryptSensitive(U.emp, row.sensitive_enc);
+  const panBefore = 'QQQQQ1111Q';
+  assert.equal(s.pan, panBefore, 'the person can correct a value already on file');
+  assert.equal(s.address, '1 Test Street', 'fields not sent stay as they were');
+  assert.equal(row.employee_code, jobBefore, 'job fields are never changed here');
+  assert.ok(!row.bank_details_verified, 'changed bank details need checking again');
+  assert.equal((await call('emp', 'PUT', '/api/employees/me/profile', { pan: '' })).status, 400, 'required details cannot be emptied');
+  assert.equal((await call('emp', 'PUT', '/api/employees/me/profile', { address: '' })).status, 200, 'optional ones can');
   assert.equal(s.aadhaar, '234567890123'); assert.equal(s.bank_ifsc, 'HDFC0001234');
   // A manager's form sending back masked values never overwrites the real ones
   await call('mgr', 'PUT', `/api/employees/${U.emp}`, { pan: '••••••5678Y', department: 'SEO' });

@@ -1,5 +1,5 @@
 // Profile setup: the details and ID photos each person still has to give. Anything already on file is shown as done
-// and can't be changed here (HR changes those). ID photos: camera or upload, made to fit 1 MB, stored encrypted.
+// and is corrected in Employee details below. ID photos: camera or upload, made to fit 1 MB, stored encrypted.
 import { useEffect, useRef, useState } from 'react';
 import { RiCameraLine, RiUploadLine, RiCheckLine, RiTimeLine } from 'react-icons/ri';
 import { employeesApi, hrSelfApi } from '../../services/api';
@@ -103,7 +103,7 @@ export default function ProfileSetup({ userId, onAddPhoto }: { userId: number; o
         <div><b>Profile setup</b><span>{state.complete ? 'Complete. Thank you.' : `${done} of ${state.total} done`}</span></div>
         <div className="ps-setup__bar"><span style={{ width: `${(done / state.total) * 100}%` }} /></div>
       </div>
-      <p className="page-subtitle" style={{ margin: '0 0 14px' }}>Your ID and bank details are encrypted and only you and HR (admins) can see them in full. Details already on file can only be changed by HR.</p>
+      <p className="page-subtitle" style={{ margin: '0 0 14px' }}>Your ID and bank details are encrypted and only you and HR (admins) can see them in full. To correct something already on file, use Edit further down.</p>
 
       <div className="ps-row">
         <span className="ps-row__l">Profile photo</span>

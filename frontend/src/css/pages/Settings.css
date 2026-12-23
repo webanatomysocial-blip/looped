@@ -309,3 +309,17 @@
 @media (max-width: 700px) { .ps-wrap { padding: 0 14px; } }
 .ps-banner { flex-wrap: wrap; } .ps-banner > button { width: 100%; }
 }
+
+/* Employee details: one card per group, edited in place */
+.emp-group { margin-bottom: 14px; padding: 20px 22px; border: 1px solid var(--sand-border); border-radius: 20px; background: var(--bg); }
+.emp-group.is-open { background: #fff; border-color: #000; box-shadow: 0 0 0 3px #ffdd00; }
+.emp-group header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 16px; }
+.emp-group header i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 14px; background: #ffdd00; color: #000; }
+.emp-group h4 { flex: 1; margin: 0; font-size: 18px; letter-spacing: -.02em; }
+.emp-group header > span { font-size: 13px; color: var(--ink-muted); }
+.emp-group header button { display: inline-flex; align-items: center; gap: 6px; }
+.emp-group__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 16px; margin: 0; }
+.emp-group dt { font-size: 13px; color: var(--ink-muted); } .emp-group dd { margin: 2px 0 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.emp-group > .page-subtitle { margin: 12px 0 0; }
+.emp-group__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.emp-group__actions .btn-primary { background: #ffdd00; color: #000; }

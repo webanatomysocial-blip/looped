@@ -106,26 +106,31 @@ router.get('/setup-overview', requireRoles('admin'), async (_req: AuthRequest, r
 router.get('/me/completion', async (req: AuthRequest, res: Response) => {
   try { res.json(await profileCompletion(getDB(), req.user!.id)); } catch (e) { fail(res, e, 'Could not check your profile'); }
 });
-// A person fills in their own details. Only empty fields: anything already on file stays as it is (HR changes those)
+// A person fills in and corrects their own personal, statutory and bank details. Job fields stay with HR.
 router.put('/me/profile', async (req: AuthRequest, res: Response) => {
   const db = getDB(); const id = req.user!.id; const b = req.body ?? {};
   try {
     const sens: Record<string, string | null> = {};
-    for (const [f] of SETUP_FIELDS) if (b[f] != null && String(b[f]).trim() !== '') {
-      try { sens[f] = normalise(f, String(b[f]).trim().slice(0, 255)); } catch (e: any) { res.status(400).json({ error: e.message }); return; }
+    for (const f of HR_SENSITIVE_FIELDS) if (f in b) {
+      const v = String(b[f] ?? '').trim().slice(0, f === 'address' ? 2000 : 255) || null;
+      const needed = SETUP_FIELDS.find(([k]) => k === f);
+      if (!v && needed) { res.status(400).json({ error: `${needed[1]} can't be empty` }); return; }
+      if (f === 'dob' && v && !DATE_RE.test(v)) { res.status(400).json({ error: 'Date of birth must be YYYY-MM-DD' }); return; }
+      try { sens[f] = normalise(f, v); } catch (e: any) { res.status(400).json({ error: e.message }); return; }
     }
     if (!Object.keys(sens).length) { res.status(400).json({ error: 'Nothing to save' }); return; }
     let saved: string[] = [];
     await db.transaction(async (trx) => {
       const profile = await trx('hr_employee_profiles').where({ user_id: id }).forUpdate().first();
       const cur = decryptSensitive(id, profile?.sensitive_enc);
-      const add = Object.fromEntries(Object.entries(sens).filter(([k]) => !cur[k]));
-      saved = Object.keys(add);
+      saved = Object.keys(sens).filter((k) => (cur[k as keyof typeof cur] ?? null) !== sens[k]);
       if (!saved.length) return;
-      const enc = encryptSensitive(id, { ...cur, ...add });
-      if (profile) await trx('hr_employee_profiles').where({ user_id: id }).update({ sensitive_enc: enc, updated_at: trx.fn.now() });
-      else await trx('hr_employee_profiles').insert({ user_id: id, joining_date: new Date().toISOString().slice(0, 10), sensitive_enc: enc });
+      const upd: Record<string, unknown> = { sensitive_enc: encryptSensitive(id, { ...cur, ...sens }) };
+      if (saved.some((k) => k.startsWith('bank_'))) upd.bank_details_verified = false;   // HR checks changed bank details again
+      if (profile) await trx('hr_employee_profiles').where({ user_id: id }).update({ ...upd, updated_at: trx.fn.now() });
+      else await trx('hr_employee_profiles').insert({ user_id: id, joining_date: new Date().toISOString().slice(0, 10), ...upd });
     });
+    // Field names only: the audit log never holds the values
     if (saved.length) await audit('user', 'update', await db('users').where({ id }).first('id', 'name'), req.user!, { change: 'profile_setup', fields: saved.sort() });
     res.json(await profileCompletion(db, id));
   } catch (e) { fail(res, e, 'Could not save your details'); }

@@ -38,6 +38,7 @@ export default function Settings() {
   const { user, refreshUser } = useAuth();
   // ?section=employee opens a tab directly (the profile setup prompt links here)
   const [section, setSection] = useState<Section>(() => (new URLSearchParams(window.location.search).get('section') as Section) || 'profile');
+  const [setupKey, setSetupKey] = useState(0);
   const [avatarUploading, setAvatarUploading] = useState(false);
   const [avatarError, setAvatarError] = useState('');
   const avatarInputRef = useRef<HTMLInputElement>(null);
@@ -259,8 +260,8 @@ export default function Settings() {
             {section === 'employee' && user && user.role !== 'client' && (
               <div className="stg-panel card">
                 <h3 className="stg-panel__title">Employee details</h3>
-                <ProfileSetup userId={user.id} onAddPhoto={() => setSection('profile')} />
-                <MyEmployeeDetails userId={user.id} isAdmin={user.role === 'admin'} />
+                <ProfileSetup key={setupKey} userId={user.id} onAddPhoto={() => setSection('profile')} />
+                <MyEmployeeDetails userId={user.id} isAdmin={user.role === 'admin'} onSaved={() => setSetupKey((n) => n + 1)} />
               </div>
             )}
 
