@@ -1,5 +1,5 @@
 // Right-edge "Explore new features" tab, plus a one-time guide the first time someone opens each new module.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { RiSparkling2Line, RiCloseLine, RiArrowRightSLine } from 'react-icons/ri';
 import { useAuth } from '../../contexts/AuthContext';
@@ -44,6 +44,14 @@ export default function ExploreFeatures() {
   const [open, setOpen] = useState(false);
   const [shown, setShown] = useState<F | null>(null);
   const [, bump] = useState(0);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', away); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', esc); };
+  }, [open]);
   if (!user || !STAFF.includes(user.role)) return null;
   const mine = FEATURES.filter((f) => f.roles.includes(user.role));
   const auto = mine.find((f) => matches(f, pathname, search) && !localStorage.getItem(seenKey(user.id, f.key)));
@@ -53,27 +61,28 @@ export default function ExploreFeatures() {
 
   return (
     <>
-      {listed.length > 0 && <button type="button" className="xf-tab" onClick={() => setOpen(!open)} aria-expanded={open}><RiSparkling2Line aria-hidden /> Explore new features</button>}
-      {open && listed.length > 0 && (
-        <aside className="xf-panel" aria-label="New features">
+      {listed.length > 0 && <div ref={box} className={open ? 'xf is-open' : 'xf'}>
+        <button type="button" className="xf-tab" aria-label={open ? 'Close new features' : 'Explore new features'} onClick={() => setOpen(!open)} aria-expanded={open}>{open ? <RiCloseLine aria-hidden /> : <RiSparkling2Line aria-hidden />}<span>Explore new features</span></button>
+        {/* stays on the page while closed (hidden), so closing can animate too */}
+        <aside className="xf-panel" aria-label="New features" aria-hidden={!open}>
           <header><b>New features</b><button type="button" className="xf-x" onClick={() => setOpen(false)} aria-label="Close"><RiCloseLine /></button></header>
           {listed.map((f) => (
             <div key={f.key} className="xf-item">
               <button type="button" className="xf-go" onClick={() => { setOpen(false); navigate(f.to); }}>
                 <span><b>{f.title}</b>{!localStorage.getItem(seenKey(user.id, f.key)) && <em>New</em>}<small>{f.blurb}</small></span><RiArrowRightSLine aria-hidden />
               </button>
-              <button type="button" className="xf-guide" onClick={() => setShown(f)}>Guide</button>
+              <button type="button" className="xf-guide" onClick={() => { setOpen(false); setShown(f); }}>Guide</button>
             </div>
           ))}
         </aside>
-      )}
+      </div>}
       {guide && (
         <Modal title={`Guide: ${guide.title}`} onClose={close} size="sm">
           <p className="xf-blurb">{guide.blurb}</p>
           <ol className="xf-steps">{guide.steps.map((s) => <li key={s}>{s}</li>)}</ol>
           <div className="xf-actions">
-            {!matches(guide, pathname, search) && <button type="button" className="btn btn-secondary" onClick={() => { close(); navigate(guide.to); }}>Open {guide.title}</button>}
-            <button type="button" className="btn btn-primary" onClick={close}>Got it</button>
+            {!matches(guide, pathname, search) && <button type="button" className="btn-secondary" onClick={() => { close(); navigate(guide.to); }}>Open {guide.title}</button>}
+            <button type="button" className="btn-primary" onClick={close}>Got it</button>
           </div>
         </Modal>
       )}

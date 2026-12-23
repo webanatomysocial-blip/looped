@@ -34,21 +34,21 @@ export default function SendBackStagePicker({ ticketId, value, onChange }: { tic
               type="button"
               onClick={() => onChange(s.idx)}
               style={{
-                display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderRadius: 10, cursor: 'pointer', textAlign: 'left',
-                border: `1.5px solid ${active ? 'var(--red)' : 'var(--sand-border, #e5e7eb)'}`,
-                background: active ? 'rgba(220,38,38,0.06)' : 'transparent',
+                display: 'flex', alignItems: 'center', gap: 10, padding: '8px 12px', borderRadius: 12, cursor: 'pointer', textAlign: 'left',
+                border: `1px solid ${active ? 'var(--red)' : 'var(--sand-border, #eee)'}`,
+                background: active ? 'rgba(198,40,40,0.06)' : 'transparent',
               }}
             >
-              <span style={{ width: 22, height: 22, borderRadius: 99, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 800, background: active ? 'var(--red)' : 'var(--bg-sand, #f1f5f9)', color: active ? '#fff' : 'var(--ink-muted)' }}>{s.idx + 1}</span>
+              <span style={{ width: 22, height: 22, borderRadius: 99, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, background: active ? 'var(--red)' : 'var(--bg-sand, #f2f2f2)', color: active ? '#fff' : 'var(--ink-muted)' }}>{s.idx + 1}</span>
               <span style={{ flex: 1 }}>
                 <span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>{s.name}</span>
-                <span style={{ display: 'block', fontSize: 11, color: 'var(--ink-muted)' }}>{s.assignee ?? 'Unassigned — manager will assign'}</span>
+                <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-muted)' }}>{s.assignee ?? 'Unassigned — manager will assign'}</span>
               </span>
             </button>
           );
         })}
       </div>
-      <p style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 6 }}>Work restarts at this stage and moves through every stage after it again.</p>
+      <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 6 }}>Work restarts at this stage and moves through every stage after it again.</p>
     </div>
   );
 }

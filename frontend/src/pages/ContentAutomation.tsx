@@ -1,3 +1,4 @@
+import PageIcon from '../components/Layout/PageIcon';
 import { useState, useRef, KeyboardEvent } from 'react';
 import { RiSparklingLine, RiCloseLine, RiFileCopyLine, RiCheckLine, RiRefreshLine } from 'react-icons/ri';
 import Layout from '../components/Layout/Layout';
@@ -82,10 +83,15 @@ export default function ContentAutomation() {
     <Layout>
       <div className="page-wrap">
         
-        <div className="ca-page">
-          <div className="ca-page__left">
+        <div className="page-head">
+          <PageIcon />
+          <div>
             <h2 className="page-title">Content Automation</h2>
             <p className="page-subtitle">Enter keywords and let AI generate ready-to-use content.</p>
+          </div>
+        </div>
+        <div className="ca-page">
+          <div className="card ca-page__left">
 
             {/* Keywords */}
             <div className="ca-section">

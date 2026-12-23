@@ -20,10 +20,10 @@ const LEVELS: Record<Platform, string[]> = {
 };
 const TABS: { key: Platform; label: string }[] = [{ key: 'google', label: 'Google Ads' }, { key: 'meta', label: 'Meta Ads' }, { key: 'linkedin', label: 'LinkedIn Ads' }];
 const STATUS_STYLE: Record<Status, { bg: string; color: string }> = {
-  draft: { bg: 'rgba(148,163,184,0.18)', color: '#475569' },
-  active: { bg: 'rgba(34,197,94,0.14)', color: '#15803d' },
-  paused: { bg: 'rgba(245,158,11,0.14)', color: '#b45309' },
-  archived: { bg: 'rgba(100,116,139,0.12)', color: '#64748b' },
+  draft: { bg: 'rgba(0,0,0,0.18)', color: '#5a5a5a' },
+  active: { bg: 'rgba(31,122,77,0.14)', color: '#1f7a4d' },
+  paused: { bg: 'rgba(255,221,0,0.14)', color: '#000' },
+  archived: { bg: 'rgba(0,0,0,0.12)', color: '#5a5a5a' },
 };
 const OBJECTIVES: Record<Platform, string[]> = {
   google: ['Sales', 'Leads', 'Website traffic', 'Brand awareness', 'App promotion', 'Local store visits'],
@@ -43,7 +43,7 @@ const errMsg = (e: any, fallback: string) => e?.response?.data?.error || fallbac
 
 function StatusBadge({ status }: { status: Status }) {
   const s = STATUS_STYLE[status] || STATUS_STYLE.draft;
-  return <span style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', padding: '2px 8px', borderRadius: 99, background: s.bg, color: s.color, flexShrink: 0 }}>{status}</span>;
+  return <span style={{ fontSize: 11, fontWeight: 700, textTransform: 'capitalize', padding: '2px 8px', borderRadius: 99, background: s.bg, color: s.color, flexShrink: 0 }}>{status}</span>;
 }
 
 // Uploaded assets are behind auth, so fetch them as a blob for <img>/<video>
@@ -65,16 +65,16 @@ function AdPreview({ e }: { e: Partial<Entity> }) {
   const host = (() => { try { return e.destination_url ? new URL(e.destination_url).hostname : ''; } catch { return ''; } })();
   return (
     <div>
-      <p style={{ fontSize: 10.5, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', margin: '0 0 6px' }}>Internal preview · not how the platform renders it</p>
-      <div style={{ border: '1px solid var(--sand-border)', borderRadius: 10, overflow: 'hidden', background: 'var(--surface, #fff)', maxWidth: 320 }}>
+      <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', margin: '0 0 6px' }}>Internal preview · not how the platform renders it</p>
+      <div style={{ border: '1px solid var(--sand-border)', borderRadius: 12, overflow: 'hidden', background: 'var(--surface, #fff)', maxWidth: 320 }}>
         {e.primary_text && <p style={{ fontSize: 12.5, padding: '10px 12px 6px', margin: 0, whiteSpace: 'pre-wrap', color: 'var(--ink)' }}>{e.primary_text}</p>}
         <AssetMedia assetId={e.asset_id ?? null} url={e.asset_url ?? null} style={{ width: '100%', maxHeight: 200, display: 'block', background: '#0001' }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'rgba(148,163,184,0.08)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'rgba(0,0,0,0.08)' }}>
           <div style={{ flex: 1, minWidth: 0 }}>
-            {host && <p style={{ fontSize: 10.5, color: 'var(--ink-muted)', margin: 0, textTransform: 'uppercase' }}>{host}</p>}
+            {host && <p style={{ fontSize: 11, color: 'var(--ink-muted)', margin: 0 }}>{host}</p>}
             <p style={{ fontSize: 13, fontWeight: 700, margin: 0, color: 'var(--ink)' }}>{e.headline || <span style={{ color: 'var(--ink-muted)', fontWeight: 400 }}>No headline yet</span>}</p>
           </div>
-          {e.cta && <span style={{ fontSize: 11.5, fontWeight: 700, padding: '5px 10px', borderRadius: 6, background: 'rgba(148,163,184,0.25)', color: 'var(--ink)', whiteSpace: 'nowrap' }}>{e.cta}</span>}
+          {e.cta && <span style={{ fontSize: 12, fontWeight: 700, padding: '5px 10px', borderRadius: 8, background: 'rgba(0,0,0,0.25)', color: 'var(--ink)', whiteSpace: 'nowrap' }}>{e.cta}</span>}
         </div>
       </div>
     </div>
@@ -227,7 +227,7 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
     try { await api.delete(`/ads/metrics/${id}`); await load(); } catch (e) { setMError(errMsg(e, "Couldn't delete")); }
   };
 
-  const iconBtn: React.CSSProperties = { background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-muted)', padding: 4, display: 'inline-flex', borderRadius: 6 };
+  const iconBtn: React.CSSProperties = { background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-muted)', padding: 4, display: 'inline-flex', borderRadius: 8 };
 
   const renderRow = (e: Entity, depth: number): React.ReactNode => {
     if (!visible.has(e.id)) return null;
@@ -250,18 +250,18 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
             </button>
           ) : (
             <span style={{ width: 23, display: 'inline-flex', justifyContent: 'center' }}>
-              <AssetMedia assetId={e.asset_id} url={e.asset_url} style={{ width: 22, height: 22, borderRadius: 4 }} />
+              <AssetMedia assetId={e.asset_id} url={e.asset_url} style={{ width: 22, height: 22, borderRadius: 8 }} />
             </span>
           )}
           <div style={{ flex: '1 1 220px', minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <span style={{ fontSize: 10.5, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>{labels[e.level - 1]}</span>
+              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)' }}>{labels[e.level - 1]}</span>
               <button type="button" onClick={() => openEdit(e)} style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13.5, fontWeight: 600, color: 'var(--ink)', textAlign: 'left' }}>{e.name}</button>
               <StatusBadge status={e.status} />
-              {e.level < 3 && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{kids.length} {kids.length === 1 ? labels[e.level] : `${labels[e.level]}s`}</span>}
-              {m.length > 0 && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>· {m.length} metric {m.length === 1 ? 'entry' : 'entries'}</span>}
+              {e.level < 3 && <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{kids.length} {kids.length === 1 ? labels[e.level] : `${labels[e.level]}s`}</span>}
+              {m.length > 0 && <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>· {m.length} metric {m.length === 1 ? 'entry' : 'entries'}</span>}
             </div>
-            {summary && <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>{summary}</div>}
+            {summary && <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{summary}</div>}
             {(() => {
               const r = reportRows.find(x => x.entity_id === e.id);
               if (!r) return null;
@@ -277,7 +277,7 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
           </div>
           <div style={{ display: 'flex', gap: 2, flexWrap: 'wrap' }}>
             {canEdit && e.level < 3 && e.status !== 'archived' && (
-              <button type="button" className="btn-ghost" style={{ fontSize: 11.5, padding: '3px 8px' }} onClick={() => openCreate((e.level + 1) as 2 | 3, e.id)}>
+              <button type="button" className="btn-secondary btn-sm" onClick={() => openCreate((e.level + 1) as 2 | 3, e.id)}>
                 <Plus size={12} /> {labels[e.level]}
               </button>
             )}
@@ -287,7 +287,7 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
             {canEdit && (e.status === 'archived'
               ? <button type="button" style={iconBtn} title="Restore as paused" aria-label="Restore" onClick={() => setStatus(e, 'paused')}><ArchiveRestore size={14} /></button>
               : <button type="button" style={iconBtn} title="Archive" aria-label="Archive" onClick={() => setStatus(e, 'archived')}><Archive size={14} /></button>)}
-            {canDelete && <button type="button" style={{ ...iconBtn, color: '#dc2626' }} title="Delete" aria-label="Delete" onClick={() => askDelete(e)}><Trash2 size={14} /></button>}
+            {canDelete && <button type="button" style={{ ...iconBtn, color: '#c62828' }} title="Delete" aria-label="Delete" onClick={() => askDelete(e)}><Trash2 size={14} /></button>}
           </div>
         </div>
         {form?.mode === 'edit' && form.data.id === e.id && formPanel(depth)}
@@ -317,7 +317,7 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
   const lvl = form?.level;
   const parentChoices = form && form.level > 1 ? mine.filter(e => e.level === form.level - 1 && (e.status !== 'archived' || e.id === form.parent_id)) : [];
 
-  const panelStyle = (depth: number): React.CSSProperties => ({ margin: `8px 0 10px ${depth * 22}px`, border: '1px solid var(--sand-border)', borderRadius: 10, background: 'var(--surface, #fff)', overflow: 'hidden' });
+  const panelStyle = (depth: number): React.CSSProperties => ({ margin: `8px 0 10px ${depth * 22}px`, border: '1px solid var(--sand-border)', borderRadius: 12, background: 'var(--surface, #fff)', overflow: 'hidden' });
       const formPanel = (depth: number) => form && f && lvl && (
         <div style={panelStyle(depth)}>
           <div>
@@ -407,7 +407,7 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
               </div>
               {lvl === 3 && <AdPreview e={f} />}
             </div>
-            {formError && <p role="alert" style={{ margin: '0 16px', color: '#dc2626', fontSize: 13 }}>{formError}</p>}
+            {formError && <p role="alert" style={{ margin: '0 16px', color: '#c62828', fontSize: 13 }}>{formError}</p>}
             <div style={{ padding: '10px 16px 14px', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" className="btn-ghost" onClick={() => setForm(null)}>Cancel</button>
               {canEdit && <button type="button" className="btn-primary" onClick={save} disabled={saving || uploading}>{saving ? 'Saving…' : form.mode === 'create' ? `Create ${labels[lvl - 1]}` : 'Save changes'}</button>}
@@ -420,7 +420,7 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
         const parts = Object.entries(confirmDel.impact.children).map(([l, n]) => `${n} ${n === 1 ? lv[Number(l) - 1] : lv[Number(l) - 1] + 's'}`);
         if (confirmDel.impact.metrics) parts.push(`${confirmDel.impact.metrics} metric ${confirmDel.impact.metrics === 1 ? 'entry' : 'entries'}`);
         return (
-          <div style={{ ...panelStyle(depth), borderColor: 'rgba(220,38,38,0.4)' }}>
+          <div style={{ ...panelStyle(depth), borderColor: 'rgba(198,40,40,0.4)' }}>
             <div>
               <div style={{ padding: '12px 16px 0' }}><h3 style={{ fontSize: 14, fontWeight: 700, margin: 0, color: 'var(--ink)' }}>Delete “{confirmDel.e.name}”?</h3></div>
               <div style={{ padding: '10px 16px', fontSize: 13, color: 'var(--ink)', lineHeight: 1.6 }}>
@@ -430,7 +430,7 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
               <div style={{ padding: '10px 16px 14px', display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
                 <button type="button" className="btn-ghost" onClick={() => setConfirmDel(null)}>Cancel</button>
                 {confirmDel.e.status !== 'archived' && <button type="button" className="btn-secondary" onClick={() => { setStatus(confirmDel.e, 'archived'); setConfirmDel(null); }}>Archive instead</button>}
-                <button type="button" className="btn-primary" style={{ background: '#dc2626', borderColor: '#dc2626' }} onClick={doDelete}>Delete permanently</button>
+                <button type="button" className="btn-danger" onClick={doDelete}>Delete permanently</button>
               </div>
             </div>
           </div>
@@ -461,8 +461,8 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
                         <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtNum(m.leads)}</td>
                         <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{m.cost != null && m.leads ? fmtCur(Number(m.cost) / Number(m.leads)) : fmtCur(m.cost_per_lead)}</td>
                         <td style={{ textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtCur(m.cost)}</td>
-                        <td><span style={{ fontSize: 10.5, fontWeight: 700, padding: '1px 7px', borderRadius: 99, background: 'rgba(148,163,184,0.18)', color: '#475569' }}>{m.source === 'manual' ? 'Manual' : m.source === 'imported' ? 'Imported' : m.source}</span></td>
-                        <td>{canEdit && <button type="button" style={{ ...iconBtn, color: '#dc2626' }} aria-label="Delete entry" onClick={() => delMetric(m.id)}><Trash2 size={13} /></button>}</td>
+                        <td><span style={{ fontSize: 11, fontWeight: 700, padding: '1px 7px', borderRadius: 99, background: 'rgba(0,0,0,0.18)', color: '#5a5a5a' }}>{m.source === 'manual' ? 'Manual' : m.source === 'imported' ? 'Imported' : m.source}</span></td>
+                        <td>{canEdit && <button type="button" style={{ ...iconBtn, color: '#c62828' }} aria-label="Delete entry" onClick={() => delMetric(m.id)}><Trash2 size={13} /></button>}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -477,10 +477,10 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
                       <input className="form-input" type="number" min="0" value={mForm[k]} onChange={e => setMForm({ ...mForm, [k]: e.target.value })} />
                     </div>
                   ))}
-                  <button type="button" className="btn-primary" onClick={addMetric} style={{ marginBottom: 12 }}>Add entry</button>
+                  <button type="button" onClick={addMetric} className="btn-primary" style={{ marginBottom: 12 }}>Add entry</button>
                 </div>
               )}
-              {mError && <p role="alert" style={{ color: '#dc2626', fontSize: 13, margin: '4px 0 0' }}>{mError}</p>}
+              {mError && <p role="alert" style={{ color: '#c62828', fontSize: 13, margin: '4px 0 0' }}>{mError}</p>}
             </div>
           </div>
         </div>
@@ -488,18 +488,18 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
 
   return (
     <div className="seo-section">
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }} role="tablist">
+      <div className="filter-bar" style={{ marginBottom: 12 }} role="tablist">
         {TABS.map(t => {
           const n = entities.filter(e => e.platform === t.key && e.level === 1 && e.status !== 'archived').length;
           return (
-            <button key={t.key} type="button" role="tab" aria-selected={platform === t.key} className={`seo-client-btn${platform === t.key ? ' active' : ''}`} onClick={() => setPlatform(t.key)}>
+            <button key={t.key} type="button" role="tab" aria-selected={platform === t.key} className={`filter-tab${platform === t.key ? ' active' : ''}`} onClick={() => setPlatform(t.key)}>
               {t.label}{n > 0 ? ` (${n})` : ''}
             </button>
           );
         })}
       </div>
 
-      <p style={{ fontSize: 12, color: 'var(--ink-muted)', background: 'rgba(148,163,184,0.1)', borderRadius: 8, padding: '8px 12px', margin: '0 0 12px' }}>
+      <p style={{ fontSize: 12, color: 'var(--ink-muted)', background: 'rgba(0,0,0,0.1)', borderRadius: 8, padding: '8px 12px', margin: '0 0 12px' }}>
         {labels.join(' → ')} · {liveNote}
       </p>
 
@@ -529,7 +529,7 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
       </div>
 
       {loading && <p style={{ fontSize: 13, color: 'var(--ink-muted)' }}>Loading campaigns…</p>}
-      {!loading && loadError && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>{loadError} <button type="button" className="btn-ghost" onClick={load}>Retry</button></p>}
+      {!loading && loadError && <p role="alert" style={{ fontSize: 13, color: '#c62828' }}>{loadError} <button type="button" className="btn-ghost" onClick={load}>Retry</button></p>}
       {!loading && !loadError && tops.length === 0 && (
         <p style={{ fontSize: 13, color: 'var(--ink-muted)', textAlign: 'center', padding: '24px 0' }}>
           No {labels[0].toLowerCase()}s for {TABS.find(t => t.key === platform)!.label} yet.{canEdit ? ` Create one to start planning ${labels[1].toLowerCase()}s and ads.` : ''}
@@ -541,7 +541,7 @@ export default function AdsCampaigns({ clientId, platform, onPlatformChange: set
       {form?.mode === 'create' && form.level === 1 && formPanel(0)}
       {!loading && !loadError && <div style={{ borderTop: visible.size ? '1px solid var(--sand-border)' : 'none' }}>{tops.map(e => renderRow(e, 0))}</div>}
 
-      {toast && <div role="status" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', background: '#1e293b', color: '#fff', padding: '8px 16px', borderRadius: 8, fontSize: 13, zIndex: 1100 }}>{toast}</div>}
+      {toast && <div role="status" style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', background: '#333', color: '#fff', padding: '8px 16px', borderRadius: 8, fontSize: 13, zIndex: 1100 }}>{toast}</div>}
 
     </div>
   );

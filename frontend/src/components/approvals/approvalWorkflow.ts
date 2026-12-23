@@ -91,13 +91,13 @@ export function getDotState(
 // ─── Status display map ───────────────────────────────────────────────────────
 
 export const STATUS_META: Record<ApprovalStatus, { label: string; color: string }> = {
-  pending_manager:       { label: 'Pending Manager',        color: 'var(--yellow)' },
-  pending_admin:         { label: 'Pending Admin',           color: 'var(--orange)' },
-  pending_client:        { label: 'Pending Client',          color: '#9b59b6' },
-  pending_admin_final:   { label: 'Admin Final Review',      color: 'var(--orange)' },
-  pending_manager_final: { label: 'Manager Confirmation',    color: 'var(--yellow)' },
+  pending_manager:       { label: 'Pending Manager',        color: '#000' },
+  pending_admin:         { label: 'Pending Admin',           color: 'var(--ink)' },
+  pending_client:        { label: 'Pending Client',          color: '#5a5a5a' },
+  pending_admin_final:   { label: 'Admin Final Review',      color: 'var(--ink)' },
+  pending_manager_final: { label: 'Manager Confirmation',    color: 'var(--ink)' },
   work_in_progress:      { label: 'Working',                 color: 'var(--blue)' },
-  pending_review:        { label: 'Pending Review',          color: 'var(--orange)' },
+  pending_review:        { label: 'Pending Review',          color: 'var(--ink)' },
   revision_requested:    { label: 'Revision Requested',      color: 'var(--red)' },
   pending_custom:        { label: 'Submitted',               color: 'var(--blue)' },
   approved:              { label: 'Approved',                color: 'var(--green)' },

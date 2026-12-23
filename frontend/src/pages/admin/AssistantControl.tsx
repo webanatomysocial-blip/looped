@@ -1,3 +1,5 @@
+import PageIcon from '../../components/Layout/PageIcon';
+import { confirmBox } from '../../components/UI/dialogs';
 import { useEffect, useState, useCallback } from 'react';
 import { format } from 'date-fns';
 import Layout from '../../components/Layout/Layout';
@@ -27,9 +29,12 @@ export default function AssistantControl() {
   return (
     <Layout>
       <div className="ac">
-        <header className="ac__head">
+        <header className="page-head">
+          <PageIcon />
+          <div>
           <h1 className="page-title">AI Assistant Control Centre</h1>
           <p className="page-subtitle">WhatsApp connection, employee linking, AI usage and assistant activity. Every change made here is recorded in the audit history.</p>
+          </div>
         </header>
         <nav className="filter-bar ac__tabs" role="tablist" aria-label="Assistant control sections">
           {TABS.map((t) => (
@@ -539,7 +544,7 @@ function PendingSenders({ flash, onChange }: { flash: (m: string) => void; onCha
     } catch (e) { flash(errText(e)); }
   };
   const dismiss = async (id: number) => {
-    if (!window.confirm('Dismiss this unknown sender? It will stay blocked.')) return;
+    if (!(await confirmBox('Dismiss this unknown sender? It will stay blocked.'))) return;
     try { await assistantAdminApi.dismissPending(id, ''); flash('Dismissed. It stays blocked.'); pending.reload(); }
     catch (e) { flash(errText(e)); }
   };
@@ -580,7 +585,7 @@ function PendingSenders({ flash, onChange }: { flash: (m: string) => void; onCha
 function IdentitiesTab({ flash }: { flash: (m: string) => void }) {
   const { data, error, loading, reload } = useLoader(() => assistantAdminApi.identities().then((r) => r.data));
   const revoke = async (id: number, who: string) => {
-    if (!window.confirm(`Revoke the messaging connection for ${who}? They will need to link again to use the assistant.`)) return;
+    if (!(await confirmBox(`Revoke the messaging connection for ${who}? They will need to link again to use the assistant.`))) return;
     try { await assistantAdminApi.revokeIdentity(id); flash('Connection revoked and recorded in the audit history.'); reload(); }
     catch (e) { flash(errText(e)); }
   };
@@ -604,7 +609,7 @@ function IdentitiesTab({ flash }: { flash: (m: string) => void }) {
 function FailuresTab({ flash }: { flash: (m: string) => void }) {
   const { data, error, loading, reload } = useLoader(() => assistantAdminApi.failures().then((r) => r.data));
   const retry = async (id: string) => {
-    if (!window.confirm('Retry this request? The same action will run once more, using its existing idempotency key.')) return;
+    if (!(await confirmBox('Retry this request? The same action will run once more, using its existing idempotency key.'))) return;
     try { await assistantAdminApi.retry(id); flash('Retry queued and recorded in the audit history.'); reload(); }
     catch (e) { flash(errText(e)); }
   };

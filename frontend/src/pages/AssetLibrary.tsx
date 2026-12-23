@@ -1,3 +1,5 @@
+import PageIcon from '../components/Layout/PageIcon';
+import { confirmBox } from '../components/UI/dialogs';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { format } from 'date-fns';
 import { ChevronRight, Home, Plus, Upload, Download, Trash2, FolderPlus, Edit2, X, Image as ImageIcon, Film, FileText, FileSpreadsheet, FileArchive, File as FileIcon } from 'lucide-react';
@@ -10,9 +12,9 @@ import '../css/pages/AssetLibrary.css';
 function FolderIcon({ size = 80 }: { size?: number }) {
   return (
     <svg width={size} height={size * 0.8} viewBox="0 0 100 80" fill="none">
-      <path d="M4 16C4 11.6 7.6 8 12 8H38L46 20H88C92.4 20 96 23.6 96 28V68C96 72.4 92.4 76 88 76H12C7.6 76 4 72.4 4 68V16Z" fill="#F4C430"/>
-      <path d="M4 28H96V68C96 72.4 92.4 76 88 76H12C7.6 76 4 72.4 4 68V28Z" fill="#FFD700"/>
-      <path d="M4 24C4 21.8 5.8 20 8 20H92C94.2 20 96 21.8 96 24V30H4V24Z" fill="#FFC200"/>
+      <path d="M4 16C4 11.6 7.6 8 12 8H38L46 20H88C92.4 20 96 23.6 96 28V68C96 72.4 92.4 76 88 76H12C7.6 76 4 72.4 4 68V16Z" fill="#ffdd00"/>
+      <path d="M4 28H96V68C96 72.4 92.4 76 88 76H12C7.6 76 4 72.4 4 68V28Z" fill="#ffdd00"/>
+      <path d="M4 24C4 21.8 5.8 20 8 20H92C94.2 20 96 21.8 96 24V30H4V24Z" fill="#ffdd00"/>
     </svg>
   );
 }
@@ -32,7 +34,7 @@ function ImageThumb({ id, name }: { id: number; name: string }) {
     <img
       src={src}
       alt={name}
-      style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--border)' }}
+      style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--border)' }}
     />
   );
 }
@@ -162,12 +164,12 @@ export default function AssetLibrary() {
   };
 
   const handleDeleteFolder = async (id: number) => {
-    if (!confirm('Delete this folder and all its contents?')) return;
+    if (!(await confirmBox('Delete this folder and all its contents?'))) return;
     await assetsApi.deleteFolder(id); setCtxMenu(null); load();
   };
 
   const handleDeleteFile = async (id: number) => {
-    if (!confirm('Delete this file?')) return;
+    if (!(await confirmBox('Delete this file?'))) return;
     await assetsApi.delete(id); setCtxMenu(null); load();
   };
 
@@ -206,7 +208,8 @@ export default function AssetLibrary() {
         onDrop={e => { e.preventDefault(); setDragOver(false); handleUpload(e.dataTransfer.files); }}
       >
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 }}>
+        <div className="page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title" style={{ marginBottom: 6 }}>Assets</h2>
             {/* Breadcrumb */}
@@ -216,13 +219,13 @@ export default function AssetLibrary() {
               </button>
               {view.kind === 'project' && (
                 <>
-                  <ChevronRight size={12} color="var(--ink-muted)" />
+                  <ChevronRight size={12} color="#878787" />
                   <button onClick={() => navBreadcrumb(-1)} style={crumbBtn(!view.folderId)}>
                     {view.projectName}
                   </button>
                   {view.breadcrumb.map((b, i) => (
                     <span key={b.id} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                      <ChevronRight size={12} color="var(--ink-muted)" />
+                      <ChevronRight size={12} color="#878787" />
                       <button onClick={() => navBreadcrumb(i)} style={crumbBtn(i === view.breadcrumb.length - 1)}>{b.name}</button>
                     </span>
                   ))}
@@ -234,14 +237,14 @@ export default function AssetLibrary() {
           {view.kind === 'project' && (
             <div style={{ display: 'flex', gap: 8 }}>
               {isAdmin && (
-                <button className="btn-secondary" onClick={() => { setShowNewFolder(true); setNewFolderName(''); }}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                <button onClick={() => { setShowNewFolder(true); setNewFolderName(''); }}
+                  className="btn-secondary">
                   <FolderPlus size={14} /> New Folder
                 </button>
               )}
               <input ref={fileRef} type="file" multiple style={{ display: 'none' }} onChange={e => handleUpload(e.target.files)} />
-              <button className="btn-primary" onClick={() => fileRef.current?.click()} disabled={uploading}
-                style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+              <button onClick={() => fileRef.current?.click()} disabled={uploading}
+                className="btn-primary">
                 <Upload size={14} /> {uploading ? 'Uploading…' : 'Upload'}
               </button>
             </div>
@@ -251,9 +254,9 @@ export default function AssetLibrary() {
         {/* Drag overlay */}
         {dragOver && (
           <div style={{
-            position: 'fixed', inset: 0, zIndex: 9000, background: 'rgba(59,130,246,0.15)',
-            border: '3px dashed #3b82f6', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontSize: 24, fontWeight: 600, color: '#3b82f6', pointerEvents: 'none',
+            position: 'fixed', inset: 0, zIndex: 9000, background: 'rgba(0,0,0,0.15)',
+            border: '3px dashed #000', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontSize: 24, fontWeight: 600, color: '#000', pointerEvents: 'none',
           }}>
             Drop files here to upload
           </div>
@@ -276,14 +279,14 @@ export default function AssetLibrary() {
                   onChange={e => setNewFolderName(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') handleCreateFolder(); if (e.key === 'Escape') setShowNewFolder(false); }}
                 />
-                <button className="btn-primary" style={{ fontSize: 12 }} onClick={handleCreateFolder}>Create</button>
+                <button className="btn-primary btn-sm" onClick={handleCreateFolder}>Create</button>
                 <button style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-muted)' }} onClick={() => setShowNewFolder(false)}><X size={14} /></button>
               </div>
             )}
 
             {/* ROOT VIEW — project folders grid */}
             {view.kind === 'root' && (
-              <div className="wa-explorer-grid">
+              <div className="card wa-explorer-grid">
                 {projects.map(p => (
                   <div key={p.id} className="wa-explorer-item" onDoubleClick={() => openProject(p.id, p.name)}>
                     <FolderIcon size={72} />
@@ -306,7 +309,7 @@ export default function AssetLibrary() {
 
             {/* FOLDER/FILE VIEW */}
             {view.kind === 'project' && (
-              <div className="wa-explorer-grid">
+              <div className="card wa-explorer-grid">
                 {/* Subfolders */}
                 {folders.map(f => (
                   <div
@@ -366,14 +369,14 @@ export default function AssetLibrary() {
             onClick={() => { URL.revokeObjectURL(preview.url); setPreview(null); }}
             style={{
               position: 'fixed', inset: 0, zIndex: 9999,
-              background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)',
+              background: 'rgba(0,0,0,0.85)', 
               display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 16,
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, position: 'absolute', top: 20, right: 24 }}>
               <button
                 onClick={async e => { e.stopPropagation(); handleDownload(files.find(f => f.name === preview.name)?.id ?? 0, preview.name); }}
-                style={{ background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', color: '#fff', borderRadius: 8, padding: '7px 16px', cursor: 'pointer', fontSize: 13, display: 'flex', alignItems: 'center', gap: 6 }}>
+                className="btn-secondary">
                 <Download size={14} /> Download
               </button>
               <button
@@ -386,7 +389,7 @@ export default function AssetLibrary() {
               src={preview.url}
               alt={preview.name}
               onClick={e => e.stopPropagation()}
-              style={{ maxWidth: '90vw', maxHeight: '80vh', borderRadius: 10, boxShadow: '0 20px 60px rgba(0,0,0,0.6)', objectFit: 'contain' }}
+              style={{ maxWidth: '90vw', maxHeight: '80vh', borderRadius: 12, boxShadow: '0 20px 60px rgba(0,0,0,0.6)', objectFit: 'contain' }}
             />
             <span style={{ color: 'rgba(255,255,255,0.6)', fontSize: 12 }}>{preview.name}</span>
           </div>
@@ -438,8 +441,8 @@ export default function AssetLibrary() {
 function crumbBtn(active: boolean): React.CSSProperties {
   return {
     background: 'none', border: 'none', cursor: 'pointer', padding: '2px 6px',
-    borderRadius: 4, fontSize: 12, fontWeight: active ? 600 : 400,
-    color: active ? 'var(--ink)' : 'var(--ink-muted)',
+    borderRadius: 8, fontSize: 12, fontWeight: active ? 600 : 400,
+    color: active ? '#ffdd00' : '#ccc',
     display: 'flex', alignItems: 'center', gap: 4,
   };
 }

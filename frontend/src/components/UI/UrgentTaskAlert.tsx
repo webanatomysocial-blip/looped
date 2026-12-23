@@ -18,17 +18,17 @@ interface Props {
 
 const PRIORITY_STYLE = {
   urgent: {
-    bg: 'rgba(220,38,38,0.07)',
-    border: 'rgba(220,38,38,0.5)',
-    badge: { bg: '#dc2626', color: '#fff' },
-    icon: '#dc2626',
+    bg: 'rgba(198,40,40,0.07)',
+    border: 'rgba(198,40,40,0.5)',
+    badge: { bg: '#c62828', color: '#fff' },
+    icon: '#c62828',
     label: 'URGENT',
   },
   high: {
-    bg: 'rgba(234,88,12,0.07)',
-    border: 'rgba(234,88,12,0.45)',
-    badge: { bg: '#ea580c', color: '#fff' },
-    icon: '#ea580c',
+    bg: 'rgba(255,221,0,0.07)',
+    border: 'rgba(255,221,0,0.45)',
+    badge: { bg: '#ffdd00', color: '#fff' },
+    icon: '#ffdd00',
     label: 'HIGH PRIORITY',
   },
 };
@@ -53,8 +53,8 @@ export default function UrgentTaskAlert({ tasks, onDismiss }: Props) {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
                 <span style={{
                   background: s.badge.bg, color: s.badge.color,
-                  fontSize: 10, fontWeight: 800, letterSpacing: '0.08em',
-                  padding: '2px 8px', borderRadius: 6,
+                  fontSize: 11, fontWeight: 700, letterSpacing: '0.08em',
+                  padding: '2px 8px', borderRadius: 8,
                 }}>
                   {s.label}
                 </span>

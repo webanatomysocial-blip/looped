@@ -15,7 +15,7 @@ export default function ChecklistEditor({ items, onChange, label }: { items: Che
       {items.length === 0 && <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: 0 }}>No checklist items for this stage.</p>}
       {items.map((it, i) => (
         <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          <span aria-hidden style={{ width: 12, height: 12, border: '1.5px solid var(--sand-border)', borderRadius: 3, flexShrink: 0 }} />
+          <span aria-hidden style={{ width: 12, height: 12, border: '1px solid var(--sand-border)', borderRadius: 3, flexShrink: 0 }} />
           <input
             ref={el => { refs.current[i] = el; }}
             className="form-input"
@@ -30,7 +30,7 @@ export default function ChecklistEditor({ items, onChange, label }: { items: Che
             style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-muted)', fontSize: 14, padding: '0 4px' }}>×</button>
         </div>
       ))}
-      <button type="button" onClick={() => add()} style={{ alignSelf: 'flex-start', fontSize: 11, fontWeight: 700, background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 6, padding: '3px 10px', cursor: 'pointer', color: 'var(--ink)' }}>
+      <button type="button" onClick={() => add()} style={{ alignSelf: 'flex-start', fontSize: 12, fontWeight: 700, background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 8, padding: '3px 10px', cursor: 'pointer', color: 'var(--ink)' }}>
         + Add item
       </button>
     </div>
@@ -45,5 +45,5 @@ export const forCurrentStage = <T extends { stage_idx?: number | null }>(items: 
 
 export function StageTag({ name }: { name?: string | null }) {
   if (!name) return null;
-  return <span style={{ fontSize: 10, fontWeight: 700, color: '#4f46e5', background: 'rgba(99,102,241,0.1)', borderRadius: 99, padding: '1px 7px', flexShrink: 0 }}>{name}</span>;
+  return <span style={{ fontSize: 11, fontWeight: 700, color: '#000', background: 'rgba(0,0,0,0.1)', borderRadius: 99, padding: '1px 7px', flexShrink: 0 }}>{name}</span>;
 }

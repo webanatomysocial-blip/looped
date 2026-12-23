@@ -1,3 +1,4 @@
+import PageIcon from '../../components/Layout/PageIcon';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import Layout from '../../components/Layout/Layout';
@@ -36,7 +37,7 @@ export default function ContactFormTest() {
             { label: 'Test' },
           ]}
         />
-        <div className="cf-header"><h1>Test: {form?.name || '...'}</h1></div>
+        <div className="cf-header page-head"><PageIcon /><h1>Test: {form?.name || '...'}</h1></div>
         <p className="cf-hint">Test your form</p>
         <div id={`wa-form-${formId}`} />
       </div>

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { notify } from './dialogs';
 import { attendanceApi } from '../../services/api';
+import { FlipClock } from './Timer';
 import '../../css/pages/Attendance.css';
 
 const hm = (t?: string | null) => (t ? t.slice(0, 5) : '—');
@@ -14,11 +15,11 @@ export const position = () => new Promise<{ latitude?: number; longitude?: numbe
     () => resolve({}), { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 });
 });
 
-// Hours so far today: finished sessions plus the open one, ticking each minute (office time, Asia/Kolkata)
+// Hours so far today: finished sessions plus the open one, ticking each minute or faster (office time, Asia/Kolkata)
 const officeSeconds = () => { const [h, m, sec] = new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hourCycle: 'h23' }).split(':').map(Number); return h * 3600 + m * 60 + sec; };
-export function useLiveHours(today: any) {
+export function useLiveHours(today: any, every = 60000) {
   const [, tick] = useState(0);
-  useEffect(() => { if (!today?.clocked_in) return; const t = setInterval(() => tick((x) => x + 1), 60000); return () => clearInterval(t); }, [today?.clocked_in]);
+  useEffect(() => { if (!today?.clocked_in) return; const t = setInterval(() => tick((x) => x + 1), every); return () => clearInterval(t); }, [today?.clocked_in, every]);
   const done = Number(today?.day?.total_working_hours || 0);
   if (!today?.clocked_in || !today.clock_in_time) return done;
   const [h, m, sec] = String(today.clock_in_time).split(':').map(Number);
@@ -46,7 +47,7 @@ export default function ClockCard({ compact = false }: { compact?: boolean }) {
     finally { setBusy(false); }
   };
 
-  const hours = useLiveHours(today);
+  const hours = useLiveHours(today, compact ? 1000 : 60000);
   const firstIn = today?.day?.first_clock_in ?? today?.clock_in_time ?? null;
   const note = problem && (
     <div className="att-note att-note--bad" role="alert">
@@ -56,11 +57,14 @@ export default function ClockCard({ compact = false }: { compact?: boolean }) {
     </div>
   );
   if (compact) return (
-    <div className="clock-pill">
-      <span className={`clock-pill__dot${today?.clocked_in ? ' on' : ''}`} aria-hidden />
-      <span className="clock-pill__txt"><b>{today?.clocked_in ? 'Clocked in' : firstIn ? 'Clocked out' : 'Not clocked in'}</b>
-        <small>{firstIn ? `In ${hm(firstIn)} · ${fmtHours(hours)} of 8h` : today ? 'Clock in by 9:15 am' : 'Loading…'}</small></span>
-      <button className="btn-primary" disabled={busy || !today} onClick={clock}>{busy ? 'Please wait…' : today?.clocked_in ? 'Clock out' : 'Clock in'}</button>
+    <div className="dash-live">
+      <span className="dash-live__title"><i className={`clock-dot${today?.clocked_in ? ' clock-dot--on' : ''}`} aria-hidden />{today?.clocked_in ? 'Clocked in' : firstIn ? 'Clocked out' : 'Not clocked in'}</span>
+      <span className="dash-live__sub">{firstIn ? `In at ${hm(firstIn)} · ${hours < 8 ? `${fmtHours(8 - hours)} left of 8h` : '8h day complete'}` : today ? 'Clock in by 9:15 am' : 'Loading…'}</span>
+      <FlipClock seconds={hours * 3600} />
+      <div className="dash-live__actions">
+        <button className="btn-yellow" disabled={busy || !today} onClick={clock}>{busy ? 'Please wait…' : today?.clocked_in ? 'Clock out' : 'Clock in'}</button>
+        <Link to="/attendance" className="btn-line">Attendance</Link>
+      </div>
       {note}
     </div>
   );

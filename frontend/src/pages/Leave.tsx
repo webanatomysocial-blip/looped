@@ -1,5 +1,6 @@
 // Leave (ported from HRMS Leaves): requests with two-stage approval, balances, comp-off and month adjustments.
 // Everyone requests and sees their own; managers decide employees' requests first, admins give final approval.
+import PageIcon from '../components/Layout/PageIcon';
 import { fmtDate } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
@@ -14,11 +15,11 @@ import { Calendar, AlertCircle, Clock, CheckCircle, Trash2, Pencil } from 'lucid
 type Tab = 'requests' | 'balances' | 'compoff' | 'adjustments';
 const TYPE_LABEL: Record<string, string> = { sick: 'Sick', personal: 'Casual', vacation: 'Paid / vacation', comp_off: 'Comp-off' };
 const STATUS_LABEL: Record<string, string> = { pending: 'Pending', manager_approved: 'Manager approved', approved: 'Approved', rejected: 'Rejected' };
-const STATUS_COLOUR: Record<string, string> = { pending: '#b45309', manager_approved: '#0e7490', approved: '#15803d', rejected: '#b91c1c' };
+const STATUS_COLOUR: Record<string, string> = { pending: '#ffdd00', manager_approved: '#000', approved: '#1f7a4d', rejected: '#c62828' };
 const errText = (e: any, d: string) => e?.response?.data?.error || d;
-const Badge = ({ s }: { s: string }) => <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700, color: '#fff', background: STATUS_COLOUR[s] ?? '#64748b' }}>{STATUS_LABEL[s] ?? s}</span>;
+const Badge = ({ s }: { s: string }) => <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 12, fontWeight: 700, color: '#fff', background: STATUS_COLOUR[s] ?? '#878787' }}>{STATUS_LABEL[s] ?? s}</span>;
 const tint = (c: string, p = 14) => `color-mix(in srgb, ${c} ${p}%, transparent)`;
-const STATUS_VAR: Record<string, string> = { pending: 'var(--orange)', manager_approved: 'var(--blue)', approved: 'var(--green)', rejected: 'var(--red)' };
+const STATUS_VAR: Record<string, string> = { pending: 'var(--ink)', manager_approved: 'var(--blue)', approved: 'var(--green)', rejected: 'var(--red)' };
 const TYPE_VAR: Record<string, string> = { sick: 'var(--red)', vacation: 'var(--green)', personal: 'var(--purple)', comp_off: 'var(--blue)' };
 const short = (d: string, _y = false) => fmtDate(String(d).slice(0, 10));   // the app's one date format
 const KINDS = [['sl', 'Sick'], ['cl', 'Casual'], ['pl', 'Paid'], ['lop', 'LOP'], ['co', 'Comp-off']] as const;
@@ -82,7 +83,8 @@ export default function Leave() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div className="users-top">
+        <div className="users-top page-head">
+          <PageIcon />
           <div>
             <h1 className="page-title">Leave</h1>
             <p className="page-subtitle">{pending ? `${pending} request(s) waiting for you` : 'Requests, balances and comp-off'}</p>
@@ -119,10 +121,10 @@ export default function Leave() {
           );
         })()}
 
-        <div className="hr-tabs" role="tablist">
+        <div className="hr-tabs"><div className="filter-bar" role="tablist">
           {([['requests', 'Requests'], ['balances', 'Balances'], ['compoff', 'Comp-off'], ...(canManage ? [['adjustments', 'Adjustments']] : [])] as [Tab, string][]).map(([t, label]) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'btn-primary' : 'btn-secondary'} onClick={() => setTab(t)}>{label}</button>
-          ))}
+            <button key={t} role="tab" aria-selected={tab === t} className={`filter-tab${tab === t ? ' active' : ''}`} onClick={() => setTab(t)}>{label}</button>
+          ))}</div>
           {(tab === 'balances' || tab === 'adjustments') && <select className="form-input" style={{ width: 'auto' }} value={year} onChange={(e) => setYear(Number(e.target.value))} aria-label="Year">
             {[thisYear - 1, thisYear, thisYear + 1].map((y) => <option key={y}>{y}</option>)}</select>}
         </div>
@@ -130,7 +132,7 @@ export default function Leave() {
         {tab === 'requests' && (
           <section className="card hr-section">
             <div className="hr-section__head"><h3><Calendar size={18} /> {canManage ? 'Leave requests' : 'Leave history'}</h3></div>
-            {requests === null ? <p className="hr-empty">Loading…</p> : !requests.length ? <p className="hr-empty">No leave requests yet.</p> : (
+            {requests === null ? <p className="hr-empty is-loading">Loading…</p> : !requests.length ? <p className="hr-empty">No leave requests yet.</p> : (
               <div className="hr-list">
                 {requests.map((l) => (
                   <div key={l.id} className="hr-item">
@@ -140,7 +142,7 @@ export default function Leave() {
                         <div className="hr-tags">
                           <span className="hr-tag" style={{ background: tint(TYPE_VAR[l.type] ?? 'var(--ink-muted)'), color: TYPE_VAR[l.type] ?? 'var(--ink-muted)' }}>{TYPE_LABEL[l.type] ?? l.type}</span>
                           {l.is_half_day && <span className="hr-tag" style={{ background: tint('var(--blue)'), color: 'var(--blue)' }}>Half day</span>}
-                          {l.is_unpaid && <span className="hr-tag" style={{ background: tint('var(--orange)'), color: 'var(--orange)' }}>Unpaid</span>}
+                          {l.is_unpaid && <span className="hr-tag" style={{ background: tint('var(--orange)'), color: 'var(--ink)' }}>Unpaid</span>}
                         </div>
                         <div className="hr-item__title">{canManage && l.user_name ? `${l.user_name}: ` : ''}{l.reason || 'No reason given'}</div>
                         <div className="hr-item__meta">

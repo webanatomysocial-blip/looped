@@ -1,11 +1,15 @@
+import { tone } from '../components/UI/Avatar';
+import { confirmBox } from '../components/UI/dialogs';
 import { useEffect, useState, useRef } from 'react';
 import { format, isToday, isYesterday } from 'date-fns';
 import {
   Send, MessageCircle, Plus, Users, User as UserIcon, Paperclip, UserPlus, X,
   Search, Check, CheckCheck, Pin, PinOff, LogOut, MoreVertical, Reply,
   Pencil, Trash2, Forward, Smile, Phone, Video,
+  ArrowLeft,
 } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
+import Modal from '../components/UI/Modal';
 import { useAuth } from '../contexts/AuthContext';
 import { useSocket } from '../contexts/SocketContext';
 import { messagesApi, projectsApi, internalChatApi, usersApi } from '../services/api';
@@ -46,16 +50,16 @@ function renderWithMentions(text: string) {
   const parts = text.split(/(@[A-Za-z][A-Za-z0-9 ]*)/g);
   return parts.map((p, i) =>
     p.startsWith('@')
-      ? <strong key={i} style={{ color: '#00a884' }}>{p}</strong>
+      ? <strong key={i} style={{ color: '#000' }}>{p}</strong>
       : <span key={i}>{p}</span>
   );
 }
 
 function WaAvatar({ name, color, avatarUrl, size = 46 }: { name: string; color?: string; avatarUrl?: string | null; size?: number }) {
   const initials = name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-  const bg = color || '#00a884';
+  const bg = color || '#000';
   return (
-    <div className="wa-avatar" style={{ width: size, height: size, background: avatarUrl ? undefined : bg, fontSize: size * 0.37 }}>
+    <div className="wa-avatar" style={{ width: size, height: size, ...(avatarUrl ? {} : tone(name)), fontSize: size * 0.37 }}>
       {avatarUrl ? <img src={avatarUrl} alt={name} /> : initials}
     </div>
   );
@@ -343,7 +347,7 @@ export default function Messages() {
 
   const handleLeave = async () => {
     if (!activeChat) return;
-    if (!confirm('Leave this group?')) return;
+    if (!(await confirmBox('Leave this group?'))) return;
     await internalChatApi.leaveGroup(activeChat.id);
     setActiveChat(null);
     refreshChats();
@@ -570,13 +574,7 @@ export default function Messages() {
 
       {/* Forward modal */}
       {forwardMsg && (
-        <div className="wa-modal-overlay" onClick={() => { setForwardMsg(null); setForwardSearch(''); }}>
-          <div className="wa-modal" onClick={e => e.stopPropagation()}>
-            <div className="wa-modal-header">
-              <span>Forward to…</span>
-              <button className="wa-icon-btn" onClick={() => { setForwardMsg(null); setForwardSearch(''); }}><X size={16} /></button>
-            </div>
-            <div className="wa-modal-body">
+        <Modal title="Forward to" onClose={() => { setForwardMsg(null); setForwardSearch(''); }}>
               <p className="wa-modal-preview">"{(forwardMsg.content || '').slice(0, 80)}{(forwardMsg.content || '').length > 80 ? '…' : ''}"</p>
               {/* Search */}
               <div className="wa-search" style={{ marginBottom: 8 }}>
@@ -611,13 +609,11 @@ export default function Messages() {
                   <p style={{ textAlign: 'center', fontSize: 12, color: 'var(--ink-muted)', padding: '16px 0' }}>No conversations found</p>
                 )}
               </div>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       <div style={{ padding: 0 }}>
-        <div className="wa-wrap">
+        <div className={`wa-wrap${(tab === 'internal' ? activeChat : selectedProject) ? ' wa-wrap--open' : ''}`}>
 
           {/* ── SIDEBAR ─────────────────────────────── */}
           <div className="wa-sidebar">
@@ -657,7 +653,7 @@ export default function Messages() {
                   <input className="wa-new-input" placeholder="Group name…" value={newChatName} onChange={e => setNewChatName(e.target.value)} />
                 )}
                 <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-                  <button style={{ fontSize: 11, color: '#00a884', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600, padding: '2px 4px' }} onClick={toggleAll}>
+                  <button style={{ fontSize: 12, color: '#000', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600, padding: '2px 4px' }} onClick={toggleAll}>
                     {allSelected ? 'Deselect All' : 'Select All'}
                   </button>
                 </div>
@@ -697,7 +693,7 @@ export default function Messages() {
                           <div className="wa-chat-info">
                             <div className="wa-chat-name-row">
                               <p className="wa-chat-name">{getChatLabel(chat)}</p>
-                              {!!chat.is_pinned && <Pin size={10} color="#00a884" />}
+                              {!!chat.is_pinned && <Pin size={10} color="#000" />}
                             </div>
                             <p className="wa-chat-preview">{last ? (last.content || '').slice(0, 35) + ((last.content || '').length > 35 ? '…' : '') : 'No messages yet'}</p>
                           </div>
@@ -722,7 +718,7 @@ export default function Messages() {
                   ? <p className="wa-no-chats">No projects yet</p>
                   : filteredProjects.map(p => (
                       <div key={p.id} className={`wa-chat-item${selectedProject?.id === p.id ? ' wa-chat-item--active' : ''}`} onClick={() => setSelectedProject(p)}>
-                        <div className="wa-avatar" style={{ background: '#5b8dee', fontSize: 16, fontWeight: 700, color: '#fff' }}>
+                        <div className="wa-avatar" style={{ background: '#000', fontSize: 16, fontWeight: 700, color: '#fff' }}>
                           {p.name[0]?.toUpperCase()}
                         </div>
                         <div className="wa-chat-info">
@@ -739,7 +735,7 @@ export default function Messages() {
           <div className="wa-chat-panel">
             {((tab === 'internal' && !activeChat) || (tab === 'client' && !selectedProject)) && (
               <div className="wa-empty-state">
-                <div className="wa-empty-icon"><MessageCircle size={36} color="#00a884" /></div>
+                <div className="wa-empty-icon"><MessageCircle size={36} color="#000" /></div>
                 <p>{tab === 'internal' ? 'Select a conversation to start chatting' : 'Select a project to view messages'}</p>
               </div>
             )}
@@ -748,6 +744,7 @@ export default function Messages() {
               <>
                 {/* Header */}
                 <div className="wa-chat-header">
+                  <button className="wa-icon-btn wa-back" aria-label="Back to conversations" onClick={() => { setActiveChat(null); setSelectedProject(null); }}><ArrowLeft size={20} /></button>
                   <input ref={groupAvatarRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleGroupAvatarChange} />
                   {headerAvatar
                     ? <WaAvatar name={headerAvatar.name} color={headerAvatar.avatar_color} avatarUrl={headerAvatar.avatar_url} />
@@ -758,7 +755,7 @@ export default function Messages() {
                             : <Users size={20} />}
                           <div className="wa-group-avatar-overlay"><Paperclip size={14} color="#fff" /></div>
                         </div>
-                      : <div className="wa-avatar" style={{ background: tab === 'client' ? '#5b8dee' : '#00a884', fontSize: 17, fontWeight: 700, color: '#fff' }}>
+                      : <div className="wa-avatar" style={{ background: tab === 'client' ? '#000' : '#000', fontSize: 17, fontWeight: 700, color: '#fff' }}>
                           {headerName[0]?.toUpperCase()}
                         </div>}
                   <div className="wa-chat-header-info">
@@ -824,7 +821,7 @@ export default function Messages() {
                 {/* Message search bar */}
                 {showMsgSearch && tab === 'internal' && (
                   <div className="wa-msg-search-bar">
-                    <Search size={13} color="#667781" />
+                    <Search size={13} color="#5a5a5a" />
                     <input
                       autoFocus
                       placeholder="Search in conversation…"
@@ -887,14 +884,14 @@ export default function Messages() {
                       <X size={16} />
                     </button>
                     <img src={pendingFile.preview} alt="preview"
-                      style={{ maxWidth: '75%', maxHeight: '55vh', objectFit: 'contain', borderRadius: 10, marginBottom: 24, boxShadow: '0 8px 32px rgba(0,0,0,0.5)' }} />
+                      style={{ maxWidth: '75%', maxHeight: '55vh', objectFit: 'contain', borderRadius: 12, marginBottom: 24, boxShadow: '0 8px 32px rgba(0,0,0,0.5)' }} />
 
                     {/* @mention dropdown inside caption modal */}
                     {mentionQuery !== null && mentionSuggestions.length > 0 && (
                       <div style={{
                         width: '70%', marginBottom: 8,
-                        background: '#1f2937', border: '1px solid rgba(255,255,255,0.12)',
-                        borderRadius: 10, overflow: 'hidden',
+                        background: '#000', border: '1px solid rgba(255,255,255,0.12)',
+                        borderRadius: 12, overflow: 'hidden',
                       }}>
                         {mentionSuggestions.map((m, i) => (
                           <button key={m.id} onMouseDown={() => {
@@ -952,7 +949,7 @@ export default function Messages() {
                         style={{ flex: 1, background: 'none', border: 'none', outline: 'none', color: '#fff', fontSize: 14 }}
                       />
                       <button onClick={sendPendingFile}
-                        style={{ background: '#00a884', border: 'none', borderRadius: '50%', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}>
+                        style={{ background: '#000', border: 'none', borderRadius: '50%', width: 36, height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0 }}>
                         <Send size={16} color="#fff" />
                       </button>
                     </div>
@@ -963,7 +960,7 @@ export default function Messages() {
                 {editingMsg && (
                   <div className="wa-reply-bar">
                     <div className="wa-reply-bar-inner">
-                      <Pencil size={14} color="#00a884" />
+                      <Pencil size={14} color="#000" />
                       <div>
                         <p className="wa-reply-bar-title">Edit message</p>
                         <p className="wa-reply-bar-text">{(editingMsg.content || '').slice(0, 60)}</p>
@@ -977,7 +974,7 @@ export default function Messages() {
                 {replyTo && !editingMsg && (
                   <div className="wa-reply-bar">
                     <div className="wa-reply-bar-inner">
-                      <Reply size={14} color="#00a884" />
+                      <Reply size={14} color="#000" />
                       <div>
                         <p className="wa-reply-bar-title">{replyTo.sender_name}</p>
                         <p className="wa-reply-bar-text">{(replyTo.content || '').slice(0, 60)}</p>
@@ -991,19 +988,19 @@ export default function Messages() {
                 {mentionQuery !== null && mentionSuggestions.length > 0 && (
                   <div style={{
                     position: 'absolute', bottom: 64, left: 16, zIndex: 20,
-                    background: '#fff', border: '1px solid #e5e7eb',
-                    borderRadius: 10, boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+                    background: '#fff', border: '1px solid #eee',
+                    borderRadius: 12, boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
                     minWidth: 180, maxHeight: 200, overflowY: 'auto',
                   }}>
                     {mentionSuggestions.map((m, i) => (
                       <button key={m.id} onMouseDown={() => insertMention(m.name)}
                         style={{
                           display: 'flex', alignItems: 'center', gap: 10, width: '100%',
-                          padding: '8px 14px', background: i === mentionIndex ? '#f3f4f6' : 'none',
+                          padding: '8px 14px', background: i === mentionIndex ? '#f2f2f2' : 'none',
                           border: 'none', cursor: 'pointer', textAlign: 'left',
                         }}>
                         <WaAvatar name={m.name} color={m.avatar_color} avatarUrl={m.avatar_url} size={28} />
-                        <span style={{ fontSize: 13, color: '#111827', fontWeight: 500 }}>{m.name}</span>
+                        <span style={{ fontSize: 13, color: '#000', fontWeight: 500 }}>{m.name}</span>
                       </button>
                     ))}
                   </div>

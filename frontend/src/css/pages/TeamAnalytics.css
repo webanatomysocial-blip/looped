@@ -20,11 +20,11 @@
 .ta-rank { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .ta-rank li { display: grid; grid-template-columns: 34px minmax(140px, 1.4fr) auto minmax(80px, 1fr) 38px; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; }
 .ta-rank li:nth-child(odd) { background: color-mix(in srgb, var(--ink) 3%, transparent); }
-.ta-rank--1 { background: color-mix(in srgb, #f5b301 12%, transparent) !important; }
-.ta-rank__pos { font-weight: 800; text-align: center; font-size: 15px; }
+.ta-rank--1 { background: color-mix(in srgb, #ffdd00 12%, transparent) !important; }
+.ta-rank__pos { font-weight: 700; text-align: center; font-size: 15px; }
 .ta-rank__name { text-align: left; display: flex; flex-direction: column; min-width: 0; }
-.ta-rank__name small { color: var(--ink-muted); font-size: 11px; font-weight: 500; }
-.ta-rank__cats { display: flex; gap: 6px; font-size: 11px; color: var(--ink-muted); white-space: nowrap; }
+.ta-rank__name small { color: var(--ink-muted); font-size: 12px; font-weight: 500; }
+.ta-rank__cats { display: flex; gap: 6px; font-size: 12px; color: var(--ink-muted); white-space: nowrap; }
 .ta-rank__cats span { background: color-mix(in srgb, var(--ink) 6%, transparent); border-radius: 6px; padding: 2px 6px; }
 .ta-rank__bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--ink) 8%, transparent); overflow: hidden; }
 .ta-rank__bar span { display: block; height: 100%; border-radius: 4px; }
@@ -47,7 +47,7 @@
 @media (max-width: 720px) { .ta-tl__axis { margin: 0 0 0 90px; } .ta-tl__row { grid-template-columns: 80px 1fr; } .ta-tl__times { display: none; } }
 
 .ta-rank__pos.top1, .ta-rank__pos.top2, .ta-rank__pos.top3 { width: 24px; height: 24px; line-height: 24px; border-radius: 50%; font-size: 12px; margin: 0 auto; color: #fff; }
-.ta-rank__pos.top1 { background: #c9a227; } .ta-rank__pos.top2 { background: #9aa0a6; } .ta-rank__pos.top3 { background: #b07142; }
+.ta-rank__pos.top1 { background: #ffdd00; color: #000; } .ta-rank__pos.top2 { background: #666; } .ta-rank__pos.top3 { background: #ffdd00; color: #000; }
 
 .ta-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .ta-detail { margin-top: 12px; border: 1px solid var(--sand-border); }

@@ -1,9 +1,10 @@
 // Payroll (ported from HRMS Payroll): CTC directory, monthly run, payslip requests and statements. Numbers come from the server.
+import PageIcon from '../components/Layout/PageIcon';
 import { fmtDate } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
 import Modal from '../components/UI/Modal';
-import { notify, confirmBox } from '../components/UI/dialogs';
+import { notify, confirmBox, ask } from '../components/UI/dialogs';
 import { useAuth } from '../contexts/AuthContext';
 import { hrPayrollApi } from '../services/api';
 import '../css/admin/UserManagement.css';
@@ -88,7 +89,8 @@ export default function Payroll() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div className="users-top">
+        <div className="users-top page-head">
+          <PageIcon />
           <div><h1 className="page-title">Payroll</h1><p className="page-subtitle">{canManage ? 'Manage salary structures and monthly statements' : 'Your salary and monthly statements'}</p></div>
           {isAdmin && <button className="btn-secondary" disabled={busy} onClick={async () => await confirmBox('Recalculate this year\'s payslips for everyone with a salary?') && run(() => hrPayrollApi.sync())}>Sync payroll</button>}
         </div>
@@ -120,7 +122,7 @@ export default function Payroll() {
                 </div>
                 <div className="hr-item__side">
                   <button className="btn-primary" disabled={busy} onClick={() => run(() => hrPayrollApi.approve(r.id))}>Approve and release</button>
-                  <button className="btn-secondary" disabled={busy} onClick={() => { const notes = window.prompt('Reason for rejecting (optional)'); if (notes !== null) run(() => hrPayrollApi.reject(r.id, notes)); }}>Reject</button>
+                  <button className="btn-secondary" disabled={busy} onClick={async () => { const notes = await ask({ title: 'Reason for rejecting', text: 'Optional.', confirm: 'Reject', danger: true, input: { multiline: true } }); if (notes !== null) run(() => hrPayrollApi.reject(r.id, notes)); }}>Reject</button>
                 </div>
               </div>
             ))}</div> : <p className="hr-empty">No requests waiting.</p>}
@@ -239,7 +241,7 @@ export default function Payroll() {
             <div key={h.id} className="hr-item">
               <div className="hr-item__main"><div style={{ minWidth: 0 }}><div className="hr-item__title">{inr(h.ctc)}</div><div className="hr-item__meta"><span>From {MONTHS[h.effective_from_month - 1]} {h.effective_from_year}</span></div></div></div>
               <div className="hr-item__side">
-                <button className="btn-secondary" disabled={busy} onClick={() => { const v = window.prompt('New annual CTC', String(h.ctc)); if (v && Number(v) > 0) run(() => hrPayrollApi.updateHistory(h.id, { ctc: Number(v) })).then((ok) => { if (ok) openHistory(history.person); }); }}>Edit</button>
+                <button className="btn-secondary" disabled={busy} onClick={async () => { const v = await ask({ title: 'New annual CTC', confirm: 'Save', input: { required: true, value: String(h.ctc) } }); if (v && Number(v) > 0) run(() => hrPayrollApi.updateHistory(h.id, { ctc: Number(v) })).then((ok) => { if (ok) openHistory(history.person); }); }}>Edit</button>
                 <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={async () => await confirmBox('Delete this CTC entry? Payslips this year are recalculated.') && run(() => hrPayrollApi.deleteHistory(h.id)).then((ok) => { if (ok) openHistory(history.person); })}><Trash2 size={14} /></button>
               </div>
             </div>

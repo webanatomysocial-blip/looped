@@ -1,5 +1,6 @@
 // Holidays (ported from HRMS Holidays): every staff member sees the list; admins and managers add, edit and delete
 // holidays and mark weekends worked as working days.
+import PageIcon from '../components/Layout/PageIcon';
 import { fmtDate } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
@@ -59,7 +60,8 @@ export default function Holidays() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div className="users-top">
+        <div className="users-top page-head">
+          <PageIcon />
           <div>
             <h1 className="page-title">Holidays</h1>
             <p className="page-subtitle">{list.filter((h) => h.type === 'public').length} public · {list.filter((h) => h.type === 'company').length} company · {upcoming.length} upcoming</p>
@@ -82,7 +84,7 @@ export default function Holidays() {
           ))}
         </div>
 
-        {holidays === null ? <p className="hr-empty">Loading…</p> : (
+        {holidays === null ? <p className="hr-empty is-loading">Loading…</p> : (
           <>
             <section className="card hr-section">
               <div className="hr-section__head"><h3><Sparkles size={18} /> Upcoming holidays ({upcoming.length})</h3></div>

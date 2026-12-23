@@ -1,3 +1,5 @@
+import PageIcon from '../components/Layout/PageIcon';
+import { ask, confirmBox } from '../components/UI/dialogs';
 import React, { useEffect, useRef, useState } from 'react';
 import SendBackStagePicker from '../components/UI/SendBackStagePicker';
 import { taskStage, TASK_STAGE_LABELS, TASK_STAGE_BADGE, TASK_TABS } from '../utils/taskStatus';
@@ -14,7 +16,7 @@ function parseTs(s: any): Date {
 function linkifyHtml(text: string) {
   return text.replace(URL_RE_G, url => {
     const href = /^https?:\/\//.test(url) ? url : `https://${url}`;
-    return `<a href="${href}" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline">${url}</a>`;
+    return `<a href="${href}" target="_blank" rel="noopener noreferrer" style="color:#000;text-decoration:underline">${url}</a>`;
   });
 }
 function DescEditor({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
@@ -46,6 +48,7 @@ function DescEditor({ value, onChange, placeholder }: { value: string; onChange:
 import { format } from 'date-fns';
 import { Plus, CheckSquare, Send, X, Play, Pause, Check, Clock, AlertTriangle, Pencil, CheckCircle2, XCircle, RefreshCw, Circle, MinusCircle, Paperclip, Link2, Trash2, ExternalLink, ChevronDown, ChevronRight, StopCircle } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
+import Modal from '../components/UI/Modal';
 import { getChecklistForCategory } from '../data/categoryChecklists';
 
 const PAGE_SIZE = 1e9;   // one scrolling list, no pages
@@ -59,8 +62,9 @@ function fmtHours(h: number): string {
 }
 import Badge from '../components/UI/Badge';
 import Avatar, { MiniAvatar } from '../components/UI/Avatar';
+import { tone } from '../components/UI/Avatar';
 import IdCardModal from '../components/UI/IdCardModal';
-import AttachmentMeta from '../components/UI/AttachmentMeta';
+import DoneDialog from '../components/UI/DoneDialog';
 import Drawer from '../components/UI/Drawer';
 import { useAuth } from '../contexts/AuthContext';
 import { tasksApi, projectsApi, usersApi, approvalsApi, capacityApi, xlr8Api, calendarApi, categoriesApi } from '../services/api';
@@ -192,7 +196,6 @@ export default function Tasks() {
   const [doneModalChecklist, setDoneModalChecklist] = useState<{ id: number; text: string; completed: boolean }[]>([]);
   const [doneDeliverables, setDoneDeliverables] = useState<{ id: number; type: string; name: string; url: string }[]>([]);
   const [doneLinkInput, setDoneLinkInput] = useState('');
-  const [doneUploading, setDoneUploading] = useState(false);
   const [capacityWarnings, setCapacityWarnings] = useState<string[]>([]);
 
   const canCreate = user?.role !== 'client';
@@ -529,7 +532,7 @@ export default function Tasks() {
   };
 
   const handleDelete = async (id: number) => {
-    if (!confirm('Move this ticket to Deleted? You can restore it from the Deleted tab.')) return;
+    if (!(await confirmBox('Move this ticket to Deleted? You can restore it from the Deleted tab.'))) return;
     try { await tasksApi.delete(id); load(); }
     catch (err: any) { alert(err.response?.data?.error || 'Delete failed'); }
   };
@@ -694,7 +697,7 @@ export default function Tasks() {
   const decide = async (task: any, action: 'approve' | 'reject') => {
     let comment: string | undefined;
     if (action === 'reject') {
-      const c = window.prompt('Reason for rejecting (sent to the creator):');
+      const c = await ask({ title: 'Reason for rejecting', text: 'This is sent to the creator.', confirm: 'Reject', danger: true, input: { multiline: true } });
       if (c === null) return;
       comment = c;
     }
@@ -810,7 +813,7 @@ export default function Tasks() {
     catch (err: any) { alert(err.response?.data?.error || 'Could not restore this ticket'); }
   };
   const purgeDeleted = async (row: any) => {
-    if (!confirm(`Delete "${row.title}" forever? This can't be undone.`)) return;
+    if (!(await confirmBox(`Delete "${row.title}" forever? This can't be undone.`))) return;
     try { await tasksApi.purgeDeleted(row.id); loadDeleted(); }
     catch (err: any) { alert(err.response?.data?.error || 'Could not delete'); }
   };
@@ -863,7 +866,7 @@ export default function Tasks() {
 
   const renderTicket = (task: Task) => (
                 <React.Fragment key={task.id}>
-                <tr id={`task-row-${task.id}`} style={highlightId === task.id ? { background: 'rgba(124,58,237,0.10)', boxShadow: 'inset 3px 0 0 #7c3aed', transition: 'background 0.4s' } : { transition: 'background 0.4s' }}>
+                <tr id={`task-row-${task.id}`} style={highlightId === task.id ? { background: 'rgba(0,0,0,0.10)', boxShadow: 'inset 3px 0 0 #5a5a5a', transition: 'background 0.4s' } : { transition: 'background 0.4s' }}>
                   <td>
                     <div className="task-cell-main" style={{ cursor: 'pointer' }} onClick={() => setViewTask(task.id)}>
                       <div className={`task-status-dot task-status-dot--${task.status}`} />
@@ -877,13 +880,13 @@ export default function Tasks() {
                     {(() => {
                       const p = task.priority || 'medium';
                       const colors: Record<string, { color: string; bg: string }> = {
-                        urgent: { color: '#dc2626', bg: '#fef2f2' },
-                        high:   { color: '#ea580c', bg: '#fff7ed' },
-                        medium: { color: '#2563eb', bg: '#eff6ff' },
-                        low:    { color: '#6b7280', bg: '#f9fafb' },
+                        urgent: { color: '#c62828', bg: '#f8f8f8' },
+                        high:   { color: '#000', bg: '#f8f8f8' },
+                        medium: { color: '#000', bg: '#f8f8f8' },
+                        low:    { color: '#5a5a5a', bg: '#f8f8f8' },
                       };
                       const c = colors[p] || colors.medium;
-                      return <span style={{ fontSize: 10, fontWeight: 700, color: c.color, background: c.bg, borderRadius: 99, padding: '2px 8px', textTransform: 'capitalize', whiteSpace: 'nowrap' }}>{p}</span>;
+                      return <span style={{ fontSize: 11, fontWeight: 700, color: c.color, background: c.bg, borderRadius: 99, padding: '2px 8px', textTransform: 'capitalize', whiteSpace: 'nowrap' }}>{p}</span>;
                     })()}
                   </td>
                   <td className="task-cell-sub">{task.project_name}</td>
@@ -903,10 +906,10 @@ export default function Tasks() {
                                 <div style={{ position: 'relative', cursor: a.avatar_url ? 'pointer' : 'default' }} onClick={() => a.avatar_url && setPreviewUser({ name: a.name, role: a.designation ?? arFull, avatar_url: a.avatar_url })}>
                                   <Avatar name={a.name} color={a.avatar_color} avatarUrl={a.avatar_url} size="sm" title={`${a.name} · ${arFull}`} />
                                   {isWorking && (
-                                    <span style={{ position: 'absolute', bottom: -1, right: -1, width: 7, height: 7, background: 'var(--green)', borderRadius: '50%', border: '1.5px solid #fff' }} title="Working now" />
+                                    <span style={{ position: 'absolute', bottom: -1, right: -1, width: 7, height: 7, background: 'var(--green)', borderRadius: '50%', border: '1px solid #fff' }} title="Working now" />
                                   )}
                                 </div>
-                                <span style={{ fontSize: 9, fontWeight: 800, color: arColor, lineHeight: 1 }}>{arLabel}</span>
+                                <span style={{ fontSize: 11, fontWeight: 700, color: arColor, lineHeight: 1 }}>{arLabel}</span>
                               </div>
                             );
                           })}
@@ -916,7 +919,7 @@ export default function Tasks() {
                   <td>
                     <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
                       {task.created_by_name || '—'}
-                      {task.created_at && <span style={{ display: 'block', fontSize: 11, color: 'var(--ink-muted)', opacity: 0.7 }}>{String(task.created_at).slice(0, 10)}</span>}
+                      {task.created_at && <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-muted)', opacity: 0.7 }}>{String(task.created_at).slice(0, 10)}</span>}
                     </span>
                   </td>
                   <td>
@@ -1020,7 +1023,7 @@ export default function Tasks() {
                         if (s === 'pending_client') return (
                           <div style={{ display: 'flex', gap: 5, alignItems: 'center' }}>
                             <span className="ticket-pill ticket-pill--muted">Awaiting client</span>
-                            {isManager && <button className="ticket-pill ticket-pill--green" onClick={async () => { if (confirm('Close without client sign-off?')) { try { await xlr8Api.closeTicket(task.id); load(); } catch (e: any) { alert(e.response?.data?.error || (e.response?.status === 404 ? 'Close is not available on this server yet — redeploy the backend' : `Could not close ticket (${e.response?.status ?? e.message})`)); } } }}>Close</button>}
+                            {isManager && <button className="ticket-pill ticket-pill--green" onClick={async () => { if ((await confirmBox('Close without client sign-off?'))) { try { await xlr8Api.closeTicket(task.id); load(); } catch (e: any) { alert(e.response?.data?.error || (e.response?.status === 404 ? 'Close is not available on this server yet — redeploy the backend' : `Could not close ticket (${e.response?.status ?? e.message})`)); } } }}>Close</button>}
                           </div>
                         );
                         return null;
@@ -1042,7 +1045,7 @@ export default function Tasks() {
                           <button
                             className="icon-action"
                             title="Accept ticket"
-                            style={{ background: 'rgba(76,175,125,0.12)', color: 'var(--green)' }}
+                            style={{ background: 'rgba(31,122,77,0.12)', color: 'var(--green)' }}
                             onClick={() => handleAccept(task.id, 'accept')}
                           ><Check size={12} /></button>
                           <button
@@ -1055,10 +1058,10 @@ export default function Tasks() {
                       {/* In Review badge */}
                       {task.status === 'in_review' && (
                         <span style={{
-                          fontSize: 11, fontWeight: 700, letterSpacing: '0.04em',
+                          fontSize: 12, fontWeight: 700, letterSpacing: '0.04em',
                           padding: '3px 10px', borderRadius: 99,
-                          background: 'rgba(155,89,182,0.12)', color: 'var(--purple)',
-                          border: '1px solid rgba(155,89,182,0.22)', whiteSpace: 'nowrap',
+                          background: 'rgba(0,0,0,0.12)', color: 'var(--purple)',
+                          border: '1px solid rgba(0,0,0,0.22)', whiteSpace: 'nowrap',
                         }}>In review</span>
                       )}
                       {/* Timer controls — regular accepted tasks OR XLR8 in_progress tickets */}
@@ -1068,16 +1071,16 @@ export default function Tasks() {
                           : task.status !== 'in_review' && task.my_acceptance_status === 'accepted') && (
                         <>
                           {task.timer_running ? (
-                            <button className="icon-action" title="Pause" style={{ background: 'rgba(244,115,38,0.12)', color: 'var(--orange)' }} onClick={() => handleTimer(task.id, 'pause')}>
+                            <button className="icon-action" title="Pause" style={{ background: 'rgba(255,221,0,0.12)', color: 'var(--ink)' }} onClick={() => handleTimer(task.id, 'pause')}>
                               <Pause size={12} />
                             </button>
                           ) : (
-                            <button className="icon-action" title="Start timer" style={{ background: 'rgba(76,175,125,0.12)', color: 'var(--green)' }} onClick={() => handleTimer(task.id, 'start')}>
+                            <button className="icon-action" title="Start timer" style={{ background: 'rgba(31,122,77,0.12)', color: 'var(--green)' }} onClick={() => handleTimer(task.id, 'start')}>
                               <Play size={12} />
                             </button>
                           )}
                           {(task.status === 'in_progress' || task.xlr8_status === 'in_progress') && (
-                            <button className="icon-action" title="Mark done" style={{ background: 'var(--ink)', color: '#fff' }}
+                            <button className="icon-action" title="Mark done" style={{ background: 'var(--brand)', color: '#fff' }}
                               onClick={() => handleTimer(task.id, 'done', task)}>
                               <Check size={12} />
                             </button>
@@ -1086,30 +1089,30 @@ export default function Tasks() {
                       )}
                       {/* Approve / Reject for pending_approval tasks */}
                       {(task as any).crosspod_pods && (
-                        <span title={(() => { try { return (JSON.parse((task as any).crosspod_reasons || '[]') as { text: string }[]).map(r => '• ' + r.text).join('\n') || 'Waiting for manager approval'; } catch { return 'Waiting for manager approval'; } })()} style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99, whiteSpace: 'nowrap', background: 'rgba(245,158,11,0.12)', color: '#b45309', border: '1px solid rgba(245,158,11,0.3)' }}>
+                        <span title={(() => { try { return (JSON.parse((task as any).crosspod_reasons || '[]') as { text: string }[]).map(r => '• ' + r.text).join('\n') || 'Waiting for manager approval'; } catch { return 'Waiting for manager approval'; } })()} style={{ fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 99, whiteSpace: 'nowrap', background: 'rgba(255,221,0,0.12)', color: '#000', border: '1px solid rgba(255,221,0,0.3)' }}>
                           Awaiting {(() => { try { return (JSON.parse((task as any).crosspod_pods) as string[]).map(podName).join(' & '); } catch { return ''; } })()} manager
                         </span>
                       )}
                       {(task as any).crosspod_pods && task.status === 'pending_approval' && user?.role !== 'employee' && canDecide(task) && (
                         <button title="Change the request, then create it" onClick={(e) => { e.stopPropagation(); openResubmit(task); }}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 99, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer', border: '1.5px solid var(--sand-border)', background: 'transparent', color: 'var(--ink)' }}>
+                          className="btn-secondary btn-sm" style={{ whiteSpace: 'nowrap' }}>
                           <Pencil size={10} /> Edit &amp; create
                         </button>
                       )}
                       {task.status === 'draft' && !(task as any).crosspod_note && (task as any).created_by === user?.id && (
                         <button title="Open this draft to finish it or create the ticket" onClick={(e) => { e.stopPropagation(); openDraft(task); }}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 99, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer', border: '1.5px solid rgba(244,115,38,0.3)', background: 'rgba(244,115,38,0.08)', color: 'var(--orange)' }}>
+                          className="btn-secondary btn-sm" style={{ whiteSpace: 'nowrap' }}>
                           <Pencil size={10} /> Continue draft
                         </button>
                       )}
                       {task.status === 'draft' && (task as any).crosspod_note && (
                         <>
-                          <span title={(task as any).crosspod_note} style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99, whiteSpace: 'nowrap', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', background: 'rgba(220,38,38,0.08)', color: 'var(--red)', border: '1px solid rgba(220,38,38,0.25)' }}>
+                          <span title={(task as any).crosspod_note} style={{ fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 99, whiteSpace: 'nowrap', maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', background: 'rgba(198,40,40,0.08)', color: 'var(--red)', border: '1px solid rgba(198,40,40,0.25)' }}>
                             Rejected — {(task as any).crosspod_note}
                           </span>
                           {(task as any).created_by === user?.id && (
                             <button title="Edit and send again for approval" onClick={(e) => { e.stopPropagation(); openResubmit(task); }}
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 99, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer', border: '1.5px solid rgba(244,115,38,0.3)', background: 'rgba(244,115,38,0.08)', color: 'var(--orange)' }}>
+                              className="btn-secondary btn-sm" style={{ whiteSpace: 'nowrap' }}>
                               <Send size={10} /> Edit &amp; resend
                             </button>
                           )}
@@ -1120,12 +1123,12 @@ export default function Tasks() {
                           <button
                             title="Approve ticket"
                             onClick={async (e) => { e.stopPropagation(); await decide(task, 'approve'); }}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 99, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer', border: '1.5px solid rgba(22,163,74,0.3)', background: 'rgba(22,163,74,0.08)', color: 'var(--green)' }}
+                            className="btn-secondary btn-sm" style={{ whiteSpace: 'nowrap' }}
                           >✓ Approve</button>
                           <button
                             title="Reject ticket"
                             onClick={async (e) => { e.stopPropagation(); await decide(task, 'reject'); }}
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 99, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', cursor: 'pointer', border: '1.5px solid rgba(220,38,38,0.3)', background: 'rgba(220,38,38,0.08)', color: 'var(--red)' }}
+                            className="btn-secondary btn-sm" style={{ whiteSpace: 'nowrap', color: 'var(--red)' }}
                           >✕ Reject</button>
                         </>
                       )}
@@ -1139,7 +1142,7 @@ export default function Tasks() {
                               openTicketAction(task).then(() => setShowTicketDecline(true));
                             } else openEdit(task);
                           }}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 99, fontSize: 11, fontWeight: 700, letterSpacing: '0.03em', whiteSpace: 'nowrap', cursor: 'pointer', border: '1.5px solid rgba(231,76,60,0.3)', background: 'rgba(231,76,60,0.08)', color: 'var(--red)' }}
+                          className="btn-secondary btn-sm" style={{ whiteSpace: 'nowrap', color: 'var(--red)' }}
                         >
                           <Send size={10} /> Reassign
                         </button>
@@ -1149,7 +1152,7 @@ export default function Tasks() {
                         <button
                           title="Approval rejected — resubmit"
                           onClick={() => { setSelectedTask(task); setApprovalTitle(task.title); setShowApprovalModal(true); }}
-                          style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 10px', borderRadius: 99, fontSize: 11, fontWeight: 700, letterSpacing: '0.03em', whiteSpace: 'nowrap', cursor: 'pointer', border: '1.5px solid rgba(244,115,38,0.3)', background: 'rgba(244,115,38,0.08)', color: 'var(--orange)' }}
+                          className="btn-secondary btn-sm" style={{ whiteSpace: 'nowrap' }}
                         >
                           <Send size={10} /> Send Again
                         </button>
@@ -1186,7 +1189,8 @@ export default function Tasks() {
     <>
     <Layout>
       <div className="page-wrap">
-        <div className="tasks-top">
+        <div className="page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title">{user?.role === 'employee' ? 'My Tickets' : 'All Tickets'}</h2>
             <p className="page-subtitle">
@@ -1195,6 +1199,31 @@ export default function Tasks() {
                 ` · ${filtered.filter((t) => t.status === 'overdue').length} overdue`}
             </p>
           </div>
+            {/* Right: actions */}
+            {canCreate && (
+              <div ref={newMenuRef} style={{ position: 'relative', flexShrink: 0 }}>
+                <button className="btn-primary" aria-haspopup="menu" aria-expanded={newMenuOpen} onClick={() => setNewMenuOpen(o => !o)}>
+                  <Plus size={14} /> Create ticket <ChevronDown size={14} />
+                </button>
+                {newMenuOpen && (
+                  <div role="menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 50, minWidth: 190, background: '#fff', border: '1px solid var(--sand-border)', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,0.12)', padding: 4 }}>
+                    {[
+                      { label: 'Ticket', hint: 'One-off ticket', icon: <Plus size={14} />, run: () => { setForm({ title: '', description: '', project_id: '', working_person_id: '', task_manager_id: '', due_date: '', due_time: '18:00', checklist: [{ text: '', checked: false }], est_hours: '', est_minutes: '0', ticket_type_id: '', priority: 'medium' }); setCapacityWarnings([]); setApprovalFlow([]); setStageAssignments({}); setResubmitOf(null); setFormCustomStages(null); setShownPods([]); setSkipFinal({ admin: false, client: false }); setShowModal(true); } },
+                      { label: 'Recurring ticket', hint: 'Repeats on a schedule', icon: <RefreshCw size={13} />, run: () => { setRecurringForm({ title: '', description: '', doc_link: '', recurrence_type: 'weekly', recurrence_days: [], day_of_month: '1', estimated_hours: '1', estimated_minutes: '0', project_id: '', assigned_to: String(user?.id || ''), end_date: '' }); setShowRecurringModal(true); } },
+                    ].map(item => (
+                      <button key={item.label} type="button" role="menuitem" onClick={() => { setNewMenuOpen(false); item.run(); }}
+                        style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: '8px 10px', border: 'none', background: 'none', borderRadius: 8, cursor: 'pointer', color: 'var(--ink)' }}
+                        onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-sand)')} onMouseLeave={e => (e.currentTarget.style.background = 'none')}>
+                        {item.icon}
+                        <span><span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>{item.label}</span><span style={{ display: 'block', fontSize: 12, color: 'var(--ink-muted)' }}>{item.hint}</span></span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+        </div>
+        <div className="tasks-top">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'space-between', width: '100%' }}>
             {/* Left: filters */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', width: '100%', justifyContent: 'space-between' }}>
@@ -1221,7 +1250,7 @@ export default function Tasks() {
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span style={{ fontSize: 10, color: 'var(--ink-muted)', fontWeight: 600, paddingLeft: 2 }}>Clients</span>
+                  <span style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 600, paddingLeft: 2 }}>Clients</span>
                   <select className="form-input" aria-label="Clients" style={{ width: 170, fontSize: 12, padding: '7px 12px' }}
                     value={clientFilter} onChange={(e) => pickProject(setClientFilter, e.target.value === 'all' ? 'all' : Number(e.target.value))}>
                     <option value="all">All clients</option>
@@ -1230,7 +1259,7 @@ export default function Tasks() {
                 </div>
                 {user?.role !== 'employee' && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                    <span style={{ fontSize: 10, color: 'var(--ink-muted)', fontWeight: 600, paddingLeft: 2 }}>Employee</span>
+                    <span style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 600, paddingLeft: 2 }}>Employee</span>
                     <select className="form-input" aria-label="Employee" style={{ width: 170, fontSize: 12, padding: '7px 12px' }}
                       value={employeeFilter} onChange={(e) => { setEmployeeFilter(e.target.value === 'all' || e.target.value === 'mine' ? e.target.value : Number(e.target.value)); setPage(1); }}>
                       <option value="mine">My tickets</option>
@@ -1240,7 +1269,7 @@ export default function Tasks() {
                   </div>
                 )}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <span style={{ fontSize: 10, color: 'var(--ink-muted)', fontWeight: 600, paddingLeft: 2 }}>Added on</span>
+                  <span style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 600, paddingLeft: 2 }}>Added on</span>
                   <select className="form-input" aria-label="Added on" style={{ width: 150, fontSize: 12, padding: '7px 12px' }}
                     value={dateRange} onChange={(e) => { setDateRange(e.target.value as any); setPage(1); }}>
                     <option value="all">Any time</option>
@@ -1263,7 +1292,7 @@ export default function Tasks() {
                   <button
                     className="filter-tab"
                     title="Clear date filter"
-                    style={{ padding: '7px 10px', fontSize: 11, marginTop: 18 }}
+                    style={{ padding: '7px 10px', fontSize: 12, marginTop: 18 }}
                     onClick={() => { setDateRange('all'); setCustomFrom(''); setCustomTo(''); setPage(1); }}
                   >
                     ✕
@@ -1271,29 +1300,6 @@ export default function Tasks() {
                 )}
               </div>
             </div>
-            {/* Right: actions */}
-            {canCreate && (
-              <div ref={newMenuRef} style={{ position: 'relative', flexShrink: 0 }}>
-                <button className="btn-primary" aria-haspopup="menu" aria-expanded={newMenuOpen} onClick={() => setNewMenuOpen(o => !o)}>
-                  <Plus size={14} /> Create ticket <ChevronDown size={14} />
-                </button>
-                {newMenuOpen && (
-                  <div role="menu" style={{ position: 'absolute', right: 0, top: 'calc(100% + 6px)', zIndex: 50, minWidth: 190, background: '#fff', border: '1px solid var(--sand-border)', borderRadius: 10, boxShadow: '0 10px 30px rgba(0,0,0,0.12)', padding: 4 }}>
-                    {[
-                      { label: 'Ticket', hint: 'One-off ticket', icon: <Plus size={14} />, run: () => { setForm({ title: '', description: '', project_id: '', working_person_id: '', task_manager_id: '', due_date: '', due_time: '18:00', checklist: [{ text: '', checked: false }], est_hours: '', est_minutes: '0', ticket_type_id: '', priority: 'medium' }); setCapacityWarnings([]); setApprovalFlow([]); setStageAssignments({}); setResubmitOf(null); setFormCustomStages(null); setShownPods([]); setSkipFinal({ admin: false, client: false }); setShowModal(true); } },
-                      { label: 'Recurring ticket', hint: 'Repeats on a schedule', icon: <RefreshCw size={13} />, run: () => { setRecurringForm({ title: '', description: '', doc_link: '', recurrence_type: 'weekly', recurrence_days: [], day_of_month: '1', estimated_hours: '1', estimated_minutes: '0', project_id: '', assigned_to: String(user?.id || ''), end_date: '' }); setShowRecurringModal(true); } },
-                    ].map(item => (
-                      <button key={item.label} type="button" role="menuitem" onClick={() => { setNewMenuOpen(false); item.run(); }}
-                        style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: '8px 10px', border: 'none', background: 'none', borderRadius: 8, cursor: 'pointer', color: 'var(--ink)' }}
-                        onMouseEnter={e => (e.currentTarget.style.background = 'var(--bg-sand)')} onMouseLeave={e => (e.currentTarget.style.background = 'none')}>
-                        {item.icon}
-                        <span><span style={{ display: 'block', fontSize: 13, fontWeight: 600 }}>{item.label}</span><span style={{ display: 'block', fontSize: 11, color: 'var(--ink-muted)' }}>{item.hint}</span></span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
 
@@ -1305,7 +1311,7 @@ export default function Tasks() {
             <table className="data-table">
               <thead><tr>{['Ticket', 'Project', 'Deleted by', 'Deleted on', ''].map(h => <th key={h}>{h}</th>)}</tr></thead>
               <tbody>
-                {deletedRows === null && <tr><td colSpan={5} className="empty-state">Loading…</td></tr>}
+                {deletedRows === null && <tr><td colSpan={5} className="empty-state is-loading">Loading…</td></tr>}
                 {deletedRows?.length === 0 && <tr><td colSpan={5} className="empty-state">No deleted tickets</td></tr>}
                 {deletedRows?.map(row => (
                   <tr key={row.id}>
@@ -1342,14 +1348,14 @@ export default function Tasks() {
                 const open = openGroups.has(g.id) !== (filterStatus !== 'all' || dateRange !== 'all');
                 return (
                   <React.Fragment key={`grp-${g.id}`}>
-                    <tr className="project-group-row" onClick={() => toggleGroup(g.id)} style={{ cursor: 'pointer', background: open ? 'rgba(148,163,184,0.10)' : undefined }}>
+                    <tr className="project-group-row" onClick={() => toggleGroup(g.id)} style={{ cursor: 'pointer', background: open ? 'rgba(0,0,0,0.10)' : undefined }}>
                       <td colSpan={11}>
                         <button type="button" aria-expanded={open} onClick={(e) => { e.stopPropagation(); toggleGroup(g.id); }}
                           style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--ink)', font: 'inherit' }}>
                           {open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
                           <span style={{ fontSize: 14, fontWeight: 700 }}>{g.name}</span>
                           <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{g.tasks.length} ticket{g.tasks.length === 1 ? '' : 's'}</span>
-                          {g.overdue > 0 && <span style={{ fontSize: 11, fontWeight: 700, color: '#dc2626' }}>· {g.overdue} overdue</span>}
+                          {g.overdue > 0 && <span style={{ fontSize: 12, fontWeight: 700, color: '#c62828' }}>· {g.overdue} overdue</span>}
                         </button>
                       </td>
                     </tr>
@@ -1449,7 +1455,7 @@ export default function Tasks() {
                         </select>
                         {ticketTypes.find(t => String(t.id) === String(form.ticket_type_id))?.is_custom ? (
                           <button type="button" onClick={() => setCustomStagesOpen('edit')}
-                            style={{ marginTop: 4, fontSize: 11, fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--accent, #2563eb)' }}>
+                            style={{ marginTop: 4, fontSize: 12, fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'var(--accent, #000)' }}>
                             Edit custom stages
                           </button>
                         ) : null}
@@ -1536,7 +1542,7 @@ export default function Tasks() {
                   // "+" between stages; opens a category picker for a new stage at that position
                   const inserter = (at: number) => insertAt === at ? (
                     <div key={`ins-${at}`} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '6px 10px', borderRadius: 8, border: '1px dashed var(--sand-border)', background: 'var(--surface)' }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>New stage {at + 1}</span>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>New stage {at + 1}</span>
                       <select className="form-input" autoFocus value={insertCat} onChange={e => { if (e.target.value) insertStage(at, e.target.value); }}
                         aria-label={`Category for new stage ${at + 1}`} style={{ flex: 1, fontSize: 12, marginBottom: 0, padding: '4px 8px' }}>
                         <option value="">Pick a category…</option>
@@ -1544,7 +1550,7 @@ export default function Tasks() {
                         <option value="admin">Admin Review</option>
                       </select>
                       <button type="button" onClick={() => { setInsertAt(null); setInsertCat(''); }}
-                        style={{ fontSize: 11, padding: '4px 8px', borderRadius: 6, border: '1px solid var(--sand-border)', background: 'none', cursor: 'pointer', color: 'var(--ink-muted)' }}>
+                        className="btn-secondary btn-sm">
                         Cancel
                       </button>
                     </div>
@@ -1568,21 +1574,21 @@ export default function Tasks() {
                         {totalMin > 0 && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             {(() => { const bufferMin = totalMin - Math.floor(totalMin * 0.8); const inBuffer = remMin >= 0 && allocMin > Math.floor(totalMin * 0.8); return (
-                            <span style={{ fontSize: 11, color: remMin < 0 ? 'var(--red)' : 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 12, color: remMin < 0 ? 'var(--red)' : 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                               {fmtMin(allocMin)} / {fmtMin(totalMin)}
-                              {remMin > 0 && !inBuffer && <span style={{ background: 'rgba(234,179,8,0.15)', color: '#92400e', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 10, marginLeft: 2 }}>{fmtMin(remMin)} buffer</span>}
-                              {inBuffer && <span style={{ background: 'rgba(234,179,8,0.25)', color: '#92400e', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 10, marginLeft: 2 }}>{fmtMin(bufferMin - remMin)} into buffer — {fmtMin(remMin)} left</span>}
-                              {remMin < 0 && <span style={{ background: '#dc2626', color: '#fff', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 10, marginLeft: 2 }}>{fmtMin(remMin)} over</span>}
+                              {remMin > 0 && !inBuffer && <span style={{ background: 'rgba(255,221,0,0.15)', color: '#000', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 11, marginLeft: 2 }}>{fmtMin(remMin)} buffer</span>}
+                              {inBuffer && <span style={{ background: 'rgba(255,221,0,0.25)', color: '#000', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 11, marginLeft: 2 }}>{fmtMin(bufferMin - remMin)} into buffer — {fmtMin(remMin)} left</span>}
+                              {remMin < 0 && <span style={{ background: '#c62828', color: '#fff', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 11, marginLeft: 2 }}>{fmtMin(remMin)} over</span>}
                             </span>
                             ); })()}
-                            <button type="button" onClick={autoSplit} style={{ fontSize: 11, padding: '2px 8px', background: 'none', border: '1px solid var(--sand-border)', borderRadius: 6, cursor: 'pointer', color: 'var(--ink-muted)' }}>
+                            <button type="button" onClick={autoSplit} className="btn-secondary btn-sm">
                               Split equally
                             </button>
                           </div>
                         )}
                         {totalMin === 0 && tt.stages.length > 0 && (
                           <button type="button" disabled title="Set Est. time above to split it across the stages"
-                            style={{ fontSize: 11, padding: '2px 8px', background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 6, cursor: 'not-allowed', color: 'var(--ink-muted)' }}>
+                            style={{ fontSize: 12, padding: '2px 8px', background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 8, cursor: 'not-allowed', color: 'var(--ink-muted)' }}>
                             Split equally · set Est. time first
                           </button>
                         )}
@@ -1619,34 +1625,34 @@ export default function Tasks() {
                           const unselectedUsers = pool.filter(u => !sa.user_ids.includes(u.id));
                           const updateSa = (patch: Partial<{ user_ids: number[]; est_hours: string; est_minutes: string; skipped?: boolean; is_reviewer?: boolean; cross_pod?: boolean; checklist?: CheckItem[]; skip_checklist?: boolean; stage_due?: string }>) =>
                             setStageAssignments(prev => ({ ...prev, [idx]: { ...(prev[idx] || { user_ids: [], est_hours: '', est_minutes: '0' }), ...patch } }));
-                          const bgColor = isAdmin ? 'rgba(234,88,12,0.05)' : isManager ? 'rgba(74,144,226,0.05)' : isEmpReviewer ? 'rgba(34,197,94,0.05)' : 'var(--surface-raised, #f8f8f8)';
-                          const labelColor = isAdmin ? 'var(--orange, #ea580c)' : isManager ? 'var(--blue, #1a5fa0)' : isEmpReviewer ? '#16a34a' : 'var(--ink)';
+                          const bgColor = isAdmin ? 'rgba(255,221,0,0.05)' : isManager ? 'rgba(0,0,0,0.05)' : isEmpReviewer ? 'rgba(31,122,77,0.05)' : 'var(--surface-raised, #f8f8f8)';
+                          const labelColor = isAdmin ? 'var(--orange, #ffdd00)' : isManager ? 'var(--blue, #000)' : isEmpReviewer ? '#1f7a4d' : 'var(--ink)';
                           const label = isAdmin ? 'Admin Review' : isManager ? 'Manager Review' : s.category_name;
                           const isSkipped = !!sa.skipped;
                           const showReviewBadge = (isReviewer || isEmpReviewer || sa.is_reviewer) && !isSkipped;
                           return (
                             <React.Fragment key={idx}>
                             {idx > 0 && inserter(idx)}
-                            <div style={{ padding: '10px 12px', borderRadius: 8, border: `1px solid ${isSkipped ? '#d1d5db' : 'var(--sand-border)'}`, background: isSkipped ? 'rgba(0,0,0,0.02)' : bgColor, opacity: isSkipped ? 0.55 : 1, transition: 'opacity 0.15s' }}>
+                            <div style={{ padding: '10px 12px', borderRadius: 8, border: `1px solid ${isSkipped ? '#ccc' : 'var(--sand-border)'}`, background: isSkipped ? 'rgba(0,0,0,0.02)' : bgColor, opacity: isSkipped ? 0.55 : 1, transition: 'opacity 0.15s' }}>
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: isSkipped ? 0 : 8 }}>
                                 <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', width: 18, textAlign: 'center', flexShrink: 0 }}>{idx + 1}</span>
                                 <span style={{ flex: 1, fontSize: 13, fontWeight: 600, color: isSkipped ? 'var(--ink-muted)' : labelColor, display: 'flex', alignItems: 'center', gap: 5 }}>
                                   {label}
-                                  {showReviewBadge && <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: isAdmin ? 'rgba(234,88,12,0.1)' : isManager ? 'rgba(59,130,246,0.1)' : 'rgba(34,197,94,0.12)', color: labelColor }}>Review</span>}
+                                  {showReviewBadge && <span style={{ fontSize: 11, fontWeight: 700, padding: '1px 5px', borderRadius: 8, background: isAdmin ? 'rgba(255,221,0,0.1)' : isManager ? 'rgba(0,0,0,0.1)' : 'rgba(31,122,77,0.12)', color: labelColor }}>Review</span>}
                                 </span>
                                 {/* Cross Pod toggle — only for employee stages when project has a pod */}
                                 {!isReviewer && !isAdmin && !isSkipped && !!projPod && (
                                   <button type="button"
                                     onClick={() => updateSa({ cross_pod: !sa.cross_pod })}
                                     title={isCrossPod ? `Showing ${otherPod === 'pod1' ? 'Pod 1' : 'Pod 2'} employees — click to revert` : `Pull employees from ${otherPod === 'pod1' ? 'Pod 1' : 'Pod 2'}`}
-                                    style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, border: `1.5px solid ${isCrossPod ? '#f59e0b' : 'var(--sand-border)'}`, background: isCrossPod ? 'rgba(245,158,11,0.1)' : 'transparent', color: isCrossPod ? '#b45309' : 'var(--ink-muted)', cursor: 'pointer', flexShrink: 0, transition: 'all 0.15s' }}>
+                                    style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, border: `1px solid ${isCrossPod ? '#ffdd00' : 'var(--sand-border)'}`, background: isCrossPod ? 'rgba(255,221,0,0.1)' : 'transparent', color: isCrossPod ? '#000' : 'var(--ink-muted)', cursor: 'pointer', flexShrink: 0, transition: 'all 0.15s' }}>
                                     {isCrossPod ? `✓ ${otherPod === 'pod1' ? 'Pod 1' : 'Pod 2'}` : 'Cross Pod'}
                                   </button>
                                 )}
                                 {/* Skip toggle */}
                                 <button type="button" onClick={() => updateSa({ skipped: !sa.skipped })}
                                   title={isSkipped ? 'Stage skipped — click to include' : 'Click to skip this stage for this ticket'}
-                                  style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, border: `1.5px solid ${isSkipped ? '#ef4444' : 'var(--sand-border)'}`, background: isSkipped ? 'rgba(239,68,68,0.1)' : 'transparent', color: isSkipped ? '#ef4444' : 'var(--ink-muted)', cursor: 'pointer', flexShrink: 0, transition: 'all 0.15s' }}>
+                                  style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, border: `1px solid ${isSkipped ? '#c62828' : 'var(--sand-border)'}`, background: isSkipped ? 'rgba(198,40,40,0.1)' : 'transparent', color: isSkipped ? '#c62828' : 'var(--ink-muted)', cursor: 'pointer', flexShrink: 0, transition: 'all 0.15s' }}>
                                   {isSkipped ? '✕ Skipped' : 'Skip'}
                                 </button>
                                 {!isSkipped && <input
@@ -1654,7 +1660,7 @@ export default function Tasks() {
                                   value={sa.est_hours}
                                   onChange={e => updateSa({ est_hours: e.target.value })}
                                   className="form-input"
-                                  style={{ width: 48, marginBottom: 0, fontSize: 12, textAlign: 'center', border: '1.5px solid var(--sand-border)', background: 'var(--surface)', color: 'var(--ink)', padding: '6px 4px' }}
+                                  style={{ width: 48, marginBottom: 0, fontSize: 12, textAlign: 'center', border: '1px solid var(--sand-border)', background: 'var(--surface)', color: 'var(--ink)', padding: '6px 4px' }}
                                   title="Hours"
                                 />}
                                 {!isSkipped && <input
@@ -1662,7 +1668,7 @@ export default function Tasks() {
                                   value={sa.est_minutes === '0' ? '' : sa.est_minutes}
                                   onChange={e => updateSa({ est_minutes: e.target.value || '0' })}
                                   className="form-input"
-                                  style={{ width: 48, marginBottom: 0, fontSize: 12, textAlign: 'center', border: '1.5px solid var(--sand-border)', background: 'var(--surface)', color: 'var(--ink)', padding: '6px 4px' }}
+                                  style={{ width: 48, marginBottom: 0, fontSize: 12, textAlign: 'center', border: '1px solid var(--sand-border)', background: 'var(--surface)', color: 'var(--ink)', padding: '6px 4px' }}
                                   title="Minutes"
                                 />}
                                 {!isSkipped && <input
@@ -1670,7 +1676,7 @@ export default function Tasks() {
                                   max={form.due_date ? `${form.due_date}T${form.due_time || '19:00'}` : undefined}
                                   onChange={e => updateSa({ stage_due: e.target.value })}
                                   className="form-input" aria-label="Stage finish by (optional)"
-                                  style={{ width: 170, marginBottom: 0, fontSize: 11, border: '1.5px solid var(--sand-border)', background: 'var(--surface)', color: sa.stage_due ? 'var(--ink)' : 'var(--ink-muted)', padding: '6px 4px' }}
+                                  style={{ width: 170, marginBottom: 0, fontSize: 12, border: '1px solid var(--sand-border)', background: 'var(--surface)', color: sa.stage_due ? 'var(--ink)' : 'var(--ink-muted)', padding: '6px 4px' }}
                                   title="Finish by (optional). Empty: Loop works it out from the ticket deadline"
                                 />}
                               </div>
@@ -1684,12 +1690,12 @@ export default function Tasks() {
                                       <button type="button" aria-expanded={open} disabled={!!sa.skip_checklist}
                                         onClick={() => setStageChecklistOpen(p => ({ ...p, [idx]: !open }))}
                                         title="Checklist only the person on this stage sees and ticks"
-                                        style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, border: `1.5px solid ${count && !sa.skip_checklist ? '#6366f1' : 'var(--sand-border)'}`, background: open ? 'rgba(99,102,241,0.08)' : 'transparent', color: sa.skip_checklist ? 'var(--ink-muted)' : count ? '#4f46e5' : 'var(--ink-muted)', cursor: sa.skip_checklist ? 'default' : 'pointer', opacity: sa.skip_checklist ? 0.5 : 1 }}>
+                                        style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, border: `1px solid ${count && !sa.skip_checklist ? '#000' : 'var(--sand-border)'}`, background: open ? 'rgba(0,0,0,0.08)' : 'transparent', color: sa.skip_checklist ? 'var(--ink-muted)' : count ? '#000' : 'var(--ink-muted)', cursor: sa.skip_checklist ? 'default' : 'pointer', opacity: sa.skip_checklist ? 0.5 : 1 }}>
                                         Checklist{count ? ` (${count})` : ''}
                                       </button>
                                       <button type="button" onClick={() => updateSa({ skip_checklist: !sa.skip_checklist })}
                                         title={sa.skip_checklist ? 'This stage has no checklist — click to use one' : 'Optional: no checklist for this stage'}
-                                        style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, border: `1.5px solid ${sa.skip_checklist ? '#ef4444' : 'var(--sand-border)'}`, background: sa.skip_checklist ? 'rgba(239,68,68,0.1)' : 'transparent', color: sa.skip_checklist ? '#ef4444' : 'var(--ink-muted)', cursor: 'pointer' }}>
+                                        style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, border: `1px solid ${sa.skip_checklist ? '#c62828' : 'var(--sand-border)'}`, background: sa.skip_checklist ? 'rgba(198,40,40,0.1)' : 'transparent', color: sa.skip_checklist ? '#c62828' : 'var(--ink-muted)', cursor: 'pointer' }}>
                                         {sa.skip_checklist ? '✕ Checklist skipped' : 'Skip checklist'}
                                       </button>
                                     </div>
@@ -1705,7 +1711,7 @@ export default function Tasks() {
                                 {selectedUsers.length > 0 && (
                                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
                                     {selectedUsers.map(u => (
-                                      <span key={u.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--surface)', border: '1px solid var(--green)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 11 }}>
+                                      <span key={u.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--surface)', border: '1px solid var(--green)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 12 }}>
                                         <MiniAvatar name={u.name} color={u.avatar_color} avatarUrl={u.avatar_url} size={18} fontSize={8} />
                                         <span style={{ fontWeight: 600 }}>{u.name.split(' ')[0]}</span>
                                         <button type="button" onClick={() => updateSa({ user_ids: sa.user_ids.filter(id => id !== u.id) })} style={{ background: 'none', border: 'none', cursor: 'pointer', lineHeight: 1, color: 'var(--ink-muted)', padding: 0, fontSize: 12 }}>×</button>
@@ -1718,7 +1724,7 @@ export default function Tasks() {
                                     {unselectedUsers.map(u => (
                                       <button key={u.id} type="button"
                                         onClick={() => updateSa({ user_ids: [u.id] })}
-                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 11, cursor: 'pointer', color: 'var(--ink-muted)' }}>
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 12, cursor: 'pointer', color: 'var(--ink-muted)' }}>
                                         <MiniAvatar name={u.name} color={u.avatar_color} avatarUrl={u.avatar_url} size={18} fontSize={8} />
                                         <span>{u.name.split(' ')[0]}</span>
                                       </button>
@@ -1727,12 +1733,12 @@ export default function Tasks() {
                                 )}
                                 {!isReviewer && !stageSearchOpen[idx] && (
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: pool.length > 0 ? 6 : 0 }}>
-                                    {pool.length === 0 && !isCrossPod && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>No employees in this category — manager will assign</span>}
-                                    {pool.length === 0 && isCrossPod && <span style={{ fontSize: 11, color: '#b45309' }}>No {otherPod === 'pod1' ? 'Pod 1' : 'Pod 2'} employees in this category</span>}
+                                    {pool.length === 0 && !isCrossPod && <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>No employees in this category — manager will assign</span>}
+                                    {pool.length === 0 && isCrossPod && <span style={{ fontSize: 12, color: '#000' }}>No {otherPod === 'pod1' ? 'Pod 1' : 'Pod 2'} employees in this category</span>}
                                     <button
                                       type="button"
                                       onClick={() => setStageSearchOpen(prev => ({ ...prev, [idx]: true }))}
-                                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 8px', fontSize: 11, background: 'var(--surface)', border: `1px solid ${isCrossPod ? '#f59e0b' : 'var(--sand-border)'}`, borderRadius: 6, cursor: 'pointer', color: isCrossPod ? '#b45309' : 'inherit' }}
+                                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 8px', fontSize: 12, background: 'var(--surface)', border: `1px solid ${isCrossPod ? '#ffdd00' : 'var(--sand-border)'}`, borderRadius: 8, cursor: 'pointer', color: isCrossPod ? '#000' : 'inherit' }}
                                     >
                                       Search All Employees
                                     </button>
@@ -1760,22 +1766,22 @@ export default function Tasks() {
                                           <button key={u.id} type="button"
                                             title={u.pod && projPod && u.pod !== projPod ? `${u.name} — ${podName(u.pod)} (cross pod, needs their manager's approval)` : u.name}
                                             onClick={() => updateSa({ user_ids: [u.id], ...(u.role === 'employee' && u.pod && projPod && u.pod !== projPod ? { cross_pod: true } : {}) })}
-                                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 11, cursor: 'pointer', color: 'var(--ink-muted)' }}>
-                                            <span style={{ width: 18, height: 18, borderRadius: '50%', background: u.avatar_color, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
+                                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 12, cursor: 'pointer', color: 'var(--ink-muted)' }}>
+                                            <span style={{ width: 18, height: 18, borderRadius: '50%', ...tone(u.name), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, fontWeight: 700, flexShrink: 0 }}>
                                               {u.name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)}
                                             </span>
                                             <span>{u.name.split(' ')[0]}</span>
-                                            {u.pod && projPod && u.pod !== projPod && <span style={{ fontSize: 9, fontWeight: 700, color: '#b45309' }}>{podName(u.pod)}</span>}
+                                            {u.pod && projPod && u.pod !== projPod && <span style={{ fontSize: 11, fontWeight: 700, color: '#000' }}>{podName(u.pod)}</span>}
                                           </button>
                                       ))}
-                                      {!stageSearchTerm[idx] && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>Type a name to search...</span>}
+                                      {!stageSearchTerm[idx] && <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Type a name to search...</span>}
                                       {employees.length === 0 && (
-                                        <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>No employees in this project.</span>
+                                        <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>No employees in this project.</span>
                                       )}
                                     </div>
                                   </div>
                                 )}
-                                {pool.length === 0 && isReviewer && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>Any {isAdmin ? 'admin' : 'manager'} can review</span>}
+                                {pool.length === 0 && isReviewer && <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Any {isAdmin ? 'admin' : 'manager'} can review</span>}
                               </div>}
                             </div>
                             </React.Fragment>
@@ -1792,11 +1798,11 @@ export default function Tasks() {
                           return steps.map(st => {
                             const off = skipFinal[st.key];
                             return (
-                              <div key={st.key} style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${off ? '#d1d5db' : 'var(--sand-border)'}`, opacity: off ? 0.55 : 1, display: 'flex', alignItems: 'center', gap: 8 }}>
+                              <div key={st.key} style={{ padding: '8px 12px', borderRadius: 8, border: `1px solid ${off ? '#ccc' : 'var(--sand-border)'}`, opacity: off ? 0.55 : 1, display: 'flex', alignItems: 'center', gap: 8 }}>
                                 <span style={{ flex: 1, fontSize: 13, fontWeight: 600, color: off ? 'var(--ink-muted)' : 'var(--ink)' }}>{st.label}{off ? ' (skipped)' : ''}</span>
                                 <button type="button" onClick={() => setSkipFinal(p => ({ ...p, [st.key]: !p[st.key] }))}
                                   title={off ? 'Skipped. Click to include' : 'Click to skip this step for this ticket'}
-                                  style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 99, border: `1.5px solid ${off ? '#ef4444' : 'var(--sand-border)'}`, background: off ? 'rgba(239,68,68,0.1)' : 'transparent', color: off ? '#ef4444' : 'var(--ink-muted)', cursor: 'pointer' }}>
+                                  style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 99, border: `1px solid ${off ? '#c62828' : 'var(--sand-border)'}`, background: off ? 'rgba(198,40,40,0.1)' : 'transparent', color: off ? '#c62828' : 'var(--ink-muted)', cursor: 'pointer' }}>
                                   {off ? '✕ Skipped' : 'Skip'}
                                 </button>
                               </div>
@@ -1804,7 +1810,7 @@ export default function Tasks() {
                           });
                         })()}
                         {insertAt != null && user?.role === 'employee' && (
-                          <div style={{ fontSize: 11, color: '#92400e' }}>Tickets with edited stages go to your pod manager for approval first.</div>
+                          <div style={{ fontSize: 12, color: '#000' }}>Tickets with edited stages go to your pod manager for approval first.</div>
                         )}
                       </div>
                     </div>
@@ -1816,7 +1822,7 @@ export default function Tasks() {
                   const pods = crossPodsPreview();
                   if (!pods.length) return null;
                   return (
-                    <div style={{ fontSize: 12, color: '#92400e', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 8, padding: '8px 12px' }}>
+                    <div style={{ fontSize: 12, color: '#000', background: 'rgba(255,221,0,0.1)', border: '1px solid rgba(255,221,0,0.35)', borderRadius: 8, padding: '8px 12px' }}>
                       <strong>Needs approval:</strong> the {pods.map(podName).join(' & ')} manager has to approve this before it starts. They can also edit it. If they reject it, it comes back to you to edit and resend.
                     </div>
                   );
@@ -1829,7 +1835,7 @@ export default function Tasks() {
                 {capacityWarnings.length > 0 && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {capacityWarnings.map((w, i) => (
-                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'rgba(244,115,38,0.10)', border: '1.5px solid rgba(244,115,38,0.25)', borderRadius: 'var(--r)', fontSize: 12, color: 'var(--orange)', fontWeight: 600 }}>
+                      <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', background: 'rgba(255,221,0,0.10)', border: '1px solid rgba(255,221,0,0.25)', borderRadius: 'var(--r)', fontSize: 12, color: 'var(--ink)', fontWeight: 600 }}>
                         <AlertTriangle size={13} />{w}
                       </div>
                     ))}
@@ -1839,7 +1845,7 @@ export default function Tasks() {
                 {/* Checklist — plain tasks only; tickets have one per stage */}
                 {!form.ticket_type_id && <div className="drawer-section">
                   <div className="drawer-section-title" style={{ justifyContent: 'space-between' }}>
-                    <span>Checklist Goals <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--ink-muted)' }}>({form.checklist.filter(i => i.checked && i.text).length}/{form.checklist.filter(i => i.text).length} pre-checked)</span></span>
+                    <span>Checklist Goals <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-muted)' }}>({form.checklist.filter(i => i.checked && i.text).length}/{form.checklist.filter(i => i.text).length} pre-checked)</span></span>
                     <button type="button" onClick={addItem} className="checklist-add-btn"><Plus size={11} /> Add item</button>
                   </div>
                   <div className="drawer-checklist">
@@ -1929,14 +1935,14 @@ export default function Tasks() {
                   />
                   <button type="button" className="drawer-close" onClick={() => setEditTask(null)}>×</button>
                 </div>
-                <div style={{ display: 'flex', marginTop: 14, gap: 0, borderBottom: '1.5px solid var(--bg-sand)', marginBottom: -18 }}>
+                <div style={{ display: 'flex', marginTop: 14, gap: 0, borderBottom: '1px solid var(--bg-sand)', marginBottom: -18 }}>
                   {(['edit', 'history'] as const).map(t => (
                     <button key={t} type="button" onClick={() => setEditTab(t)} style={{
                       background: 'none', border: 'none', cursor: 'pointer',
                       padding: '6px 16px 10px',
-                      fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em',
+                      fontSize: 12, fontWeight: 700, 
                       color: editTab === t ? 'var(--ink)' : 'var(--ink-muted)',
-                      borderBottom: editTab === t ? '2px solid var(--ink)' : '2px solid transparent',
+                      borderBottom: editTab === t ? '2px solid var(--brand)' : '2px solid transparent',
                       marginBottom: -1.5,
                     }}>
                       {t === 'edit' ? 'Edit' : 'History'}
@@ -1959,12 +1965,12 @@ export default function Tasks() {
                     };
                     const isDanger = entry.action.includes('declined') || entry.action.includes('reject');
                     return (
-                      <div key={i} style={{ fontSize: 12, padding: '8px 12px', borderRadius: 7, background: isDanger ? 'rgba(239,68,68,0.06)' : 'rgba(76,175,125,0.06)', border: `1px solid ${isDanger ? 'rgba(239,68,68,0.2)' : 'rgba(76,175,125,0.2)'}`, color: 'var(--ink)' }}>
+                      <div key={i} style={{ fontSize: 12, padding: '8px 12px', borderRadius: 8, background: isDanger ? 'rgba(198,40,40,0.06)' : 'rgba(31,122,77,0.06)', border: `1px solid ${isDanger ? 'rgba(198,40,40,0.2)' : 'rgba(31,122,77,0.2)'}`, color: 'var(--ink)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                           <span><strong>{entry.actor_name}</strong> · <span style={{ color: 'var(--ink-muted)' }}>{actionLabels[entry.action] || entry.action}</span></span>
-                          <span style={{ fontSize: 10, color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>{format(parseTs(entry.created_at), 'dd-MM-yyyy, h:mm a')}</span>
+                          <span style={{ fontSize: 11, color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>{format(parseTs(entry.created_at), 'dd-MM-yyyy, h:mm a')}</span>
                         </div>
-                        {entry.comment && <div style={{ fontSize: 11, color: 'var(--ink-muted)', fontStyle: 'italic', marginTop: 3 }}>"{entry.comment}"</div>}
+                        {entry.comment && <div style={{ fontSize: 12, color: 'var(--ink-muted)', fontStyle: 'italic', marginTop: 3 }}>"{entry.comment}"</div>}
                       </div>
                     );
                   }) : (
@@ -1995,7 +2001,7 @@ export default function Tasks() {
                           value={editForm.est_hours}
                           onChange={(e) => setEditForm({ ...editForm, est_hours: e.target.value })}
                         />
-                        <div style={{ fontSize: 10, color: 'var(--ink-muted)', marginTop: 3, textAlign: 'center' }}>Hours</div>
+                        <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 3, textAlign: 'center' }}>Hours</div>
                       </div>
                       <div style={{ flex: 1 }}>
                         <input
@@ -2004,7 +2010,7 @@ export default function Tasks() {
                           value={editForm.est_minutes}
                           onChange={(e) => setEditForm({ ...editForm, est_minutes: e.target.value })}
                         />
-                        <div style={{ fontSize: 10, color: 'var(--ink-muted)', marginTop: 3, textAlign: 'center' }}>Minutes</div>
+                        <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 3, textAlign: 'center' }}>Minutes</div>
                       </div>
                       {(editForm.est_hours || editForm.est_minutes !== '0') && (
                         <div style={{ fontSize: 12, color: 'var(--ink-muted)', fontWeight: 600, whiteSpace: 'nowrap', paddingBottom: 14 }}>
@@ -2019,7 +2025,7 @@ export default function Tasks() {
                 {(editTask.estimated_hours || editTask.due_date || editTask.ticket_type_id) && (
                   <div style={{ background: 'var(--bg-sand)', borderRadius: 12, padding: '12px 16px', display: 'flex', gap: 20 }}>
                     <div>
-                      <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 2 }}>Project</div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 2 }}>Project</div>
                       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>{editTask.project_name}</div>
                     </div>
                     {(() => {
@@ -2028,13 +2034,13 @@ export default function Tasks() {
                         : editTask.estimated_hours;
                       return dispH ? (
                       <div>
-                        <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 2 }}>Current Est.</div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 2 }}>Current Est.</div>
                         <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>{fmtHours(Number(dispH))}</div>
                       </div>
                       ) : null;
                     })()}
                     <div>
-                      <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 2 }}>Status</div>
+                      <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 2 }}>Status</div>
                       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', textTransform: 'capitalize' }}>{editTask.status.replace('_', ' ')}</div>
                     </div>
                   </div>
@@ -2072,7 +2078,7 @@ export default function Tasks() {
                     <div className="drawer-section-title" style={{ justifyContent: 'space-between' }}>
                       <span>
                         Checklist Goals{' '}
-                        <span style={{ fontSize: 11, fontWeight: 400, color: 'var(--ink-muted)' }}>
+                        <span style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-muted)' }}>
                           ({editChecklist.filter(i => i.completed).length}/{editChecklist.length} pre-checked)
                         </span>
                       </span>
@@ -2149,14 +2155,14 @@ export default function Tasks() {
                         {totalMinE > 0 && (
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                             {(() => { const bufferMinE = totalMinE - Math.floor(totalMinE * 0.8); const inBufferE = remMinE >= 0 && allocMinE > Math.floor(totalMinE * 0.8); return (
-                            <span style={{ fontSize: 11, color: remMinE < 0 ? 'var(--red)' : 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 12, color: remMinE < 0 ? 'var(--red)' : 'var(--ink-muted)', display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
                               {fmtMinE(allocMinE)} / {fmtMinE(totalMinE)}
-                              {remMinE > 0 && !inBufferE && <span style={{ background: 'rgba(234,179,8,0.15)', color: '#92400e', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 10, marginLeft: 2 }}>{fmtMinE(remMinE)} buffer</span>}
-                              {inBufferE && <span style={{ background: 'rgba(234,179,8,0.25)', color: '#92400e', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 10, marginLeft: 2 }}>{fmtMinE(bufferMinE - remMinE)} into buffer — {fmtMinE(remMinE)} left</span>}
-                              {remMinE < 0 && <span style={{ background: '#dc2626', color: '#fff', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 10, marginLeft: 2 }}>{fmtMinE(remMinE)} over</span>}
+                              {remMinE > 0 && !inBufferE && <span style={{ background: 'rgba(255,221,0,0.15)', color: '#000', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 11, marginLeft: 2 }}>{fmtMinE(remMinE)} buffer</span>}
+                              {inBufferE && <span style={{ background: 'rgba(255,221,0,0.25)', color: '#000', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 11, marginLeft: 2 }}>{fmtMinE(bufferMinE - remMinE)} into buffer — {fmtMinE(remMinE)} left</span>}
+                              {remMinE < 0 && <span style={{ background: '#c62828', color: '#fff', borderRadius: 99, padding: '1px 7px', fontWeight: 700, fontSize: 11, marginLeft: 2 }}>{fmtMinE(remMinE)} over</span>}
                             </span>
                             ); })()}
-                            <button type="button" onClick={autoSplitE} style={{ fontSize: 11, padding: '2px 8px', background: 'none', border: '1px solid var(--sand-border)', borderRadius: 6, cursor: 'pointer', color: 'var(--ink-muted)' }}>
+                            <button type="button" onClick={autoSplitE} className="btn-secondary btn-sm">
                               Split equally
                             </button>
                           </div>
@@ -2188,8 +2194,8 @@ export default function Tasks() {
                           const unselectedUsers = pool2.filter(u => !sa.user_ids.includes(u.id));
                           const updateSa = (patch: Partial<{ user_ids: number[]; est_hours: string; est_minutes: string }>) =>
                             setEditStageAssignments(prev => ({ ...prev, [idx]: { ...(prev[idx] || { user_ids: [], est_hours: '', est_minutes: '0' }), ...patch } }));
-                          const bgColor = isAdmin ? 'rgba(234,88,12,0.05)' : isManager ? 'rgba(74,144,226,0.05)' : isEmpReviewer ? 'rgba(34,197,94,0.05)' : 'var(--surface-raised, #f8f8f8)';
-                          const labelColor = isAdmin ? 'var(--orange, #ea580c)' : isManager ? 'var(--blue, #1a5fa0)' : isEmpReviewer ? '#16a34a' : 'var(--ink)';
+                          const bgColor = isAdmin ? 'rgba(255,221,0,0.05)' : isManager ? 'rgba(0,0,0,0.05)' : isEmpReviewer ? 'rgba(31,122,77,0.05)' : 'var(--surface-raised, #f8f8f8)';
+                          const labelColor = isAdmin ? 'var(--orange, #ffdd00)' : isManager ? 'var(--blue, #000)' : isEmpReviewer ? '#1f7a4d' : 'var(--ink)';
                           const label = isAdmin ? 'Admin Review' : isManager ? 'Manager Review' : s.category_name;
                           return (
                             <div key={idx} style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid var(--sand-border)', background: bgColor }}>
@@ -2197,14 +2203,14 @@ export default function Tasks() {
                                 <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', width: 18, textAlign: 'center', flexShrink: 0 }}>{idx + 1}</span>
                                 <span style={{ flex: 1, fontSize: 13, fontWeight: 600, color: labelColor, display: 'flex', alignItems: 'center', gap: 5 }}>
                                   {label}
-                                  {(isReviewer || isEmpReviewer) && <span style={{ fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 4, background: isAdmin ? 'rgba(234,88,12,0.1)' : isManager ? 'rgba(59,130,246,0.1)' : 'rgba(34,197,94,0.12)', color: labelColor }}>Review</span>}
+                                  {(isReviewer || isEmpReviewer) && <span style={{ fontSize: 11, fontWeight: 700, padding: '1px 5px', borderRadius: 8, background: isAdmin ? 'rgba(255,221,0,0.1)' : isManager ? 'rgba(0,0,0,0.1)' : 'rgba(31,122,77,0.12)', color: labelColor }}>Review</span>}
                                 </span>
                                 <input
                                   type="number" min="0" max="99" placeholder="0h"
                                   value={sa.est_hours}
                                   onChange={e => updateSa({ est_hours: e.target.value })}
                                   className="form-input"
-                                  style={{ width: 48, marginBottom: 0, fontSize: 12, textAlign: 'center', border: '1.5px solid var(--sand-border)', background: 'var(--surface)', color: 'var(--ink)', padding: '6px 4px' }}
+                                  style={{ width: 48, marginBottom: 0, fontSize: 12, textAlign: 'center', border: '1px solid var(--sand-border)', background: 'var(--surface)', color: 'var(--ink)', padding: '6px 4px' }}
                                   title="Hours"
                                 />
                                 <input
@@ -2212,7 +2218,7 @@ export default function Tasks() {
                                   value={sa.est_minutes === '0' ? '' : sa.est_minutes}
                                   onChange={e => updateSa({ est_minutes: e.target.value || '0' })}
                                   className="form-input"
-                                  style={{ width: 48, marginBottom: 0, fontSize: 12, textAlign: 'center', border: '1.5px solid var(--sand-border)', background: 'var(--surface)', color: 'var(--ink)', padding: '6px 4px' }}
+                                  style={{ width: 48, marginBottom: 0, fontSize: 12, textAlign: 'center', border: '1px solid var(--sand-border)', background: 'var(--surface)', color: 'var(--ink)', padding: '6px 4px' }}
                                   title="Minutes"
                                 />
                               </div>
@@ -2220,7 +2226,7 @@ export default function Tasks() {
                                 {selectedUsers.length > 0 && (
                                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 6 }}>
                                     {selectedUsers.map(u => (
-                                      <span key={u.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--surface)', border: '1px solid var(--green)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 11 }}>
+                                      <span key={u.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'var(--surface)', border: '1px solid var(--green)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 12 }}>
                                         <MiniAvatar name={u.name} color={u.avatar_color} avatarUrl={u.avatar_url} size={18} fontSize={8} />
                                         <span style={{ fontWeight: 600 }}>{u.name.split(' ')[0]}</span>
                                         <button type="button" onClick={() => updateSa({ user_ids: sa.user_ids.filter(id => id !== u.id) })} style={{ background: 'none', border: 'none', cursor: 'pointer', lineHeight: 1, color: 'var(--ink-muted)', padding: 0, fontSize: 12 }}>×</button>
@@ -2233,7 +2239,7 @@ export default function Tasks() {
                                     {unselectedUsers.map(u => (
                                       <button key={u.id} type="button"
                                         onClick={() => updateSa({ user_ids: [u.id] })}
-                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 11, cursor: 'pointer', color: 'var(--ink-muted)' }}>
+                                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 12, cursor: 'pointer', color: 'var(--ink-muted)' }}>
                                         <MiniAvatar name={u.name} color={u.avatar_color} avatarUrl={u.avatar_url} size={18} fontSize={8} />
                                         <span>{u.name.split(' ')[0]}</span>
                                       </button>
@@ -2242,11 +2248,11 @@ export default function Tasks() {
                                 )}
                                 {!isReviewer && !editStageSearchOpen[idx] && (
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: pool2.length > 0 ? 6 : 0 }}>
-                                    {pool2.length === 0 && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>No employees in this category — manager will assign</span>}
+                                    {pool2.length === 0 && <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>No employees in this category — manager will assign</span>}
                                     <button
                                       type="button"
                                       onClick={() => setEditStageSearchOpen(prev => ({ ...prev, [idx]: true }))}
-                                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4, padding: '3px 8px', fontSize: 11, background: 'var(--surface)', border: '1px solid var(--sand-border)', borderRadius: 6, cursor: 'pointer' }}
+                                      className="btn-secondary btn-sm"
                                     >
                                       Search Project Employees
                                     </button>
@@ -2273,21 +2279,21 @@ export default function Tasks() {
                                         .map(u => (
                                           <button key={u.id} type="button"
                                             onClick={() => updateSa({ user_ids: [u.id] })}
-                                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 11, cursor: 'pointer', color: 'var(--ink-muted)' }}>
-                                            <span style={{ width: 18, height: 18, borderRadius: '50%', background: u.avatar_color, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, fontWeight: 700, color: '#fff', flexShrink: 0 }}>
+                                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'none', border: '1px dashed var(--sand-border)', borderRadius: 99, padding: '3px 8px 3px 4px', fontSize: 12, cursor: 'pointer', color: 'var(--ink-muted)' }}>
+                                            <span style={{ width: 18, height: 18, borderRadius: '50%', ...tone(u.name), display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 8, fontWeight: 700, flexShrink: 0 }}>
                                               {u.name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)}
                                             </span>
                                             <span>{u.name.split(' ')[0]}</span>
                                           </button>
                                       ))}
-                                      {!editStageSearchTerm[idx] && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>Type a name to search...</span>}
+                                      {!editStageSearchTerm[idx] && <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Type a name to search...</span>}
                                       {empPool.length === 0 && (
-                                        <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>No employees in this project.</span>
+                                        <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>No employees in this project.</span>
                                       )}
                                     </div>
                                   </div>
                                 )}
-                                {pool2.length === 0 && isReviewer && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>Any {isAdmin ? 'admin' : 'manager'} can review</span>}
+                                {pool2.length === 0 && isReviewer && <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Any {isAdmin ? 'admin' : 'manager'} can review</span>}
                               </div>
                             </div>
                           );
@@ -2315,7 +2321,7 @@ export default function Tasks() {
 
                       {/* Auto-manager info */}
                       {autoManager && (
-                        <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
+                        <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 5 }}>
                           <MiniAvatar name={autoManager.name} color={autoManager.avatar_color} avatarUrl={autoManager.avatar_url} size={18} fontSize={8} />
                           <span>Manager: <strong style={{ color: 'var(--ink)' }}>{autoManager.name}</strong> (auto-assigned)</span>
                         </div>
@@ -2389,157 +2395,9 @@ export default function Tasks() {
 
       {/* ── Done confirmation modal ── */}
       {doneConfirmTask && (
-        <div style={{
-          position: 'fixed', inset: 0, zIndex: 900,
-          display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-          paddingTop: '8vh',
-        }}>
-          <div style={{
-            position: 'absolute', inset: 0,
-            background: 'rgba(26,26,26,0.4)', backdropFilter: 'blur(3px)',
-          }} onClick={() => { setDoneConfirmTask(null); setDoneModalChecklist([]); setDoneDeliverables([]); setDoneLinkInput(''); }} />
-          <div style={{
-            position: 'relative', background: '#fff', borderRadius: 20, padding: 0,
-            width: '90%', maxWidth: 460, zIndex: 901,
-            boxShadow: '0 20px 60px rgba(0,0,0,0.2)',
-            display: 'flex', flexDirection: 'column', maxHeight: '80vh',
-          }}>
-            {/* Header */}
-            <div style={{ padding: '20px 24px 16px', borderBottom: '1px solid var(--sand-border)' }}>
-              <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--ink-muted)', marginBottom: 4 }}>
-                {doneModalChecklist.length > 0 ? 'Ticket Checklist' : 'Mark as Done'}
-              </div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--ink)', marginBottom: 2 }}>{doneConfirmTask.title}</div>
-              {doneModalChecklist.length > 0 && (() => {
-                const checkedCount = doneModalChecklist.filter(i => i.completed).length;
-                const total = doneModalChecklist.length;
-                const allDone = checkedCount === total;
-                return (
-                  <div style={{ fontSize: 12, color: allDone ? 'var(--green)' : 'var(--orange)', fontWeight: 600 }}>
-                    {checkedCount}/{total} items completed {allDone ? '✓ All done!' : '— please check everything before marking done'}
-                  </div>
-                );
-              })()}
-              {doneModalChecklist.length === 0 && (
-                <div style={{ fontSize: 13, color: 'var(--ink-muted)', marginTop: 4 }}>
-                  Have you completed everything for this ticket?
-                </div>
-              )}
-            </div>
-
-            {/* Checklist items (only if task has checklist) */}
-            {doneModalChecklist.length > 0 && (
-              <div style={{ flex: 1, overflowY: 'auto', padding: '12px 24px' }}>
-                {doneModalChecklist.map((item, idx) => (
-                  <div
-                    key={item.id}
-                    style={{
-                      display: 'flex', alignItems: 'center', gap: 10,
-                      padding: '9px 12px', marginBottom: 4, borderRadius: 10,
-                      background: item.completed ? 'rgba(76,175,125,0.07)' : 'var(--bg-sand)',
-                      border: `1.5px solid ${item.completed ? 'rgba(76,175,125,0.3)' : 'var(--sand-border)'}`,
-                      transition: 'all 0.15s',
-                    }}
-                  >
-                    <span style={{ fontSize: 13, flex: 1, color: item.completed ? 'var(--ink-muted)' : 'var(--ink)' }}>{item.text}</span>
-                    <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                      <button
-                        type="button"
-                        onClick={() => !item.completed && toggleDoneItem(idx)}
-                        style={{ padding: '3px 12px', borderRadius: 6, fontSize: 12, fontWeight: 700, border: 'none', cursor: item.completed ? 'default' : 'pointer', background: item.completed ? 'var(--green)' : 'var(--sand-border)', color: item.completed ? '#fff' : 'var(--ink-muted)', transition: 'all 0.15s' }}
-                      >Yes</button>
-                      <button
-                        type="button"
-                        onClick={() => item.completed && toggleDoneItem(idx)}
-                        style={{ padding: '3px 12px', borderRadius: 6, fontSize: 12, fontWeight: 700, border: 'none', cursor: !item.completed ? 'default' : 'pointer', background: !item.completed ? '#ef4444' : 'var(--sand-border)', color: !item.completed ? '#fff' : 'var(--ink-muted)', transition: 'all 0.15s' }}
-                      >No</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Deliverables */}
-            <div style={{ padding: '12px 24px', borderTop: '1px solid var(--sand-border)' }}>
-              <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--ink-muted)', marginBottom: 10 }}>
-                Attach Deliverables <span style={{ fontWeight: 400, textTransform: 'none' }}>(optional)</span>
-              </div>
-
-              {/* Existing deliverables */}
-              {doneDeliverables.map(d => (
-                <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, padding: '6px 10px', background: 'var(--bg-sand)', borderRadius: 8, border: '1px solid var(--sand-border)' }}>
-                  {d.type === 'file' ? <Paperclip size={13} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} /> : <Link2 size={13} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />}
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <a href={d.url} target="_blank" rel="noreferrer" style={{ display: 'block', fontSize: 12, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.name}</a>
-                    <AttachmentMeta d={d} />
-                  </div>
-                  <ExternalLink size={11} style={{ color: 'var(--ink-muted)', flexShrink: 0 }} />
-                  <button onClick={async () => { await tasksApi.deleteDeliverable(doneConfirmTask!.id, d.id); setDoneDeliverables(prev => prev.filter(x => x.id !== d.id)); }} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 2, color: 'var(--ink-muted)' }}><Trash2 size={13} /></button>
-                </div>
-              ))}
-
-              {/* Link input */}
-              <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-                <input
-                  className="form-input"
-                  placeholder="Paste a link (Google Drive, Figma, URL…)"
-                  value={doneLinkInput}
-                  onChange={e => setDoneLinkInput(e.target.value)}
-                  onKeyDown={async (e) => {
-                    if (e.key === 'Enter' && doneLinkInput.trim()) {
-                      const res = await tasksApi.addDeliverableLink(doneConfirmTask!.id, doneLinkInput.trim());
-                      setDoneDeliverables(prev => [...prev, res.data]);
-                      setDoneLinkInput('');
-                    }
-                  }}
-                  style={{ flex: 1, fontSize: 12 }}
-                />
-                <button className="btn-secondary" style={{ fontSize: 12, padding: '0 12px', whiteSpace: 'nowrap' }}
-                  onClick={async () => {
-                    if (!doneLinkInput.trim()) return;
-                    const res = await tasksApi.addDeliverableLink(doneConfirmTask!.id, doneLinkInput.trim());
-                    setDoneDeliverables(prev => [...prev, res.data]);
-                    setDoneLinkInput('');
-                  }}>
-                  <Link2 size={12} /> Add Link
-                </button>
-              </div>
-
-              {/* File upload */}
-              <label style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontSize: 12, color: 'var(--ink-muted)', padding: '6px 10px', border: '1.5px dashed var(--sand-border)', borderRadius: 8, justifyContent: 'center' }}>
-                <Paperclip size={13} />
-                {doneUploading ? 'Uploading…' : 'Upload a file'}
-                <input type="file" style={{ display: 'none' }} disabled={doneUploading}
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    if (!file) return;
-                    setDoneUploading(true);
-                    try {
-                      const res = await tasksApi.addDeliverableFile(doneConfirmTask!.id, file);
-                      setDoneDeliverables(prev => [...prev, res.data]);
-                    } finally { setDoneUploading(false); e.target.value = ''; }
-                  }}
-                />
-              </label>
-            </div>
-
-            {/* Footer */}
-            <div style={{ padding: '16px 24px', borderTop: '1px solid var(--sand-border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {doneModalChecklist.some(i => !i.completed) && (
-                <div role="status" style={{ fontSize: 12, color: '#b45309', background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 8, padding: '8px 12px', textAlign: 'center' }}>
-                  Tick all {doneModalChecklist.filter(i => !i.completed).length} remaining checklist item{doneModalChecklist.filter(i => !i.completed).length > 1 ? 's' : ''} to mark this as done.
-                </div>
-              )}
-              <button className="drawer-submit" onClick={confirmDone} disabled={doneModalChecklist.some(i => !i.completed)}
-                style={{ background: 'var(--green)', opacity: doneModalChecklist.some(i => !i.completed) ? 0.4 : 1, cursor: doneModalChecklist.some(i => !i.completed) ? 'not-allowed' : 'pointer' }}>
-                <Check size={15} /> Yes, mark as complete
-              </button>
-              <button className="drawer-cancel" onClick={() => { setDoneConfirmTask(null); setDoneModalChecklist([]); setDoneDeliverables([]); setDoneLinkInput(''); }}>
-                Go back
-              </button>
-            </div>
-          </div>
-        </div>
+        <DoneDialog task={doneConfirmTask} checklist={doneModalChecklist} onToggle={toggleDoneItem} files={doneDeliverables} setFiles={setDoneDeliverables}
+          link={doneLinkInput} setLink={setDoneLinkInput} onConfirm={confirmDone}
+          onClose={() => { setDoneConfirmTask(null); setDoneModalChecklist([]); setDoneDeliverables([]); setDoneLinkInput(''); }} />
       )}
       {/* XLR8 Ticket Action Modal */}
       {customStagesOpen && (() => {
@@ -2563,17 +2421,39 @@ export default function Tasks() {
       })()}
 
       {ticketActionTask && (
-        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setTicketActionTask(null); }}>
-          <div className="modal" style={{ width: '100%', maxWidth: 440 }}>
-            <div className="modal-header">
-              <div>
-                <h3 className="modal-title">{ticketActionTask.title}</h3>
-                <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
-                  {ticketActionTask.xlr8_assignee_id ? 'Review completed work' : 'Accept & assign this ticket'}
-                </p>
-              </div>
-            </div>
-            <div style={{ padding: '16px 24px' }}>
+        <Modal title={ticketActionTask.title} label={ticketActionTask.xlr8_assignee_id ? 'Review completed work' : 'Accept and assign'} onClose={() => { setTicketActionTask(null); setShowTicketDecline(false); }}
+          footer={<>
+              <button className="btn-ghost" onClick={() => { setTicketActionTask(null); setShowTicketDecline(false); }}>Cancel</button>
+              {!ticketActionTask.xlr8_assignee_id && !ticketEligible &&
+                <button className="btn-primary" onClick={ticketAccept} disabled={ticketActionLoading}>{ticketActionLoading ? 'Accepting…' : 'Accept & Assign'}</button>
+              }
+              {ticketActionTask.xlr8_assignee_id && !showTicketDecline && (() => {
+                const tt = ticketTypes.find((t) => t.id === ticketActionTask.ticket_type_id);
+                const isFinal = tt ? (ticketActionTask.xlr8_stage_idx ?? 0) + 1 >= tt.stages.length : true;
+                return (
+                  <>
+                    <button className="btn-ghost" onClick={() => setShowTicketDecline(true)}>Decline</button>
+                    {isFinal ? (
+                      <>
+                        <button className="btn-secondary" onClick={() => ticketReview('approve', undefined, true)} disabled={ticketActionLoading}>
+                          {ticketActionLoading ? '…' : 'Approve → Client'}
+                        </button>
+                        <button className="btn-primary" onClick={() => ticketReview('approve')} disabled={ticketActionLoading}>
+                          {ticketActionLoading ? '…' : 'Approve → Admin'}
+                        </button>
+                      </>
+                    ) : (
+                      <button className="btn-primary" onClick={() => ticketReview('approve')} disabled={ticketActionLoading}>{ticketActionLoading ? '…' : 'Approve'}</button>
+                    )}
+                  </>
+                );
+              })()}
+              {showTicketDecline &&
+                <button className="btn-danger" onClick={() => ticketReview('decline', ticketDeclineComment)} disabled={ticketActionLoading}>
+                  {ticketActionLoading ? '…' : 'Decline'}
+                </button>
+              }
+          </>}>
               {!ticketActionTask.xlr8_assignee_id && !ticketEligible && (
                 <p style={{ fontSize: 13, marginBottom: 16, color: 'var(--ink-muted)' }}>
                   Accepting will find the right employee for this ticket type's current stage and assign them.
@@ -2582,9 +2462,9 @@ export default function Tasks() {
               {ticketEligible && (
                 <div>
                   <p style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>Pick an assignee:</p>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <div className="pick-list">
                     {ticketEligible.map((e: any) => (
-                      <button key={e.id} className="btn-ghost" style={{ justifyContent: 'flex-start', gap: 8 }} onClick={() => ticketAssign(e.id)}>
+                      <button key={e.id} className="pick" onClick={() => ticketAssign(e.id)}>
                         <MiniAvatar name={e.name} color={e.avatar_color} avatarUrl={e.avatar_url} size={28} fontSize={11} />
                         {e.name}
                       </button>
@@ -2606,41 +2486,7 @@ export default function Tasks() {
                   <textarea className="form-input" rows={3} value={ticketDeclineComment} onChange={(e) => setTicketDeclineComment(e.target.value)} placeholder="What needs to be changed?" />
                 </div>
               )}
-            </div>
-            <div className="modal-actions">
-              <button className="btn-ghost" onClick={() => { setTicketActionTask(null); setShowTicketDecline(false); }}>Cancel</button>
-              {!ticketActionTask.xlr8_assignee_id && !ticketEligible &&
-                <button className="btn-primary" onClick={ticketAccept} disabled={ticketActionLoading}>{ticketActionLoading ? 'Accepting…' : 'Accept & Assign'}</button>
-              }
-              {ticketActionTask.xlr8_assignee_id && !showTicketDecline && (() => {
-                const tt = ticketTypes.find((t) => t.id === ticketActionTask.ticket_type_id);
-                const isFinal = tt ? (ticketActionTask.xlr8_stage_idx ?? 0) + 1 >= tt.stages.length : true;
-                return (
-                  <>
-                    <button className="btn-ghost" onClick={() => setShowTicketDecline(true)}>Decline</button>
-                    {isFinal ? (
-                      <>
-                        <button className="btn-ghost" style={{ borderColor: 'var(--accent)', color: 'var(--accent)' }} onClick={() => ticketReview('approve', undefined, true)} disabled={ticketActionLoading}>
-                          {ticketActionLoading ? '…' : 'Approve → Client'}
-                        </button>
-                        <button className="btn-primary" onClick={() => ticketReview('approve')} disabled={ticketActionLoading}>
-                          {ticketActionLoading ? '…' : 'Approve → Admin'}
-                        </button>
-                      </>
-                    ) : (
-                      <button className="btn-primary" onClick={() => ticketReview('approve')} disabled={ticketActionLoading}>{ticketActionLoading ? '…' : 'Approve'}</button>
-                    )}
-                  </>
-                );
-              })()}
-              {showTicketDecline &&
-                <button className="btn-primary" style={{ background: 'var(--red)', borderColor: 'var(--red)' }} onClick={() => ticketReview('decline', ticketDeclineComment)} disabled={ticketActionLoading}>
-                  {ticketActionLoading ? '…' : 'Decline'}
-                </button>
-              }
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* Recurring Task Modal */}
@@ -2651,7 +2497,7 @@ export default function Tasks() {
             <div className="drawer-header">
               <div className="drawer-header__label">New Recurring Ticket</div>
               <div className="drawer-header__row">
-                <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--ink)', flex: 1 }}>{recurringForm.title.trim() || 'Repeats on a schedule'}</div>
+                <div className="drawer-header__title" style={{ flex: 1 }}>{recurringForm.title.trim() || 'Repeats on a schedule'}</div>
                 <button type="button" className="drawer-close" onClick={() => setShowRecurringModal(false)}>×</button>
               </div>
             </div>
@@ -2685,7 +2531,7 @@ export default function Tasks() {
                 <div style={{ display: 'flex', gap: 6 }}>
                   {(['daily','weekly','monthly'] as const).map(t => (
                     <button key={t} type="button" onClick={() => setRecurringForm(f => ({ ...f, recurrence_type: t }))}
-                      style={{ flex: 1, padding: '7px 0', borderRadius: 8, fontSize: 12, fontWeight: 600, background: recurringForm.recurrence_type === t ? 'var(--ink)' : 'var(--bg-sand)', color: recurringForm.recurrence_type === t ? '#fff' : 'var(--ink-muted)', border: `1px solid ${recurringForm.recurrence_type === t ? 'var(--ink)' : 'var(--sand-border)'}`, cursor: 'pointer' }}>
+                      style={{ flex: 1, padding: '7px 0', borderRadius: 8, fontSize: 12, fontWeight: 600, background: recurringForm.recurrence_type === t ? 'var(--brand)' : 'var(--bg-sand)', color: recurringForm.recurrence_type === t ? '#fff' : 'var(--ink-muted)', border: `1px solid ${recurringForm.recurrence_type === t ? 'var(--brand)' : 'var(--sand-border)'}`, cursor: 'pointer' }}>
                       {t.charAt(0).toUpperCase() + t.slice(1)}
                     </button>
                   ))}
@@ -2698,7 +2544,7 @@ export default function Tasks() {
                     {['Su','Mo','Tu','We','Th','Fr','Sa'].map((d, i) => (
                       <button key={i} type="button"
                         onClick={() => setRecurringForm(f => ({ ...f, recurrence_days: f.recurrence_days.includes(i) ? f.recurrence_days.filter(x => x !== i) : [...f.recurrence_days, i] }))}
-                        style={{ flex: 1, padding: '6px 0', borderRadius: 8, fontSize: 11, fontWeight: 700, background: recurringForm.recurrence_days.includes(i) ? 'var(--ink)' : 'var(--bg-sand)', color: recurringForm.recurrence_days.includes(i) ? '#fff' : 'var(--ink-muted)', border: `1px solid ${recurringForm.recurrence_days.includes(i) ? 'var(--ink)' : 'var(--sand-border)'}`, cursor: 'pointer' }}>
+                        style={{ flex: 1, padding: '6px 0', borderRadius: 8, fontSize: 12, fontWeight: 700, background: recurringForm.recurrence_days.includes(i) ? 'var(--brand)' : 'var(--bg-sand)', color: recurringForm.recurrence_days.includes(i) ? '#fff' : 'var(--ink-muted)', border: `1px solid ${recurringForm.recurrence_days.includes(i) ? 'var(--brand)' : 'var(--sand-border)'}`, cursor: 'pointer' }}>
                         {d}
                       </button>
                     ))}

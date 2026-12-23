@@ -1,4 +1,4 @@
-import { notify } from '../components/UI/dialogs';
+import { notify, confirmBox } from '../components/UI/dialogs';
 import axios from 'axios';
 
 const api = axios.create({ baseURL: '/api' });
@@ -428,7 +428,7 @@ export const calendarApi = {
   updateRecurring: (id: number, data: Record<string, any>) => api.put(`/calendar/recurring/${id}`, data),
   deleteRecurring: (id: number) => api.delete(`/calendar/recurring/${id}`),
   stopRecurring: async (id: number) => {
-    if (!window.confirm('Stop this recurring ticket? Today\'s and future copies are removed; past work and logged time are kept.')) return false;
+    if (!(await confirmBox('Stop this recurring ticket? Today\'s and future copies are removed; past work and logged time are kept.'))) return false;
     try { await api.delete(`/calendar/recurring/${id}`); return true; }
     catch (e: any) { window.alert(e?.response?.data?.error || "Couldn't stop it — please try again"); return false; }
   },

@@ -1,0 +1,27 @@
+/* Flip clock */
+.flip { display: flex; gap: 14px; }
+.flip__part { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.flip__part small { font-size: 12px; font-weight: 500; color: rgba(255,255,255,0.7); }
+.flip__cards { display: flex; gap: 4px; }
+.flap { position: relative; width: 50px; height: 72px; perspective: 260px; font-size: 52px; font-weight: 700; font-variant-numeric: tabular-nums; color: #000; }
+.flap__half { position: absolute; left: 0; right: 0; height: 50%; overflow: hidden; background: #ffdd00; backface-visibility: hidden; }
+.flap__half b { position: absolute; left: 0; right: 0; height: 72px; line-height: 72px; text-align: center; font-weight: inherit; }
+.flap__top { top: 0; border-radius: 10px 10px 0 0; transform-origin: 50% 100%; border-bottom: 1px solid rgba(0,0,0,0.35); }
+.flap__top b { top: 0; }
+.flap__bottom { bottom: 0; border-radius: 0 0 10px 10px; transform-origin: 50% 0; }
+.flap__bottom b { bottom: 0; }
+.flap__fall, .flap__land { visibility: hidden; z-index: 1; }
+
+/* Rolling digits */
+.roll { font-variant-numeric: tabular-nums; white-space: pre; }
+.roll__box { display: inline-block; overflow: hidden; vertical-align: bottom; }
+.roll__box > span { display: inline-block; }
+.roll--on::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: #ffdd00; box-shadow: 0 0 0 1px #000; vertical-align: middle; animation: timerPulse 1.4s ease-in-out infinite; }
+
+/* Estimate used, around a button */
+.time-ring { position: relative; display: inline-flex; padding: 5px; }
+.time-ring > svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); fill: none; stroke-width: 2.5; stroke-linecap: round; pointer-events: none; }
+.time-ring > svg circle { stroke: #e5e7eb; } .time-ring > svg circle + circle { stroke: #000; transition: stroke-dasharray 1s linear; }
+.time-ring--over > svg circle + circle { stroke: var(--red); }
+
+@media (max-width: 700px) { .flip { gap: 9px; } .flap { width: 38px; height: 56px; font-size: 40px; } .flap__half b { height: 56px; line-height: 56px; } }

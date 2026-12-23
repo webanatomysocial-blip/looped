@@ -11,7 +11,7 @@ export default function HaltBar({ task, role, onDone, open, setOpen }: { task: a
   let h: any = null; try { h = task.halt ? JSON.parse(task.halt) : null; } catch { /* old value */ }
   const boss = role === 'admin' || role === 'manager';
   const run = (p: () => Promise<any>) => { setBusy(true); p().then(() => { setOpen(false); onDone(); }).catch((e: any) => alert(e?.response?.data?.error || 'Could not save')).finally(() => setBusy(false)); };
-  const box = { padding: '10px 12px', borderRadius: 10, border: '1px solid #fcd34d', background: '#fffbeb', fontSize: 12, marginBottom: 12, display: 'flex', flexDirection: 'column' as const, gap: 8 };
+  const box = { padding: '10px 12px', borderRadius: 12, border: '1px solid #ffdd00', background: '#f2f2f2', fontSize: 12, marginBottom: 12, display: 'flex', flexDirection: 'column' as const, gap: 8 };
   if (h?.state === 'halted') return (
     <div style={box}>
       <b>⏸ Halted · {label(h.reason)}{h.note ? ` — “${h.note}”` : ''}</b>

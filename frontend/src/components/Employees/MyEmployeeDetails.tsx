@@ -27,7 +27,7 @@ export default function MyEmployeeDetails({ userId, isAdmin }: { userId: number;
           <h4 style={{ margin: '0 0 8px', fontSize: 13 }}>{g.title}</h4>
           <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '8px 16px', margin: 0 }}>
             {g.fields.map(([k, label]) => (
-              <div key={k}><dt style={{ fontSize: 11, color: 'var(--text-muted, #64748b)' }}>{label}</dt><dd style={{ margin: 0 }}>{emp[k] ? String(emp[k]).slice(0, k === 'dob' || k === 'joining_date' ? 10 : undefined) : '—'}</dd></div>
+              <div key={k}><dt style={{ fontSize: 12, color: 'var(--text-muted, #5a5a5a)' }}>{label}</dt><dd style={{ margin: 0 }}>{emp[k] ? String(emp[k]).slice(0, k === 'dob' || k === 'joining_date' ? 10 : undefined) : '—'}</dd></div>
             ))}
           </dl>
         </div>

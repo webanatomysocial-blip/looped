@@ -1,3 +1,5 @@
+import PageIcon from '../components/Layout/PageIcon';
+import { confirmBox } from '../components/UI/dialogs';
 import { useEffect, useRef, useState } from 'react';
 import { TrendingUp, Users, MousePointer, Globe, MapPin, Settings, Check, X, Download, Plus, Trash2, Edit2, Search, Star, Linkedin, FileText } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
@@ -235,12 +237,12 @@ function downloadPDF(
   const cmpBadge = (cur: number, pre: number | undefined) => {
     if (!showCmp || !pre || pre === 0) return '';
     const pct = Math.round(((cur - pre) / pre) * 100);
-    return `<span style="font-size:10px;font-weight:700;margin-left:6px;color:${pct >= 0 ? '#16a34a' : '#dc2626'}">${pct >= 0 ? '▲' : '▼'}${Math.abs(pct)}%</span>`;
+    return `<span style="font-size:10px;font-weight:700;margin-left:6px;color:${pct >= 0 ? '#1f7a4d' : '#c62828'}">${pct >= 0 ? '▲' : '▼'}${Math.abs(pct)}%</span>`;
   };
   const gmbCmpBadge = (cur: number, pre: number | null) => {
     if (pre == null || pre === 0) return '';
     const pct = Math.round(((cur - pre) / pre) * 100);
-    return ` <span style="font-size:10px;font-weight:700;color:${pct >= 0 ? '#16a34a' : '#dc2626'}">${pct >= 0 ? '▲' : '▼'}${Math.abs(pct)}%</span>`;
+    return ` <span style="font-size:10px;font-weight:700;color:${pct >= 0 ? '#1f7a4d' : '#c62828'}">${pct >= 0 ? '▲' : '▼'}${Math.abs(pct)}%</span>`;
   };
 
   const cards = [
@@ -264,9 +266,9 @@ function downloadPDF(
 
   const showCountryCol = demoCountry === 'all';
   const demoRows = report.demographics.filter((r) => selectedDemographics.has(r.city)).map((r: any, i) => `
-    <tr style="background:${i % 2 === 0 ? '#f9f9f9' : '#fff'}">
+    <tr style="background:${i % 2 === 0 ? '#f8f8f8' : '#fff'}">
       <td style="padding:8px 12px;font-weight:600">${r.city}</td>
-      ${showCountryCol ? `<td style="padding:8px 12px;color:#888">${r.country ?? ''}</td>` : ''}
+      ${showCountryCol ? `<td style="padding:8px 12px;color:#666">${r.country ?? ''}</td>` : ''}
       <td style="padding:8px 12px;text-align:left">${r.users.toLocaleString()}</td>
       <td style="padding:8px 12px;text-align:left">${r.sessions.toLocaleString()}</td>
     </tr>`).join('');
@@ -314,11 +316,11 @@ function downloadPDF(
     <thead><tr><th>Focus Area</th><th>Action Taken</th><th>Expected Result</th><th>Status</th></tr></thead>
     <tbody>
       ${manual.last_period_plan.map((p, i) => `
-        <tr style="background:${i % 2 === 0 ? '#f9f9f9' : '#fff'}">
+        <tr style="background:${i % 2 === 0 ? '#f8f8f8' : '#fff'}">
           <td style="padding:8px 12px;font-weight:600">${p.area}</td>
           <td style="padding:8px 12px">${p.action}</td>
           <td style="padding:8px 12px">${p.expected}</td>
-          <td style="padding:8px 12px;font-weight:700;color:${p.status === 'done' ? '#16a34a' : p.status === 'partial' ? '#d97706' : '#dc2626'}">
+          <td style="padding:8px 12px;font-weight:700;color:${p.status === 'done' ? '#1f7a4d' : p.status === 'partial' ? '#000' : '#c62828'}">
             ${p.status === 'done' ? '✓ Completed' : p.status === 'partial' ? 'Partial' : '✕ Not Done'}
           </td>
         </tr>`).join('')}
@@ -336,7 +338,7 @@ function downloadPDF(
     <thead><tr><th>Focus Area</th><th>Planned Action</th><th>Expected Impact</th></tr></thead>
     <tbody>
       ${manual.next_period_plan.map((p, i) => `
-        <tr style="background:${i % 2 === 0 ? '#f9f9f9' : '#fff'}">
+        <tr style="background:${i % 2 === 0 ? '#f8f8f8' : '#fff'}">
           <td style="padding:8px 12px;font-weight:600">${p.focus}</td>
           <td style="padding:8px 12px">${p.action}</td>
           <td style="padding:8px 12px">${p.expected}</td>
@@ -353,7 +355,7 @@ function downloadPDF(
 <h2>Key Highlights &amp; Insights</h2>
 <div class="section">
   <div class="section-inner">
-    <p style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#888;margin:0 0 4px">Best Performing Asset / Campaign</p>
+    <p style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#666;margin:0 0 4px">Best Performing Asset / Campaign</p>
     <ul>${bpaItems.map((item) => `<li style="font-size:13px;line-height:1.6;margin-bottom:4px">${item}</li>`).join('')}</ul>
   </div>
 </div>
@@ -389,7 +391,7 @@ function downloadPDF(
     const labelMap: Record<string, string> = { sessions: 'Sessions', users: 'Users', engagementRate: 'Engagement Rate' };
     const fieldMap: Record<string, string> = { calls: 'Calls', website_clicks: 'Website Clicks', reviews: 'Reviews', bookings: 'Bookings' };
     const items = [
-      ...sigChanges.filter(sc => (manual.sig_change_whys?.[sc.key] as string)?.trim?.()).map(sc => `<li style="font-size:13px;line-height:1.6;margin-bottom:6px"><strong>${sc.label}:</strong> ${sc.from.toLocaleString()} → ${sc.to.toLocaleString()} <span style="font-weight:700;color:${sc.pct >= 0 ? '#16a34a' : '#dc2626'}">(${sc.pct >= 0 ? '+' : ''}${sc.pct}%)</span> <span style="color:#64748b;font-style:italic">: ${manual.sig_change_whys[sc.key]}</span></li>`),
+      ...sigChanges.filter(sc => (manual.sig_change_whys?.[sc.key] as string)?.trim?.()).map(sc => `<li style="font-size:13px;line-height:1.6;margin-bottom:6px"><strong>${sc.label}:</strong> ${sc.from.toLocaleString()} → ${sc.to.toLocaleString()} <span style="font-weight:700;color:${sc.pct >= 0 ? '#1f7a4d' : '#c62828'}">(${sc.pct >= 0 ? '+' : ''}${sc.pct}%)</span> <span style="color:#5a5a5a;font-style:italic">: ${manual.sig_change_whys[sc.key]}</span></li>`),
       ...Object.entries(manual.sig_change_whys).filter(([k, v]) => (v as string)?.trim?.() && !sigChanges.find(sc => sc.key === k)).map(([k, v]) => {
         const gmbMatch = k.match(/^gmb_(\d+)_(.+)$/);
         let label = labelMap[k] ?? k;
@@ -454,20 +456,20 @@ ${manual.gmb_locations.map((loc) => {
     return `
       <div class="section" style="margin-bottom:14px">
         <div class="section-inner">
-          <h3 style="font-size:13px;font-weight:700;margin-bottom:10px;color:#6366f1">${title}</h3>
+          <h3 style="font-size:13px;font-weight:700;margin-bottom:10px;color:#222">${title}</h3>
           ${cards.length ? `<div class="mini-cards">${cards.map(([l, v]) => `<div class="mini-card"><div class="mini-card-val">${v}</div><div class="mini-card-label">${l}</div></div>`).join('')}</div>` : ''}
           ${parsed.key_insights ? `<div style="font-size:13px;line-height:1.7;margin-top:10px;color:#333">${parsed.key_insights}</div>` : ''}
           ${parsed.top_post_description ? `
-            <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0">
-              <p style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;margin-bottom:4px">Top Performing Post</p>
-              <p style="font-size:13px;color:#1a1a1a;line-height:1.6;margin:0">${parsed.top_post_description}</p>
-              ${parsed.top_post_impressions ? `<p style="font-size:12px;color:#64748b;margin-top:2px">Impressions: <strong>${parsed.top_post_impressions}</strong></p>` : ''}
+            <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #e5e7eb">
+              <p style="font-size:10px;font-weight:700;text-transform:uppercase;color:#5a5a5a;margin-bottom:4px">Top Performing Post</p>
+              <p style="font-size:13px;color:#222;line-height:1.6;margin:0">${parsed.top_post_description}</p>
+              ${parsed.top_post_impressions ? `<p style="font-size:12px;color:#5a5a5a;margin-top:2px">Impressions: <strong>${parsed.top_post_impressions}</strong></p>` : ''}
             </div>` : ''}
           ${parsed.channel_plan_action ? `
-            <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #e2e8f0">
-              <p style="font-size:10px;font-weight:700;text-transform:uppercase;color:#64748b;margin-bottom:4px">Plan — Next Period</p>
-              <p style="font-size:13px;color:#1a1a1a;line-height:1.6;margin:0">${parsed.channel_plan_action}</p>
-              ${parsed.channel_plan_impressions_target ? `<p style="font-size:12px;color:#64748b;margin-top:2px">Impressions target: <strong>${parsed.channel_plan_impressions_target}</strong></p>` : ''}
+            <div style="margin-top:10px;padding-top:10px;border-top:1px dashed #e5e7eb">
+              <p style="font-size:10px;font-weight:700;text-transform:uppercase;color:#5a5a5a;margin-bottom:4px">Plan — Next Period</p>
+              <p style="font-size:13px;color:#222;line-height:1.6;margin:0">${parsed.channel_plan_action}</p>
+              ${parsed.channel_plan_impressions_target ? `<p style="font-size:12px;color:#5a5a5a;margin-top:2px">Impressions target: <strong>${parsed.channel_plan_impressions_target}</strong></p>` : ''}
             </div>` : ''}
         </div>
       </div>
@@ -493,7 +495,7 @@ ${manual.gmb_locations.map((loc) => {
     const avgCpl = calcPmAvgCpl(g);
     const cols = ['Campaign', 'Reach', 'Impressions', 'Clicks', 'Leads', 'Cost/Lead (₹)', 'Amount Spent (₹)'];
     const rows = g.campaigns.map((c, i) => `
-      <tr style="background:${i % 2 === 0 ? '#f9f9f9' : '#fff'}">
+      <tr style="background:${i % 2 === 0 ? '#f8f8f8' : '#fff'}">
         <td style="padding:7px 10px;font-size:12px">${c.name || '—'}</td>
         <td style="padding:7px 10px;text-align:right;font-size:12px">${c.reach || '—'}</td>
         <td style="padding:7px 10px;text-align:right;font-size:12px">${c.impressions || '—'}</td>
@@ -503,7 +505,7 @@ ${manual.gmb_locations.map((loc) => {
         <td style="padding:7px 10px;text-align:right;font-size:12px">${c.cost || '—'}</td>
       </tr>`).join('');
     const totRow = `
-      <tr style="background:#f1f5f9;font-weight:700">
+      <tr style="background:#f2f2f2;font-weight:700">
         <td style="padding:7px 10px;font-size:12px">Total</td>
         <td style="padding:7px 10px;text-align:right;font-size:12px">${tot.reach.toLocaleString()}</td>
         <td style="padding:7px 10px;text-align:right;font-size:12px">${tot.impressions.toLocaleString()}</td>
@@ -514,10 +516,10 @@ ${manual.gmb_locations.map((loc) => {
       </tr>`;
     return `
       <div style="margin-bottom:16px">
-        <h3 style="font-size:13px;font-weight:700;margin-bottom:8px;color:#059669">${title}</h3>
+        <h3 style="font-size:13px;font-weight:700;margin-bottom:8px;color:#1f7a4d">${title}</h3>
         <div class="section" style="overflow-x:auto">
           <table style="width:100%;border-collapse:collapse;font-size:12px">
-            <thead><tr>${cols.map((c) => `<th style="padding:7px 10px;text-align:${c === 'Campaign' ? 'left' : 'right'};font-size:10px;font-weight:700;color:#64748b;background:#f1f5f9;text-transform:uppercase">${c}</th>`).join('')}</tr></thead>
+            <thead><tr>${cols.map((c) => `<th style="padding:7px 10px;text-align:${c === 'Campaign' ? 'left' : 'right'};font-size:10px;font-weight:700;color:#5a5a5a;background:#f2f2f2;text-transform:uppercase">${c}</th>`).join('')}</tr></thead>
             <tbody>${rows}${totRow}</tbody>
           </table>
         </div>
@@ -547,20 +549,20 @@ ${manual.gmb_locations.map((loc) => {
     <div class="mini-cards">
       ${filledHours.map(r => `<div class="mini-card"><div class="mini-card-val">${r.hours} hrs</div><div class="mini-card-label">${r.label}</div></div>`).join('')}
     </div>
-    <p style="font-size:12px;color:#64748b;margin-top:10px 0 0"><strong>Total:</strong> ${filledHours.reduce((s, r) => s + (Number(r.hours) || 0), 0)} hrs</p>
+    <p style="font-size:12px;color:#5a5a5a;margin-top:10px 0 0"><strong>Total:</strong> ${filledHours.reduce((s, r) => s + (Number(r.hours) || 0), 0)} hrs</p>
   </div>
 </div>
 </div>` : '';
 
   const flagsRisksHtml = manual.flags_risks ? `
-<div class="section-block" style="background:#fef2f2;border:1px solid #fecaca;border-radius:8px;padding:16px 20px">
-  <h2 style="color:#dc2626;font-size:14px;text-transform:uppercase;margin:0 0 8px">Flags / Risks</h2>
-  <p style="font-size:13px;color:#7f1d1d;line-height:1.7;margin:0">${manual.flags_risks.replace(/\n/g, '<br/>')}</p>
+<div class="section-block" style="background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:16px 20px">
+  <h2 style="color:#c62828;font-size:14px;text-transform:uppercase;margin:0 0 8px">Flags / Risks</h2>
+  <p style="font-size:13px;color:#333;line-height:1.7;margin:0">${manual.flags_risks.replace(/\n/g, '<br/>')}</p>
 </div>` : '';
 
   // ── Manual sections ──
   const kwRows = manual.keyword_rankings.filter(k => k.keyword?.trim()).map((k, i) => `
-    <tr style="background:${i % 2 === 0 ? '#f9f9f9' : '#fff'}">
+    <tr style="background:${i % 2 === 0 ? '#f8f8f8' : '#fff'}">
       <td style="padding:8px 12px;font-weight:600">${k.keyword}</td>
       <td style="padding:8px 12px;text-align:left;font-weight:700">#${k.rank ?? '—'}</td>
       <td style="padding:8px 12px;text-align:left;font-weight:700">#${k.change ?? '—'}</td>
@@ -576,10 +578,10 @@ ${manual.gmb_locations.map((loc) => {
     return `<div>
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
         <span style="font-size:13px;font-weight:600">${t.name}</span>
-        <span style="font-size:12px;color:#64748b">${t.achieved ?? '—'} / ${t.target ?? '—'} <strong style="color:${done ? '#16a34a' : '#0f172a'}">${pct}%</strong></span>
+        <span style="font-size:12px;color:#5a5a5a">${t.achieved ?? '—'} / ${t.target ?? '—'} <strong style="color:${done ? '#1f7a4d' : '#000'}">${pct}%</strong></span>
       </div>
-      <div style="height:6px;background:#e2e8f0;border-radius:4px;overflow:hidden">
-        <div style="height:100%;width:${pct}%;background:${done ? '#16a34a' : '#6366f1'};border-radius:4px"></div>
+      <div style="height:6px;background:#e5e7eb;border-radius:4px;overflow:hidden">
+        <div style="height:100%;width:${pct}%;background:${done ? '#1f7a4d' : '#000'};border-radius:4px"></div>
       </div>
     </div>`;
   }).join('')}
@@ -598,7 +600,7 @@ ${manual.gmb_locations.map((loc) => {
   const liHasImpressions = !!li && li.posts.some(p => p.impressions > 0);
   const liHasClicks      = !!li && li.posts.some(p => p.clicks > 0);
   const liPostHead = li && li.posts.length > 0
-    ? `<tr><th style="text-align:left;font-size:10px;font-weight:700;color:#888;padding:8px 12px;background:#f5f5f0;text-transform:uppercase;letter-spacing:0.05em">Post</th>${liHasImpressions ? '<th style="text-align:right;font-size:10px;font-weight:700;color:#888;padding:8px 12px;background:#f5f5f0;text-transform:uppercase;letter-spacing:0.05em">Impressions</th>' : ''}${liHasClicks ? '<th style="text-align:right;font-size:10px;font-weight:700;color:#888;padding:8px 12px;background:#f5f5f0;text-transform:uppercase;letter-spacing:0.05em">Clicks</th>' : ''}${liHasImpressions ? '<th style="text-align:right;font-size:10px;font-weight:700;color:#888;padding:8px 12px;background:#f5f5f0;text-transform:uppercase;letter-spacing:0.05em">CTR</th>' : ''}</tr>`
+    ? `<tr><th style="text-align:left;font-size:10px;font-weight:700;color:#666;padding:8px 12px;background:#f5f5f0;text-transform:uppercase;letter-spacing:0.05em">Post</th>${liHasImpressions ? '<th style="text-align:right;font-size:10px;font-weight:700;color:#666;padding:8px 12px;background:#f5f5f0;text-transform:uppercase;letter-spacing:0.05em">Impressions</th>' : ''}${liHasClicks ? '<th style="text-align:right;font-size:10px;font-weight:700;color:#666;padding:8px 12px;background:#f5f5f0;text-transform:uppercase;letter-spacing:0.05em">Clicks</th>' : ''}${liHasImpressions ? '<th style="text-align:right;font-size:10px;font-weight:700;color:#666;padding:8px 12px;background:#f5f5f0;text-transform:uppercase;letter-spacing:0.05em">CTR</th>' : ''}</tr>`
     : '';
   const liPostRows = li && li.posts.length > 0 ? li.posts.map((p, i) => {
     const ctr = p.impressions > 0 ? ((p.clicks / p.impressions) * 100).toFixed(2) : null;
@@ -644,19 +646,19 @@ ${manual.gmb_locations.map((loc) => {
     const aPct = 100 - oPct;
     const hasSplit = (key === 'instagram' || key === 'facebook') && (d.from_organic != null || d.from_ads != null);
     const splitBar = hasSplit ? `
-      <p style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#888;margin:14px 0 6px">Views Breakdown</p>
+      <p style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:#666;margin:14px 0 6px">Views Breakdown</p>
       <div style="display:flex;gap:12px;margin-bottom:8px">
         <div style="flex:1">
-          <div style="height:8px;background:#e8e8e0;border-radius:4px;overflow:hidden;margin-bottom:4px">
-            <div style="height:100%;width:${Math.max(oPct, 2)}%;background:#22c55e;border-radius:4px"></div>
+          <div style="height:8px;background:#eee;border-radius:4px;overflow:hidden;margin-bottom:4px">
+            <div style="height:100%;width:${Math.max(oPct, 2)}%;background:#1f7a4d;border-radius:4px"></div>
           </div>
-          <p style="font-size:11px;color:#888;margin:0">Organic ${oPct}% &nbsp;<b style="color:#1a1a1a">${(d.from_organic ?? 0).toLocaleString()}</b></p>
+          <p style="font-size:11px;color:#666;margin:0">Organic ${oPct}% &nbsp;<b style="color:#222">${(d.from_organic ?? 0).toLocaleString()}</b></p>
         </div>
         <div style="flex:1">
-          <div style="height:8px;background:#e8e8e0;border-radius:4px;overflow:hidden;margin-bottom:4px">
-            <div style="height:100%;width:${Math.max(aPct, 2)}%;background:#6366f1;border-radius:4px"></div>
+          <div style="height:8px;background:#eee;border-radius:4px;overflow:hidden;margin-bottom:4px">
+            <div style="height:100%;width:${Math.max(aPct, 2)}%;background:#ffdd00;border-radius:4px"></div>
           </div>
-          <p style="font-size:11px;color:#888;margin:0">Ads ${aPct}% &nbsp;<b style="color:#1a1a1a">${(d.from_ads ?? 0).toLocaleString()}</b></p>
+          <p style="font-size:11px;color:#666;margin:0">Ads ${aPct}% &nbsp;<b style="color:#222">${(d.from_ads ?? 0).toLocaleString()}</b></p>
         </div>
       </div>` : '';
     return `
@@ -681,10 +683,10 @@ ${manual.gmb_locations.map((loc) => {
             <td style="padding:8px 12px;font-size:11px">${row.date || '—'}</td>
             <td style="padding:8px 12px;font-size:11px">${row.source || '—'}</td>
             <td style="padding:8px 12px;font-size:11px">${row.contact || '—'}</td>
-            <td style="padding:8px 12px;font-size:11px">${row.doc_link ? `<a href="${row.doc_link}" style="color:#6366f1;text-decoration:underline">View Doc</a>` : '—'}</td>
+            <td style="padding:8px 12px;font-size:11px">${row.doc_link ? `<a href="${row.doc_link}" style="color:#222;text-decoration:underline">View Doc</a>` : '—'}</td>
           </tr>`
         : `<tr style="background:${i % 2 === 0 ? '#f9f9f9' : '#fff'}">
-            <td colspan="4" style="padding:8px 12px;font-size:11px"><a href="${row.doc_link}" style="color:#6366f1;text-decoration:underline">View Doc</a></td>
+            <td colspan="4" style="padding:8px 12px;font-size:11px"><a href="${row.doc_link}" style="color:#222;text-decoration:underline">View Doc</a></td>
           </tr>`;
     }).join('');
 
@@ -703,32 +705,32 @@ ${manual.gmb_locations.map((loc) => {
 <title>SEO &amp; Social Analytics Report — ${clientName}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #1a1a1a; background: #f1f5f9; padding: 20px 24px; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; color: #222; background: #f2f2f2; padding: 20px 24px; }
   h1 { font-size: 22px; font-weight: 800; color: #ffffff; }
-  h2 { font-size: 11px; font-weight: 700; color: #1e293b; margin-bottom: 8px; margin-top: 14px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .meta { font-size: 12px; color: #94a3b8; margin-top: 4px; }
+  h2 { font-size: 11px; font-weight: 700; color: #222; margin-bottom: 8px; margin-top: 14px; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta { font-size: 12px; color: #666; margin-top: 4px; }
   .cards { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: 10px; margin-bottom: 12px; }
-  .card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; }
-  .card-val { font-size: 20px; font-weight: 800; color: #0f172a; }
-  .card-label { font-size: 10px; font-weight: 600; color: #64748b; margin-top: 3px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .card { background: #f8f8f8; border: 1px solid #e5e7eb; border-radius: 10px; padding: 14px 16px; }
+  .card-val { font-size: 20px; font-weight: 800; color: #000; }
+  .card-label { font-size: 10px; font-weight: 600; color: #5a5a5a; margin-top: 3px; text-transform: uppercase; letter-spacing: 0.04em; }
   .mini-cards { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
-  .mini-card { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px; min-width: 110px; }
-  .mini-card-val { font-size: 15px; font-weight: 800; color: #0f172a; }
-  .mini-card-label { font-size: 10px; font-weight: 600; color: #64748b; margin-top: 2px; text-transform: uppercase; letter-spacing: 0.04em; }
+  .mini-card { background: #f8f8f8; border: 1px solid #e5e7eb; border-radius: 8px; padding: 10px 14px; min-width: 110px; }
+  .mini-card-val { font-size: 15px; font-weight: 800; color: #000; }
+  .mini-card-label { font-size: 10px; font-weight: 600; color: #5a5a5a; margin-top: 2px; text-transform: uppercase; letter-spacing: 0.04em; }
   table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  th { text-align: left; font-size: 10px; font-weight: 700; color: #64748b; padding: 8px 12px; background: #f1f5f9; text-transform: uppercase; letter-spacing: 0.05em; }
+  th { text-align: left; font-size: 10px; font-weight: 700; color: #5a5a5a; padding: 8px 12px; background: #f2f2f2; text-transform: uppercase; letter-spacing: 0.05em; }
   th:not(:first-child) { text-align: left; }
-  .section { border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; margin-bottom: 12px; page-break-inside: avoid; background: #fff; }
+  .section { border: 1px solid #e5e7eb; border-radius: 10px; overflow: hidden; margin-bottom: 12px; page-break-inside: avoid; background: #fff; }
   .section-inner { padding: 12px 16px; }
   .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
   .badge { display: inline-block; background: #dcfce7; color: #166534; font-size: 9px; font-weight: 700; padding: 2px 7px; border-radius: 4px; margin-left: 8px; vertical-align: middle; }
   svg { display: block; max-width: 100%; height: auto; }
-  .legend { display: flex; gap: 16px; padding: 10px 16px; font-size: 10px; color: #64748b; font-weight: 600; }
+  .legend { display: flex; gap: 16px; padding: 10px 16px; font-size: 10px; color: #5a5a5a; font-weight: 600; }
   .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
   .insights-body { font-size: 13px; line-height: 1.7; padding: 14px 16px; }
   .insights-body ul, .insights-body ol { padding-left: 20px; }
   .insights-body li { margin-bottom: 4px; }
-  .gmb-link { font-size: 11px; color: #6366f1; margin-top: 8px; display: inline-block; }
+  .gmb-link { font-size: 11px; color: #222; margin-top: 8px; display: inline-block; }
   .overview-text { font-size: 12px; color: #555; margin-top: 10px; line-height: 1.55; white-space: pre-line; }
   @media print {
     body { padding: 16px 20px; }
@@ -742,15 +744,15 @@ ${manual.gmb_locations.map((loc) => {
 </style>
 </head><body>
 
-<div style="background:#1d2033;border-radius:14px;padding:22px 26px;margin-bottom:24px;color:#fff;display:flex;align-items:center;justify-content:space-between;page-break-inside:avoid;">
+<div style="background:#222;border-radius:14px;padding:22px 26px;margin-bottom:24px;color:#fff;display:flex;align-items:center;justify-content:space-between;page-break-inside:avoid;">
   <div>
     <h1 style="font-size:20px;font-weight:700;color:#ffffff;margin:0 0 4px;">${clientName} — Analytics Report</h1>
-    <p style="font-size:12px;color:#94a3b8;margin:0;">Powered by ${agencyName || 'webanatomy'}</p>
+    <p style="font-size:12px;color:#ccc;margin:0;">Powered by ${agencyName || 'webanatomy'}</p>
   </div>
   ${manual.health_score != null ? `<div style="text-align:center;">
-    <div style="font-size:28px;font-weight:800;color:#22c55e;">${manual.health_score}</div>
-    <div style="font-size:10px;color:#94a3b8;text-transform:uppercase;letter-spacing:0.05em;">Health Score</div>
-    ${manual.health_label ? `<div style="font-size:11px;color:#64748b;margin-top:4px;max-width:180px;">${manual.health_label}</div>` : ''}
+    <div style="font-size:28px;font-weight:800;color:#ffdd00;">${manual.health_score}</div>
+    <div style="font-size:10px;color:#ccc;text-transform:uppercase;letter-spacing:0.05em;">Health Score</div>
+    ${manual.health_label ? `<div style="font-size:11px;color:#5a5a5a;margin-top:4px;max-width:180px;">${manual.health_label}</div>` : ''}
   </div>` : ''}
 </div>
 
@@ -932,9 +934,9 @@ function GmbUrlFetch({ onFetch }: { onFetch: (data: { name: string; rating: numb
       <button
         onClick={handleFetch}
         disabled={fetching || !url.trim()}
-        style={{ padding: '6px 12px', fontSize: 12, fontWeight: 600, borderRadius: 7, border: '1px solid var(--brand,#2563eb)', background: fetching ? 'var(--surface)' : 'var(--brand,#2563eb)', color: fetching ? 'var(--ink-muted)' : '#fff', cursor: fetching ? 'default' : 'pointer', whiteSpace: 'nowrap' }}
+        className="btn-primary"
       >{fetching ? 'Fetching…' : 'Fetch ↗'}</button>
-      {err && <span style={{ fontSize: 11, color: '#dc2626' }}>{err}</span>}
+      {err && <span style={{ fontSize: 12, color: '#c62828' }}>{err}</span>}
     </div>
   );
 }
@@ -1196,7 +1198,8 @@ export default function SEO() {
       <div className="page-wrap">
         
 
-        <div className="seo-top">
+        <div className="seo-top page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title">SEO Analytics</h2>
             <p className="page-subtitle">Google Analytics + Search Console — per project</p>
@@ -1204,11 +1207,11 @@ export default function SEO() {
           <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div className="seo-range-row">
-                {(['7d', '28d', '90d'] as Range[]).map((r) => (
+                <div className="filter-bar">{(['7d', '28d', '90d'] as Range[]).map((r) => (
                   <button key={r} className={`filter-tab${range === r ? ' active' : ''}`} onClick={() => setRange(r)}>
                     {r === '7d' ? '7 days' : r === '28d' ? '28 days' : '90 days'}
                   </button>
-                ))}
+                ))}</div>
                 <div className="seo-date-custom">
                   <input
                     type="date"
@@ -1225,8 +1228,8 @@ export default function SEO() {
                   />
                 </div>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontSize: 11, color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>Compare to:</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 13, color: '#ccc', whiteSpace: 'nowrap' }}>Compare to:</span>
                 <div className="seo-date-custom">
                   <input
                     type="date"
@@ -1244,7 +1247,7 @@ export default function SEO() {
                 </div>
                 {(compareStart || compareEnd) && (
                   <button
-                    style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink-muted)', cursor: 'pointer' }}
+                    style={{ fontSize: 12, padding: '3px 8px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink-muted)', cursor: 'pointer' }}
                     onClick={() => { setCompareStart(''); setCompareEnd(''); }}
                   >✕</button>
                 )}
@@ -1253,7 +1256,7 @@ export default function SEO() {
             <select
               value={agencyName}
               onChange={(e) => setAgencyName(e.target.value)}
-              style={{ fontSize: 12, padding: '5px 10px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink)', cursor: 'pointer' }}
+              className="form-input" style={{ width: 'auto', minHeight: 36, fontSize: 13, paddingBlock: 5 }}
             >
               <option value="webanatomy">webanatomy</option>
               <option value="mosol9">mosol9</option>
@@ -1272,15 +1275,15 @@ export default function SEO() {
               <div style={{ position: 'relative' }}>
                 <button
                   className="seo-download-btn"
-                  style={{ background: '#eff6ff', borderColor: '#93c5fd', color: '#1d4ed8' }}
+                  style={{ background: '#f8f8f8', borderColor: '#ccc', color: '#000' }}
                   onClick={() => { setShowSavedReports((v) => !v); setShowSharePanel(false); }}
                 >
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
                   Saved {savedReports.length > 0 && `(${savedReports.length})`}
                 </button>
                 {showSavedReports && (
-                  <div style={{ position: 'absolute', right: 0, top: '110%', zIndex: 50, background: '#fff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 20px rgba(0,0,0,0.12)', padding: 14, minWidth: 340 }}>
-                    <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: 10 }}>Saved Reports</p>
+                  <div style={{ position: 'absolute', right: 0, top: '110%', zIndex: 50, background: '#fff', border: '1px solid var(--border)', borderRadius: 12, boxShadow: '0 4px 20px rgba(0,0,0,0.12)', padding: 14, minWidth: 340 }}>
+                    <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 10 }}>Saved Reports</p>
                     {savedReports.length === 0 && !showSaveForm && (
                       <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 10 }}>No saved reports yet.</p>
                     )}
@@ -1288,12 +1291,12 @@ export default function SEO() {
                       const dateLabel = r.start_date && r.end_date ? `${fmtDate(r.start_date)} → ${fmtDate(r.end_date)}` : r.range || '28d';
                       const shareLink = r.share_token ? `${window.location.origin}/share/${r.share_token}` : null;
                       return (
-                        <div key={r.id} style={{ marginBottom: 8, padding: '8px 10px', background: 'var(--bg-sand, #f9f9f6)', borderRadius: 7, border: '1px solid var(--border)' }}>
+                        <div key={r.id} style={{ marginBottom: 8, padding: '8px 10px', background: 'var(--bg-sand, #f8f8f8)', borderRadius: 8, border: '1px solid var(--border)' }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <span style={{ flex: 1, fontSize: 13, fontWeight: 600, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.name}</span>
                             <button
                               title="Load this report's settings into the page"
-                              style={{ fontSize: 11, padding: '2px 8px', borderRadius: 5, border: '1px solid #93c5fd', background: '#eff6ff', color: '#1d4ed8', cursor: 'pointer' }}
+                              style={{ fontSize: 12, padding: '2px 8px', borderRadius: 8, border: '1px solid #93c5fd', background: '#f8f8f8', color: '#000', cursor: 'pointer' }}
                               onClick={async () => {
                                 setRange(r.range || '28d');
                                 setCustomStart(r.start_date || '');
@@ -1317,19 +1320,19 @@ export default function SEO() {
                               }}
                             >Load</button>
                             <button
-                              style={{ fontSize: 11, padding: '2px 8px', borderRadius: 5, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', cursor: 'pointer' }}
+                              className="btn-secondary btn-sm" style={{ color: 'var(--red)' }}
                               onClick={async () => {
-                                if (!confirm('Delete this saved report?')) return;
+                                if (!(await confirmBox('Delete this saved report?'))) return;
                                 await seoApi.deleteSavedReport(r.id);
                                 setSavedReports((prev) => prev.filter((x: any) => x.id !== r.id));
                               }}
                             >Delete</button>
                           </div>
-                          <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>{dateLabel} · saved by {r.created_by_name}</div>
+                          <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{dateLabel} · saved by {r.created_by_name}</div>
                           <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
                             <button
                               title="Save current page's manual content into this report"
-                              style={{ fontSize: 11, padding: '3px 10px', borderRadius: 5, border: '1px solid #86efac', background: updatingSnapshotId === r.id ? '#f0fdf4' : '#f0fdf4', color: '#16a34a', cursor: updatingSnapshotId === r.id ? 'wait' : 'pointer', opacity: updatingSnapshotId === r.id ? 0.6 : 1 }}
+                              className="btn-secondary btn-sm"
                               disabled={updatingSnapshotId === r.id}
                               onClick={async () => {
                                 setUpdatingSnapshotId(r.id);
@@ -1341,22 +1344,22 @@ export default function SEO() {
                             >{updatingSnapshotId === r.id ? 'Saving…' : '✓ Update'}</button>
                             {shareLink && (
                               <button
-                                style={{ fontSize: 11, padding: '3px 10px', borderRadius: 5, border: '1px solid var(--border)', background: savedCopied === r.id ? '#f0fdf4' : 'var(--surface, #fff)', color: savedCopied === r.id ? '#16a34a' : 'var(--ink)', cursor: 'pointer' }}
+                                className="btn-secondary btn-sm"
                                 onClick={async () => { await navigator.clipboard.writeText(shareLink); setSavedCopied(r.id); setTimeout(() => setSavedCopied(null), 2000); }}
                               >{savedCopied === r.id ? '✓ Copied' : 'Copy Share Link'}</button>
                             )}
                             {shareLink && (
                               <button
-                                style={{ fontSize: 11, padding: '3px 10px', borderRadius: 5, border: '1px solid #fde68a', background: '#fffbeb', color: '#92400e', cursor: 'pointer' }}
+                                className="btn-secondary btn-sm"
                                 onClick={async () => {
-                                  if (!confirm('Revoke this share link? A new one will be generated.')) return;
+                                  if (!(await confirmBox('Revoke this share link? A new one will be generated.'))) return;
                                   const res = await seoApi.revokeAndRegenerateToken(r.id);
                                   setSavedReports((prev) => prev.map((x: any) => x.id === r.id ? { ...x, share_token: res.data.share_token } : x));
                                 }}
                               >Revoke Link</button>
                             )}
                             <button
-                              style={{ fontSize: 11, padding: '3px 10px', borderRadius: 5, border: '1px solid var(--border)', background: 'var(--surface, #fff)', color: 'var(--ink)', cursor: downloadingId === r.id ? 'wait' : 'pointer', opacity: downloadingId === r.id ? 0.6 : 1 }}
+                              className="btn-secondary btn-sm"
                               disabled={downloadingId === r.id}
                               onClick={async () => {
                                 if (!selectedClient) return;
@@ -1397,7 +1400,7 @@ export default function SEO() {
                           placeholder="Report name…"
                           value={saveReportName}
                           onChange={(e) => setSaveReportName(e.target.value)}
-                          style={{ width: '100%', padding: '6px 10px', fontSize: 13, borderRadius: 6, border: '1px solid var(--border)', outline: 'none', boxSizing: 'border-box', marginBottom: 8 }}
+                          className="form-input" style={{ marginBottom: 8 }}
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') document.getElementById('seo-save-confirm')?.click();
                             if (e.key === 'Escape') setShowSaveForm(false);
@@ -1437,7 +1440,7 @@ export default function SEO() {
                             }}
                           >{savingReport ? 'Saving…' : 'Save'}</button>
                           <button
-                            style={{ padding: '4px 12px', fontSize: 12, borderRadius: 6, border: '1px solid var(--border)', background: 'transparent', cursor: 'pointer', color: 'var(--ink-muted)' }}
+                            className="btn-secondary btn-sm"
                             onClick={() => { setShowSaveForm(false); setSaveReportName(''); }}
                           >Cancel</button>
                         </div>
@@ -1445,7 +1448,7 @@ export default function SEO() {
                     ) : (
                       <button
                         className="seo-inline-save"
-                        style={{ width: '100%', marginTop: savedReports.length > 0 ? 8 : 0, background: '#eff6ff', borderColor: '#93c5fd', color: '#1d4ed8' }}
+                        style={{ width: '100%', marginTop: savedReports.length > 0 ? 8 : 0, background: '#f8f8f8', borderColor: '#ccc', color: '#000' }}
                         onClick={() => setShowSaveForm(true)}
                       >+ Save current report</button>
                     )}
@@ -1457,30 +1460,30 @@ export default function SEO() {
               <div style={{ position: 'relative' }}>
                 <button
                   className="seo-download-btn"
-                  style={shareTokens.length > 0 ? { background: '#f0fdf4', borderColor: '#86efac', color: '#16a34a' } : undefined}
+                  style={shareTokens.length > 0 ? { background: '#f8f8f8', borderColor: '#a9d3ba', color: '#1f7a4d' } : undefined}
                   onClick={() => setShowSharePanel((v) => !v)}
                 >
                   <Globe size={13} /> Share {shareTokens.length > 0 && `(${shareTokens.length})`}
                 </button>
                 {showSharePanel && (
-                  <div style={{ position: 'absolute', right: 0, top: '110%', zIndex: 50, background: '#fff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 20px rgba(0,0,0,0.12)', padding: 14, minWidth: 320 }}>
-                    <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: 10 }}>Share Links</p>
+                  <div style={{ position: 'absolute', right: 0, top: '110%', zIndex: 50, background: '#fff', border: '1px solid var(--border)', borderRadius: 12, boxShadow: '0 4px 20px rgba(0,0,0,0.12)', padding: 14, minWidth: 320 }}>
+                    <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 10 }}>Share Links</p>
                     {shareTokens.length === 0 && <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 10 }}>No links yet.</p>}
                     {shareTokens.map((t) => {
                       const label = t.start_date && t.end_date ? `${t.start_date} → ${t.end_date}` : t.range || 'All time';
                       const link = `${window.location.origin}/share/${t.token}`;
                       return (
-                        <div key={t.token} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, padding: '6px 8px', background: 'var(--bg)', borderRadius: 6, border: '1px solid var(--border)' }}>
+                        <div key={t.token} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, padding: '6px 8px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--border)' }}>
                           <span style={{ flex: 1, fontSize: 12, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
                           <button
-                            style={{ fontSize: 11, padding: '2px 8px', borderRadius: 5, border: '1px solid var(--border)', background: shareCopied === t.token ? '#f0fdf4' : 'var(--surface)', color: shareCopied === t.token ? '#16a34a' : 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                            className="btn-secondary btn-sm"
                             onClick={async () => { await navigator.clipboard.writeText(link); setShareCopied(t.token); setTimeout(() => setShareCopied(null), 2000); }}
                           >{shareCopied === t.token ? '✓ Copied' : 'Copy'}</button>
                           <button
-                            style={{ fontSize: 11, padding: '2px 8px', borderRadius: 5, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', cursor: 'pointer' }}
+                            className="btn-secondary btn-sm" style={{ color: 'var(--red)' }}
                             onClick={async () => {
                               
-                              if (!confirm('Revoke this link?')) return;
+                              if (!(await confirmBox('Revoke this link?'))) return;
                               await seoApi.revokeShareToken(t.token);
                               setShareTokens((prev) => prev.filter((x) => x.token !== t.token));
                             }}
@@ -1514,7 +1517,7 @@ export default function SEO() {
             <div role="tablist" aria-label="Which projects to show" style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
               {(['assigned', 'all'] as const).map((t) => (
                 <button key={t} role="tab" aria-selected={projectTab === t} onClick={() => setProjectTab(t)}
-                  style={{ fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 99, cursor: 'pointer', border: '1px solid var(--border, #e5e7eb)', background: projectTab === t ? 'var(--ink)' : 'var(--surface, #fff)', color: projectTab === t ? '#fff' : 'var(--ink)' }}>
+                  style={{ fontSize: 12, fontWeight: 700, padding: '5px 14px', borderRadius: 99, cursor: 'pointer', border: '1px solid var(--border, #e5e7eb)', background: projectTab === t ? 'var(--brand)' : 'var(--surface, #fff)', color: projectTab === t ? '#fff' : 'var(--ink)' }}>
                   {t === 'assigned' ? `Assigned (${assignedProjects.length})` : `All (${allProjects.length})`}
                 </button>
               ))}
@@ -1602,7 +1605,7 @@ export default function SEO() {
           <>
             {/* ── Dark Header Banner (Client, Period & Health Score) ── */}
             <div style={{
-              background: '#1d2033',
+              background: '#000',
               borderRadius: 16,
               padding: '22px 28px',
               marginBottom: 20,
@@ -1619,7 +1622,7 @@ export default function SEO() {
                 <h1 style={{ fontSize: 22, fontWeight: 700, color: '#ffffff', margin: '0 0 6px', letterSpacing: '-0.01em' }}>
                   {selectedClient ? selectedClient.name : 'Report'} — {range === '28d' ? 'Last 28 Days' : range === '7d' ? 'Last 7 Days' : range === '90d' ? 'Last 90 Days' : `${customStart} to ${customEnd}`}
                 </h1>
-                <p style={{ fontSize: 13, color: '#94a3b8', margin: 0, fontWeight: 500 }}>
+                <p style={{ fontSize: 13, color: '#5a5a5a', margin: 0, fontWeight: 500 }}>
                   Generated {fmtDate(new Date())} · {agencyName || 'Loooped'} Report Module
                 </p>
               </div>
@@ -1628,24 +1631,24 @@ export default function SEO() {
                 {/* Circular Health Indicator */}
                 <div style={{ position: 'relative', width: 68, height: 68, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <svg width="68" height="68" viewBox="0 0 68 68">
-                    <circle cx="34" cy="34" r="28" fill="none" stroke="#2e344e" strokeWidth="6" />
-                    <circle cx="34" cy="34" r="28" fill="none" stroke="#22c55e" strokeWidth="6"
+                    <circle cx="34" cy="34" r="28" fill="none" stroke="#444" strokeWidth="6" />
+                    <circle cx="34" cy="34" r="28" fill="none" stroke="#ffdd00" strokeWidth="6"
                       strokeDasharray={`${(2 * Math.PI * 28 * (manual.health_score ?? 76)) / 100} ${2 * Math.PI * 28}`}
                       strokeDashoffset={0}
                       strokeLinecap="round"
                       transform="rotate(-90 34 34)" />
                   </svg>
                   <div style={{ position: 'absolute', textAlign: 'center' }}>
-                    <span style={{ fontSize: 18, fontWeight: 800, color: '#ffffff', display: 'block', lineHeight: 1 }}>
+                    <span style={{ fontSize: 18, fontWeight: 700, color: '#ffffff', display: 'block', lineHeight: 1 }}>
                       {manual.health_score ?? 76}
                     </span>
-                    <span style={{ fontSize: 7, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.06em', display: 'block', marginTop: 2 }}>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: '#5a5a5a', display: 'block', marginTop: 2 }}>
                       HEALTH
                     </span>
                   </div>
                 </div>
 
-                <div style={{ maxWidth: 190, fontSize: 12, color: '#cbd5e1', lineHeight: 1.45 }}>
+                <div style={{ maxWidth: 190, fontSize: 12, color: '#ccc', lineHeight: 1.45 }}>
                   {manual.health_label || 'Weighted for a balanced goal, vs target'}
                 </div>
 
@@ -1688,7 +1691,7 @@ export default function SEO() {
               <div className="seo-section">
                 <h3 className="seo-section__title">
                   Executive Summary
-                  <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--ink-muted)', marginLeft: 6 }}>manual</span>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-muted)', marginLeft: 6 }}>manual</span>
                   {canEdit && (
                     <button className="seo-manual-edit-btn" onClick={() => openManualPanel(manualPanel === 'exec_summary' as any ? null : 'exec_summary' as any)}>
                       <Edit2 size={11} /> {manualPanel === ('exec_summary' as any) ? 'Cancel' : 'Edit'}
@@ -1744,15 +1747,15 @@ export default function SEO() {
               const hasSavedWhys = manual.sig_change_whys && Object.values(manual.sig_change_whys).some((v: any) => (v as string)?.trim?.());
               if (sigChanges.length === 0 && !hasSavedWhys) return null;
               return (
-                <div className="seo-section" style={{ border: '1.5px solid #fde68a', background: 'linear-gradient(135deg,#fffbeb 0%,#fff 100%)', borderRadius: 12, padding: '16px 20px' }}>
-                  <h3 className="seo-section__title" style={{ color: '#92400e' }}>
+                <div className="seo-section" style={{ border: '1px solid #fde68a', background: 'linear-gradient(135deg,#fffbeb 0%,#fff 100%)', borderRadius: 12, padding: '16px 20px' }}>
+                  <h3 className="seo-section__title" style={{ color: '#000' }}>
                     Notable Changes This Period
                   </h3>
                   {sigChanges.map(sc => (
                     <div key={sc.key} style={{ marginBottom: 12 }}>
                       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
                         {sc.label}: <span style={{ color: 'var(--ink-muted)', fontWeight: 400 }}>{sc.from.toLocaleString()} → {sc.to.toLocaleString()}</span>
-                        <span style={{ marginLeft: 6, fontWeight: 700, color: sc.pct >= 0 ? '#16a34a' : '#dc2626' }}>({sc.pct >= 0 ? '+' : ''}{sc.pct}%)</span>
+                        <span style={{ marginLeft: 6, fontWeight: 700, color: sc.pct >= 0 ? '#1f7a4d' : '#c62828' }}>({sc.pct >= 0 ? '+' : ''}{sc.pct}%)</span>
                       </div>
                       {canEdit && (
                         <input className="form-input" placeholder="Why?" style={{ width: '100%', fontSize: 12, marginTop: 6 }}
@@ -1780,7 +1783,7 @@ export default function SEO() {
               <div className="seo-section">
                 <h3 className="seo-section__title">
                   Last Period's Plan — Update Progress
-                  <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--ink-muted)', marginLeft: 6 }}>closes the loop</span>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-muted)', marginLeft: 6 }}>closes the loop</span>
                   {canEdit && (
                     <button className="seo-manual-edit-btn" onClick={() => openManualPanel(manualPanel === ('last_plan' as any) ? null : 'last_plan' as any)}>
                       <Edit2 size={11} /> {manualPanel === ('last_plan' as any) ? 'Cancel' : 'Edit'}
@@ -1824,14 +1827,14 @@ export default function SEO() {
                 {manual.last_period_plan?.length > 0 && manualPanel !== ('last_plan' as any) && (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                     {manual.last_period_plan.map((item, i) => {
-                      const statusColor = item.status === 'done' ? '#16a34a' : item.status === 'partial' ? '#d97706' : '#dc2626';
-                      const statusBg = item.status === 'done' ? '#f0fdf4' : item.status === 'partial' ? '#fffbeb' : '#fef2f2';
+                      const statusColor = item.status === 'done' ? '#1f7a4d' : item.status === 'partial' ? '#ffdd00' : '#c62828';
+                      const statusBg = item.status === 'done' ? '#f8f8f8' : item.status === 'partial' ? '#f2f2f2' : '#f8f8f8';
                       const statusLabel = item.status === 'done' ? '✓ Done' : item.status === 'partial' ? '◐ Partially done' : '✗ Not done';
                       return (
-                        <div key={i} style={{ border: `1.5px solid ${statusColor}22`, borderLeft: `4px solid ${statusColor}`, background: statusBg, borderRadius: 8, padding: '12px 16px', display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+                        <div key={i} style={{ border: `1px solid ${statusColor}22`, borderLeft: `4px solid ${statusColor}`, background: statusBg, borderRadius: 8, padding: '12px 16px', display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                           <div style={{ flex: 1 }}>
                             {item.area && (
-                              <div style={{ fontSize: 10, fontWeight: 800, color: statusColor, textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 4 }}>{item.area}</div>
+                              <div style={{ fontSize: 11, fontWeight: 700, color: statusColor, marginBottom: 4 }}>{item.area}</div>
                             )}
                             {item.action && (
                               <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', marginBottom: 4 }}>{item.action}</div>
@@ -1842,7 +1845,7 @@ export default function SEO() {
                               </div>
                             )}
                           </div>
-                          <span style={{ fontSize: 11, fontWeight: 700, color: statusColor, background: `${statusColor}18`, padding: '3px 10px', borderRadius: 20, flexShrink: 0, whiteSpace: 'nowrap' }}>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: statusColor, background: `${statusColor}18`, padding: '3px 10px', borderRadius: 20, flexShrink: 0, whiteSpace: 'nowrap' }}>
                             {statusLabel}
                           </span>
                         </div>
@@ -1887,7 +1890,7 @@ export default function SEO() {
                         <Plus size={12} /> Add item
                       </button>
                     </div>
-                    <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', margin: '14px 0 8px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Next Period's Plan</p>
+                    <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', margin: '14px 0 8px' }}>Next Period's Plan</p>
                     {manualEdit.next_period_plan.map((item, i) => {
                       const upd = (patch: Partial<NextPeriodPlanItem>) => {
                         const a = [...manualEdit.next_period_plan]; a[i] = { ...a[i], ...patch };
@@ -1916,7 +1919,7 @@ export default function SEO() {
                   <>
                     {Array.isArray(manual.best_performing_asset) && manual.best_performing_asset.length > 0 && (
                       <div style={{ background: 'var(--bg-sand)', borderRadius: 8, padding: '12px 16px', marginBottom: 16 }}>
-                        <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>Best performing asset / campaign this month</div>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 6 }}>Best performing asset / campaign this month</div>
                         {(manual.best_performing_asset as string[]).map((item, i) => (
                           <div key={i} style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)', lineHeight: 1.6 }}>• {item}</div>
                         ))}
@@ -1924,24 +1927,24 @@ export default function SEO() {
                     )}
                     {manual.next_period_plan?.length > 0 && (
                       <>
-                        <div style={{ fontSize: 11, fontWeight: 800, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '4px 0 10px' }}>Next Period's Plan</div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', margin: '4px 0 10px' }}>Next Period's Plan</div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                           {manual.next_period_plan.map((item, i) => (
                             <div key={i} style={{ border: '1px solid var(--sand-border)', borderRadius: 8, padding: '12px 16px' }}>
                               {item.focus && (
-                                <div style={{ fontSize: 10, fontWeight: 800, color: 'var(--brand,#2563eb)', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>
+                                <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--brand,#222)', marginBottom: 6 }}>
                                   Focus area: {item.focus}
                                 </div>
                               )}
                               {item.action && (
                                 <div style={{ marginBottom: 4 }}>
-                                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)' }}>Specific action: </span>
+                                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)' }}>Specific action: </span>
                                   <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>{item.action}</span>
                                 </div>
                               )}
                               {item.expected && (
                                 <div>
-                                  <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)' }}>Expected impact: </span>
+                                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)' }}>Expected impact: </span>
                                   <span style={{ fontSize: 12, color: 'var(--ink)' }}>{item.expected}</span>
                                 </div>
                               )}
@@ -1960,7 +1963,7 @@ export default function SEO() {
               <div className="seo-section">
                 <h3 className="seo-section__title">
                   Next Period Targets
-                  <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--ink-muted)', marginLeft: 6 }}>manual</span>
+                  <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-muted)', marginLeft: 6 }}>manual</span>
                   {canEdit && (
                     <button className="seo-manual-edit-btn" onClick={() => openManualPanel(manualPanel === ('period_targets' as any) ? null : 'period_targets' as any)}>
                       <Edit2 size={11} /> {manualPanel === ('period_targets' as any) ? 'Cancel' : 'Edit'}
@@ -2050,7 +2053,7 @@ export default function SEO() {
                       <p className="seo-card__val">{value}</p>
                       <p className="seo-card__label">{label}</p>
                       {pct !== null && (
-                        <p style={{ fontSize: 11, fontWeight: 700, marginTop: 3, color: pct >= 0 ? '#16a34a' : '#dc2626' }}>
+                        <p style={{ fontSize: 12, fontWeight: 700, marginTop: 3, color: pct >= 0 ? '#1f7a4d' : '#c62828' }}>
                           {pct >= 0 ? '▲' : '▼'} {Math.abs(pct)}% vs prev period
                         </p>
                       )}
@@ -2100,11 +2103,11 @@ export default function SEO() {
                                 <td><span className="seo-source">{row.channel}</span></td>
                                 <td>
                                   {row.sessions.toLocaleString()}
-                                  {(compareStart && compareEnd) && (() => { const prev = report.prevAcquisition.find(p => p.channel === row.channel); if (!prev || prev.sessions === 0) return null; const pct = Math.round(((row.sessions - prev.sessions) / prev.sessions) * 100); return <span style={{ fontSize: 10, fontWeight: 700, marginLeft: 5, color: pct >= 0 ? '#16a34a' : '#dc2626' }}>{pct >= 0 ? '▲' : '▼'}{Math.abs(pct)}%</span>; })()}
+                                  {(compareStart && compareEnd) && (() => { const prev = report.prevAcquisition.find(p => p.channel === row.channel); if (!prev || prev.sessions === 0) return null; const pct = Math.round(((row.sessions - prev.sessions) / prev.sessions) * 100); return <span style={{ fontSize: 11, fontWeight: 700, marginLeft: 5, color: pct >= 0 ? '#1f7a4d' : '#c62828' }}>{pct >= 0 ? '▲' : '▼'}{Math.abs(pct)}%</span>; })()}
                                 </td>
                                 <td>
                                   {row.users.toLocaleString()}
-                                  {(compareStart && compareEnd) && (() => { const prev = report.prevAcquisition.find(p => p.channel === row.channel); if (!prev || prev.users === 0) return null; const pct = Math.round(((row.users - prev.users) / prev.users) * 100); return <span style={{ fontSize: 10, fontWeight: 700, marginLeft: 5, color: pct >= 0 ? '#16a34a' : '#dc2626' }}>{pct >= 0 ? '▲' : '▼'}{Math.abs(pct)}%</span>; })()}
+                                  {(compareStart && compareEnd) && (() => { const prev = report.prevAcquisition.find(p => p.channel === row.channel); if (!prev || prev.users === 0) return null; const pct = Math.round(((row.users - prev.users) / prev.users) * 100); return <span style={{ fontSize: 11, fontWeight: 700, marginLeft: 5, color: pct >= 0 ? '#1f7a4d' : '#c62828' }}>{pct >= 0 ? '▲' : '▼'}{Math.abs(pct)}%</span>; })()}
                                 </td>
                                 <td>
                                   <div className="seo-bar-inline">
@@ -2385,11 +2388,11 @@ export default function SEO() {
                               <td>{row.date || '—'}</td>
                               <td>{row.source || '—'}</td>
                               <td>{row.contact || '—'}</td>
-                              <td>{row.doc_link ? <a href={row.doc_link} target="_blank" rel="noreferrer" style={{ color: '#6366f1', textDecoration: 'underline', fontSize: 12 }}>View Doc</a> : '—'}</td>
+                              <td>{row.doc_link ? <a href={row.doc_link} target="_blank" rel="noreferrer" style={{ color: '#000', textDecoration: 'underline', fontSize: 12 }}>View Doc</a> : '—'}</td>
                             </tr>
                           ) : row.doc_link ? (
                             <tr key={i}>
-                              <td colSpan={4}><a href={row.doc_link} target="_blank" rel="noreferrer" style={{ color: '#6366f1', textDecoration: 'underline', fontSize: 12 }}>View Doc</a></td>
+                              <td colSpan={4}><a href={row.doc_link} target="_blank" rel="noreferrer" style={{ color: '#000', textDecoration: 'underline', fontSize: 12 }}>View Doc</a></td>
                             </tr>
                           ) : null;
                         })}
@@ -2453,14 +2456,14 @@ export default function SEO() {
                             <span className="seo-source">{t.name}</span>
                             {isInlineEdit && canEdit ? (
                               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                <input type="number" style={{ width: 60, fontSize: 12, padding: '2px 6px', borderRadius: 6, border: '1px solid var(--sand-border)', textAlign: 'center' }}
+                                <input type="number" className="form-input" style={{ width: 72, minHeight: 34, fontSize: 13, padding: '4px 8px', textAlign: 'center' }}
                                   value={inlineEditTargets[i]?.achieved ?? t.achieved}
                                   onChange={(e) => { const a = [...inlineEditTargets]; a[i] = { ...a[i], achieved: Number(e.target.value) }; setInlineEditTargets(a); }} />
-                                <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>/</span>
-                                <input type="number" style={{ width: 60, fontSize: 12, padding: '2px 6px', borderRadius: 6, border: '1px solid var(--sand-border)', textAlign: 'center' }}
+                                <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>/</span>
+                                <input type="number" className="form-input" style={{ width: 72, minHeight: 34, fontSize: 13, padding: '4px 8px', textAlign: 'center' }}
                                   value={inlineEditTargets[i]?.target ?? t.target}
                                   onChange={(e) => { const a = [...inlineEditTargets]; a[i] = { ...a[i], target: Number(e.target.value) }; setInlineEditTargets(a); }} />
-                                <button className="seo-inline-save" style={{ padding: '2px 10px', fontSize: 11 }} disabled={manualSaving}
+                                <button className="seo-inline-save" style={{ padding: '2px 10px', fontSize: 12 }} disabled={manualSaving}
                                   onClick={() => {
                                     const updated = manual.targets.map((row, j) => j === i ? { ...row, ...inlineEditTargets[i] } : row);
                                     const newEdit = { ...manualEdit, targets: updated };
@@ -2468,7 +2471,7 @@ export default function SEO() {
                                     doSaveManual(newEdit, false);
                                     setInlineEditTargetIdx(null);
                                   }}>Save</button>
-                                <button style={{ fontSize: 11, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-muted)' }} onClick={() => setInlineEditTargetIdx(null)}>✕</button>
+                                <button style={{ fontSize: 12, background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink-muted)' }} onClick={() => setInlineEditTargetIdx(null)}>✕</button>
                               </div>
                             ) : (
                               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -2531,7 +2534,7 @@ export default function SEO() {
               const gmbDelta = (cur: number, pre: number | null) => {
                 if (pre == null || pre === 0) return null;
                 const pct = Math.round(((cur - pre) / pre) * 100);
-                return <span style={{ fontSize: 10, fontWeight: 700, marginTop: 2, display: 'block', color: pct >= 0 ? '#16a34a' : '#dc2626' }}>{pct >= 0 ? '▲' : '▼'} {Math.abs(pct)}%</span>;
+                return <span style={{ fontSize: 11, fontWeight: 700, marginTop: 2, display: 'block', color: pct >= 0 ? '#1f7a4d' : '#c62828' }}>{pct >= 0 ? '▲' : '▼'} {Math.abs(pct)}%</span>;
               };
               const updLoc = (i: number, patch: Partial<GmbLocation>) => {
                 const a = [...manualEdit.gmb_locations];
@@ -2552,14 +2555,14 @@ export default function SEO() {
                   {manualPanel === 'gmb' && canEdit && (
                     <div className="seo-manual-panel">
                       {manualEdit.gmb_locations.map((loc, i) => (
-                        <div key={i} style={{ border: '1px solid var(--sand-border)', borderRadius: 10, padding: '14px 14px 10px', marginBottom: 14 }}>
+                        <div key={i} style={{ border: '1px solid var(--sand-border)', borderRadius: 12, padding: '14px 14px 10px', marginBottom: 14 }}>
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                             <input className="form-input seo-inline-input" placeholder="Location name (e.g. Branch 1)"
                               value={loc.name} onChange={(e) => updLoc(i, { name: e.target.value })}
                               style={{ fontWeight: 700, fontSize: 13, maxWidth: 220 }} />
                             {manualEdit.gmb_locations.length > 1 && (
                               <button onClick={() => setManualEdit({ ...manualEdit, gmb_locations: manualEdit.gmb_locations.filter((_, j) => j !== i) })}
-                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626', fontSize: 18, lineHeight: 1 }} title="Remove location">−</button>
+                                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#c62828', fontSize: 18, lineHeight: 1 }} title="Remove location">−</button>
                             )}
                           </div>
                           {/* Google Maps URL auto-fetch */}
@@ -2584,7 +2587,7 @@ export default function SEO() {
                               <input className="form-input seo-inline-input" placeholder="https://g.page/…"
                                 value={loc.profile_url} onChange={(e) => updLoc(i, { profile_url: e.target.value })} /></div>
                           </div>
-                          <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', margin: '12px 0 6px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Previous Period</p>
+                          <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', margin: '12px 0 6px' }}>Previous Period</p>
                           <div className="seo-manual-grid">
                             <div className="seo-inline-field"><label className="seo-inline-label">Prev Rating</label>
                               <input className="form-input seo-inline-input" placeholder="4.3" type="number" step="0.1" min="0" max="5"
@@ -2660,8 +2663,8 @@ export default function SEO() {
                   <button key={tab} type="button" onClick={() => setSocialTab(tab)}
                     style={{
                       padding: '8px 16px', fontSize: 13, fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer',
-                      borderBottom: socialTab === tab ? '2px solid var(--brand,#2563eb)' : '2px solid transparent',
-                      color: socialTab === tab ? 'var(--brand,#2563eb)' : 'var(--ink-muted)',
+                      borderBottom: socialTab === tab ? '2px solid var(--brand,#222)' : '2px solid transparent',
+                      color: socialTab === tab ? 'var(--brand,#222)' : 'var(--ink-muted)',
                       marginBottom: -1,
                     }}>
                     {tab === 'meta_organic' ? 'Meta Organic' : 'LinkedIn Organic'}
@@ -2701,8 +2704,8 @@ export default function SEO() {
                 const renderOrganicCard = (title: string, metrics: OrganicMetrics) => {
                   const parsed = parseOrganicDisplay(metrics);
                   return (
-                    <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 16, marginBottom: 16, background: 'var(--surface)' }}>
-                      <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, color: 'var(--brand,#2563eb)' }}>{title}</h3>
+                    <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 16, marginBottom: 16, background: 'var(--surface)' }}>
+                      <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, color: 'var(--brand,#222)' }}>{title}</h3>
                       <div className="seo-li-stats">
                         <div className="seo-li-stat">
                           <p className="seo-card__val">{parsed.viewsVal}</p>
@@ -2723,20 +2726,20 @@ export default function SEO() {
                       </div>
                       {parsed.key_insights && (
                         <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--border)' }}>
-                          <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: 4 }}>Key Insights</p>
+                          <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 4 }}>Key Insights</p>
                           <div className="seo-insights-display" dangerouslySetInnerHTML={{ __html: parsed.key_insights }} />
                         </div>
                       )}
                       {parsed.top_post_description && (
                         <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--border)' }}>
-                          <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: 4 }}>Top Performing Post</p>
+                          <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 4 }}>Top Performing Post</p>
                           <p style={{ fontSize: 13, color: 'var(--ink)', lineHeight: 1.6 }}>{parsed.top_post_description}</p>
                           {parsed.top_post_impressions && <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>Impressions: <strong>{parsed.top_post_impressions}</strong></p>}
                         </div>
                       )}
                       {parsed.channel_plan_action && (
                         <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--border)' }}>
-                          <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: 4 }}>Plan — Next Period</p>
+                          <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 4 }}>Plan — Next Period</p>
                           <p style={{ fontSize: 13, color: 'var(--ink)', lineHeight: 1.6 }}>{parsed.channel_plan_action}</p>
                           {parsed.channel_plan_impressions_target && <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>Impressions target: <strong>{parsed.channel_plan_impressions_target}</strong></p>}
                         </div>
@@ -2845,8 +2848,8 @@ export default function SEO() {
                         </div>
                       </div>
                     )}
-                    <div style={{ border: '1px solid var(--border)', borderRadius: 10, padding: 16, background: 'var(--surface)' }}>
-                      <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, color: 'var(--brand,#2563eb)' }}>LinkedIn Organic</h3>
+                    <div style={{ border: '1px solid var(--border)', borderRadius: 12, padding: 16, background: 'var(--surface)' }}>
+                      <h3 style={{ fontSize: 14, fontWeight: 700, marginBottom: 12, color: 'var(--brand,#222)' }}>LinkedIn Organic</h3>
                       <div className="seo-li-stats">
                         <div className="seo-li-stat">
                           <p className="seo-card__val">{parsed.viewsVal}</p>
@@ -2871,20 +2874,20 @@ export default function SEO() {
                       </div>
                       {parsed.key_insights && (
                         <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px dashed var(--border)' }}>
-                          <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: 4 }}>Key Insights</p>
+                          <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 4 }}>Key Insights</p>
                           <div className="seo-insights-display" dangerouslySetInnerHTML={{ __html: parsed.key_insights }} />
                         </div>
                       )}
                       {parsed.top_post_description && (
                         <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--border)' }}>
-                          <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: 4 }}>Top Performing Post</p>
+                          <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 4 }}>Top Performing Post</p>
                           <p style={{ fontSize: 13, color: 'var(--ink)', lineHeight: 1.6 }}>{parsed.top_post_description}</p>
                           {parsed.top_post_impressions && <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>Impressions: <strong>{parsed.top_post_impressions}</strong></p>}
                         </div>
                       )}
                       {parsed.channel_plan_action && (
                         <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px dashed var(--border)' }}>
-                          <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: 4 }}>Plan — Next Period</p>
+                          <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 4 }}>Plan — Next Period</p>
                           <p style={{ fontSize: 13, color: 'var(--ink)', lineHeight: 1.6 }}>{parsed.channel_plan_action}</p>
                           {parsed.channel_plan_impressions_target && <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>Impressions target: <strong>{parsed.channel_plan_impressions_target}</strong></p>}
                         </div>
@@ -2908,8 +2911,8 @@ export default function SEO() {
                   <button key={key} type="button" onClick={() => setPaidTab(key)}
                     style={{
                       padding: '8px 16px', fontSize: 13, fontWeight: 600, background: 'none', border: 'none', cursor: 'pointer',
-                      borderBottom: paidTab === key ? '2px solid #059669' : '2px solid transparent',
-                      color: paidTab === key ? '#059669' : 'var(--ink-muted)',
+                      borderBottom: paidTab === key ? '2px solid var(--brand)' : '2px solid transparent',
+                      color: paidTab === key ? '#1f7a4d' : 'var(--ink-muted)',
                       marginBottom: -1,
                     }}>{label}
                   </button>
@@ -2941,7 +2944,7 @@ export default function SEO() {
 
                 return (
                   <div className="seo-manual-panel">
-                    <div style={{ display: 'flex', gap: 6, fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 6, padding: '0 2px' }}>
+                    <div style={{ display: 'flex', gap: 6, fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 6, padding: '0 2px' }}>
                       <span style={{ flex: 2 }}>Campaign Name</span>
                       <span style={{ width: 82 }}>Reach</span>
                       <span style={{ width: 90 }}>Impressions</span>
@@ -2982,16 +2985,16 @@ export default function SEO() {
                 const grp = manual.performance_marketing?.[paidTab] ?? emptyPmGroup();
                 const tot = calcPmTotals(grp);
                 const avgCpl = calcPmAvgCpl(grp);
-                const cplColor = (v: number | null) => avgCpl === null || v === null ? 'var(--ink-muted)' : v < avgCpl ? '#16a34a' : v > avgCpl ? '#d97706' : 'var(--ink)';
+                const cplColor = (v: number | null) => avgCpl === null || v === null ? 'var(--ink-muted)' : v < avgCpl ? '#1f7a4d' : v > avgCpl ? '#ffdd00' : 'var(--ink)';
                 if (grp.campaigns.length === 0) return <p style={{ fontSize: 13, color: 'var(--ink-muted)', padding: '8px 0' }}>No campaigns yet.</p>;
                 return (
-                  <div style={{ border: '1px solid var(--border)', borderRadius: 10, overflow: 'hidden', background: 'var(--surface)' }}>
+                  <div style={{ border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden', background: 'var(--surface)' }}>
                     <div style={{ overflowX: 'auto' }}>
                       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
                         <thead>
                           <tr style={{ background: 'var(--surface-2)' }}>
                             {['Campaign', 'Reach', 'Impressions', 'Clicks', 'Leads', 'Cost/Lead (₹)', 'Amount Spent (₹)'].map((h) => (
-                              <th key={h} style={{ padding: '8px 12px', fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textAlign: h === 'Campaign' ? 'left' : 'right', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>{h}</th>
+                              <th key={h} style={{ padding: '8px 12px', fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', textAlign: h === 'Campaign' ? 'left' : 'right', whiteSpace: 'nowrap' }}>{h}</th>
                             ))}
                           </tr>
                         </thead>
@@ -3024,7 +3027,7 @@ export default function SEO() {
                     </div>
                     {grp.key_insights && (
                       <div style={{ padding: '10px 16px', borderTop: '1px dashed var(--border)' }}>
-                        <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: 4 }}>Key Insights</p>
+                        <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 4 }}>Key Insights</p>
                         <div className="seo-insights-display" dangerouslySetInnerHTML={{ __html: grp.key_insights }} />
                       </div>
                     )}
@@ -3040,7 +3043,7 @@ export default function SEO() {
             <div className="seo-section" style={{ marginBottom: 20 }}>
               <h3 className="seo-section__title">
                 Total Hour wise Utilization
-                <span style={{ fontSize: 10, fontWeight: 600, color: 'var(--ink-muted)', marginLeft: 6 }}>manual</span>
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-muted)', marginLeft: 6 }}>manual</span>
                 {canEdit && (
                   <button className="seo-manual-edit-btn" onClick={() => openManualPanel(manualPanel === 'hour_utilization' ? null : 'hour_utilization')}>
                     <Edit2 size={11} /> {manualPanel === 'hour_utilization' ? 'Cancel' : 'Edit'}
@@ -3079,9 +3082,9 @@ export default function SEO() {
                 <div style={{ padding: '0 16px 16px' }}>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
                     {(manual.hour_utilization ?? []).filter(r => r.label?.trim() && r.hours != null).map((r, i) => (
-                      <div key={i} style={{ background: 'var(--sand)', border: '1px solid var(--sand-border)', borderRadius: 10, padding: '12px 18px', minWidth: 130 }}>
-                        <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--ink)' }}>{r.hours} hrs</div>
-                        <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--ink-muted)', marginTop: 4, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{r.label}</div>
+                      <div key={i} style={{ background: 'var(--bg-sand)', border: '1px solid var(--sand-border)', borderRadius: 12, padding: '12px 18px', minWidth: 130 }}>
+                        <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)' }}>{r.hours} hrs</div>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', marginTop: 4 }}>{r.label}</div>
                       </div>
                     ))}
                   </div>
@@ -3113,9 +3116,9 @@ export default function SEO() {
                 </div>
               )}
               {manual.flags_risks && (
-                <div style={{ margin: '0 16px 16px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 8, padding: '10px 14px' }}>
-                  <p style={{ fontSize: 11, fontWeight: 700, color: '#dc2626', textTransform: 'uppercase', marginBottom: 4 }}>Flags / Risks</p>
-                  <p style={{ fontSize: 13, color: '#7f1d1d', lineHeight: 1.6, margin: 0 }}>{manual.flags_risks}</p>
+                <div style={{ margin: '0 16px 16px', background: '#f8f8f8', border: '1px solid #e5e7eb', borderRadius: 8, padding: '10px 14px' }}>
+                  <p style={{ fontSize: 12, fontWeight: 700, color: '#c62828', marginBottom: 4 }}>Flags / Risks</p>
+                  <p style={{ fontSize: 13, color: '#c62828', lineHeight: 1.6, margin: 0 }}>{manual.flags_risks}</p>
                 </div>
               )}
             </div>

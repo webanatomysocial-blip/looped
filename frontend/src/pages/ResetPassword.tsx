@@ -40,7 +40,7 @@ export default function ResetPassword() {
     <div className="login-page">
       <div className="login-card">
         <div className="card" style={{ padding: '28px' }}>
-          <h2 style={{ fontSize: 18, fontWeight: 800, color: 'var(--ink)', marginBottom: 4 }}>Choose a new password</h2>
+          <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)', marginBottom: 4 }}>Choose a new password</h2>
           <p style={{ fontSize: 13, color: 'var(--ink-muted)', marginBottom: 24 }}>At least 8 characters.</p>
 
           {!token && <div className="modal-error" style={{ marginBottom: 16 }}>This link is missing its reset code. Request a new one from the sign-in page.</div>}
@@ -48,7 +48,7 @@ export default function ResetPassword() {
 
           {done ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div role="status" style={{ fontSize: 13, color: '#166534', background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)', borderRadius: 10, padding: '10px 12px' }}>{done}</div>
+              <div role="status" style={{ fontSize: 13, color: '#1f7a4d', background: 'rgba(31,122,77,0.1)', border: '1px solid rgba(31,122,77,0.3)', borderRadius: 12, padding: '10px 12px' }}>{done}</div>
               <Link to="/login" className="login-submit" style={{ textAlign: 'center', textDecoration: 'none' }}>Go to sign in</Link>
             </div>
           ) : (

@@ -1,3 +1,4 @@
+import PageIcon from '../components/Layout/PageIcon';
 import { useEffect, useState } from 'react';
 import Pagination from '../components/UI/Pagination';
 import Layout from '../components/Layout/Layout';
@@ -47,7 +48,8 @@ export default function Approvals() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+        <div className="page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title">{user?.role === 'client' ? 'Pending Reviews' : 'Approvals'}</h2>
             <p className="page-subtitle">{filtered.length} of {approvals.length} item{approvals.length !== 1 ? 's' : ''}</p>
@@ -82,7 +84,7 @@ export default function Approvals() {
             onChange={(e) => { setDateFilter(e.target.value); setPage(1); }}
           />
           {dateFilter && (
-            <button className="filter-tab" style={{ padding: '7px 10px', fontSize: 11 }}
+            <button className="filter-tab" style={{ padding: '7px 10px', fontSize: 12 }}
               onClick={() => { setDateFilter(''); setPage(1); }}>✕</button>
           )}
         </div>

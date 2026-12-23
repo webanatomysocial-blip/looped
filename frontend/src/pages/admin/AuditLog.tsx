@@ -1,11 +1,12 @@
 // Change log: who created, changed or deleted which project or person, and when (admins only)
+import PageIcon from '../../components/Layout/PageIcon';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Layout from '../../components/Layout/Layout';
 import '../../css/admin/UserManagement.css';
 import { usersApi } from '../../services/api';
 
-const ACTION: Record<string, [string, string]> = { create: ['Created', '#257a50'], update: ['Changed', '#1a5fa0'], delete: ['Deleted', '#b52028'] };
+const ACTION: Record<string, [string, string]> = { create: ['Created', '#1f7a4d'], update: ['Changed', '#000'], delete: ['Deleted', '#c62828'] };
 const when = (v: string) => { const d = new Date(String(v).includes('T') || String(v).endsWith('Z') ? v : String(v).replace(' ', 'T') + 'Z'); const p = (n: number) => String(n).padStart(2, '0'); return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
 // Plain words for the fields people care about; anything else is left out of the summary
 const LABEL: Record<string, string> = { name: 'Name', email: 'Email', role: 'Role', pod: 'Pod', status: 'Status', due_date: 'Due date', monthly_salary: 'Salary', budget_amount: 'Budget', description: 'Description', password: 'Password', members: 'Members', categories: 'Categories', page_access: 'Page access', client_company_id: 'Client' };
@@ -37,7 +38,8 @@ export default function AuditLog() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div className="users-top">
+        <div className="users-top page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title">Change log</h2>
             <p className="page-subtitle">Every project and person created, changed or deleted, with who did it. <Link to="/admin/users">Back to users</Link></p>

@@ -1,13 +1,17 @@
 @import './css/global.css';
 
 /* In-page notices and confirm boxes (components/UI/dialogs.tsx), used on every page */
-.dlg-notices { position: fixed; top: 18px; right: 18px; z-index: 3000; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 36px)); }
-.dlg-notice { padding: 11px 14px; border-radius: 12px; font-size: 13.5px; font-weight: 500; box-shadow: 0 10px 30px rgba(0,0,0,0.12); background: #fff; border: 1px solid #e7e5e4; color: #1a1a1a; animation: dlg-in .18s ease-out; word-break: break-word; }
-.dlg-notice--good { border-color: #bbf7d0; background: #f0fdf4; color: #14532d; }
-.dlg-notice--bad { border-color: #fecaca; background: #fef2f2; color: #7f1d1d; }
+.dlg-notices { position: fixed; top: 18px; right: 18px; z-index: 10001; display: flex; flex-direction: column; gap: 8px; max-width: min(420px, calc(100vw - 36px)); }
+.dlg-notice { padding: 13px 18px; border-radius: 14px; font-size: 14px; font-weight: 500; line-height: 1.45; box-shadow: var(--shadow-md); background: var(--brand); color: #fff; animation: dlg-in .2s ease-out; overflow-wrap: anywhere; white-space: pre-line; }
+.dlg-notice::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 10px; border-radius: 50%; background: var(--yellow); }
+.dlg-notice--good::before { background: var(--green); }
+.dlg-notice--bad::before { background: var(--red); }
 @keyframes dlg-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-.dlg-back { position: fixed; inset: 0; z-index: 2900; background: rgba(15,15,15,0.35); backdrop-filter: blur(2px); display: grid; place-items: center; padding: 16px; }
-.dlg { width: min(440px, 100%); background: #fff; border-radius: 18px; padding: 22px; box-shadow: 0 24px 60px rgba(0,0,0,0.2); display: flex; flex-direction: column; gap: 12px; }
-.dlg h3 { margin: 0; font-size: 17px; color: #1a1a1a; }
-.dlg p { margin: 0; font-size: 14px; line-height: 1.5; color: #57534e; }
+.dlg-back { position: fixed; inset: 0; z-index: 10000; background: rgba(0,0,0,0.5); animation: fadeIn .18s ease; display: grid; place-items: center; padding: 16px; }
+.dlg { width: min(440px, 100%); background: #fff; border-radius: var(--r-2xl); padding: 24px; box-shadow: 0 24px 60px rgba(0,0,0,0.2); display: flex; flex-direction: column; gap: 14px; overflow: hidden; }
+.dlg h3 { margin: -24px -24px 4px; padding: 22px 24px; background: var(--dark-glow); font-family: var(--display); font-size: 21px; font-weight: 600; line-height: 1.2; letter-spacing: -.035em; color: #fff; }
+.dlg p { margin: 0; font-size: 14px; line-height: 1.55; color: var(--ink-muted); white-space: pre-line; }
 .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.dlg-actions > .btn-primary { background: #ffdd00; color: #000; } .dlg-actions > .btn-primary:hover { background: var(--brand); color: #fff; }
+
+@media (max-width: 600px) { .dlg-back { place-items: end center; padding: 0; } .dlg { width: 100%; border-radius: var(--r-2xl) var(--r-2xl) 0 0; padding-bottom: calc(24px + env(safe-area-inset-bottom)); } .dlg-actions > button { flex: 1; } .dlg-notices { left: 12px; right: 12px; max-width: none; } }

@@ -1,3 +1,5 @@
+import PageIcon from '../../components/Layout/PageIcon';
+import { ask, confirmBox } from '../../components/UI/dialogs';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
@@ -65,7 +67,7 @@ export default function UserManagement() {
   };
   const toggleActive = async (u: User) => {
     const off = !(u as any).deactivated_at;
-    if (!window.confirm(off ? `Deactivate ${u.name}? They are signed out and can't log in; their history is kept.` : `Reactivate ${u.name}?`)) return;
+    if (!(await confirmBox(off ? `Deactivate ${u.name}? They are signed out and can't log in; their history is kept.` : `Reactivate ${u.name}?`))) return;
     try { await (off ? usersApi.deactivate(u.id) : usersApi.reactivate(u.id)); load(); }
     catch (e: any) { alert(e?.response?.data?.error || 'Could not change status'); }
   };
@@ -167,7 +169,7 @@ export default function UserManagement() {
 
   const handleDelete = async (id: number) => {
     const name = users.find((u: any) => u.id === id)?.name ?? '';
-    const typed = prompt(`PERMANENTLY delete "${name}"?\n\nThis also erases every ticket they created, their messages and notifications. It cannot be undone.\n\nTo confirm, type their name:`);
+    const typed = await ask({ title: `Permanently delete "${name}"?`, text: 'This also erases every ticket they created, their messages and notifications. It cannot be undone.\n\nTo confirm, type their name.', confirm: 'Delete', danger: true, input: { placeholder: name, required: true } });
     if (typed === null) return;
     try { await usersApi.delete(id, typed); load(); }
     catch (err: any) { alert(err.response?.data?.error || 'Error'); }
@@ -197,7 +199,7 @@ export default function UserManagement() {
   };
 
   const deleteCategory = async (id: number) => {
-    if (!confirm('Delete this category?')) return;
+    if (!(await confirmBox('Delete this category?'))) return;
     await categoriesApi.delete(id);
     loadCats();
   };
@@ -211,7 +213,8 @@ export default function UserManagement() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div className="users-top">
+        <div className="users-top page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title">Users</h2>
             <p className="page-subtitle">{filtered.length} member{filtered.length !== 1 ? 's' : ''}{isAdmin && <> · <Link to="/admin/change-log">Change log</Link> · <Link to="/admin/hr-identity">HRMS identity mapping</Link></>}</p>
@@ -221,7 +224,7 @@ export default function UserManagement() {
               <>
                 <div className="filter-bar">
                   {['all', ...ROLE_OPTIONS].map((r) => (
-                    <button key={r} onClick={() => setFilterRole(r)} className={`filter-tab${filterRole === r ? ' active' : ''}`}>
+                    <button key={r} onClick={() => setFilterRole(r)} className={`filter-tab${filterRole === r ? ' active' : ''}`} style={{ textTransform: 'capitalize' }}>
                       {r === 'all' ? 'All' : r}
                     </button>
                   ))}
@@ -231,7 +234,7 @@ export default function UserManagement() {
                 </button>
               </>
             )}
-            <button className="btn-primary" style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '8px 14px', fontSize: 13 }} onClick={() => openCreate(filterRole !== 'all' ? filterRole as Role : undefined)}>
+            <button className="btn-primary" onClick={() => openCreate(filterRole !== 'all' ? filterRole as Role : undefined)}>
               <UserPlus size={14} /> Add User{filterRole !== 'all' ? ` (${filterRole})` : ''}
             </button>
           </div>
@@ -277,7 +280,7 @@ export default function UserManagement() {
                 onChange={(e) => setNewCatName(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && addCategory()}
               />
-              <button className="btn-primary" style={{ padding: '8px 14px' }} onClick={addCategory}>
+              <button className="btn-primary" onClick={addCategory}>
                 <Plus size={13} /> Add
               </button>
             </div>
@@ -319,14 +322,14 @@ export default function UserManagement() {
                         {u.role === 'admin' && <Shield size={10} />}
                         {u.role}
                       </span>
-                      {(u as any).deactivated_at && <span style={{ fontSize: 11, fontWeight: 700, borderRadius: 6, padding: '2px 8px', background: '#f1f5f9', color: '#64748b' }}>Deactivated</span>}
+                      {(u as any).deactivated_at && <span style={{ fontSize: 12, fontWeight: 700, borderRadius: 8, padding: '2px 8px', background: '#f2f2f2', color: '#5a5a5a' }}>Deactivated</span>}
                       {u.pod && (
-                        <span style={{ fontSize: 11, fontWeight: 600, borderRadius: 6, padding: '2px 8px', background: u.pod === 'pod1' ? '#e0f2fe' : '#fce7f3', color: u.pod === 'pod1' ? '#0369a1' : '#9d174d' }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, borderRadius: 8, padding: '2px 8px', background: u.pod === 'pod1' ? '#eee' : '#f2f2f2', color: u.pod === 'pod1' ? '#000' : '#c62828' }}>
                           {u.pod === 'pod1' ? 'Pod 1' : 'Pod 2'}
                         </span>
                       )}
                       {(u as any).created_at && (
-                        <span style={{ fontSize: 11, color: 'var(--sand-border)' }}>{format(new Date((u as any).created_at), 'dd-MM-yyyy')}</span>
+                        <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{format(new Date((u as any).created_at), 'dd-MM-yyyy')}</span>
                       )}
                     </div>
                     {u.categories && u.categories.length > 0 && (
@@ -408,14 +411,12 @@ export default function UserManagement() {
                   <div className="user-form-role-row" style={{ marginTop: 6 }}>
                     {(['pod1', 'pod2'] as const).map((p) => {
                       const selected = form.pod === p;
-                      const color = p === 'pod1' ? '#0369a1' : '#9d174d';
-                      const bg = p === 'pod1' ? 'rgba(3,105,161,0.12)' : 'rgba(157,23,77,0.12)';
                       return (
                         <button
                           key={p} type="button"
                           onClick={() => setForm({ ...form, pod: selected ? '' : p })}
-                          className="role-btn"
-                          style={{ minWidth: 80, ...(selected ? { background: bg, borderColor: color, color } : {}) }}
+                          className={`role-btn${selected ? ' role-btn--selected' : ''}`}
+                          style={{ minWidth: 80 }}
                         >
                           {p === 'pod1' ? 'Pod 1' : 'Pod 2'}
                         </button>
@@ -447,7 +448,7 @@ export default function UserManagement() {
                         onClick={() => setForm((f) => ({ ...f, send_welcome_email: !f.send_welcome_email }))}
                         style={{
                           width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s',
-                          background: form.send_welcome_email ? '#22c55e' : '#d1d5db',
+                          background: form.send_welcome_email ? '#1f7a4d' : '#ccc',
                         }}>
                         <span style={{
                           position: 'absolute', top: 3, left: form.send_welcome_email ? 23 : 3,
@@ -462,9 +463,9 @@ export default function UserManagement() {
               {form.role === 'employee' && (
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                    <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--ink-muted)' }}>Specializations</span>
+                    <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)' }}>Specializations</span>
                     {isAdmin && <button type="button" onClick={() => { setShowInlineCat(v => !v); setInlineCatName(''); }}
-                      style={{ width: 20, height: 20, borderRadius: '50%', border: '1.5px solid var(--ink-muted)', background: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-muted)', fontSize: 15, lineHeight: 1, padding: 0, flexShrink: 0 }}>
+                      style={{ width: 20, height: 20, borderRadius: '50%', border: '1px solid var(--ink-muted)', background: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--ink-muted)', fontSize: 15, lineHeight: 1, padding: 0, flexShrink: 0 }}>
                       +
                     </button>}
                   </div>
@@ -479,7 +480,7 @@ export default function UserManagement() {
                         onChange={e => setInlineCatName(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') addInlineCategory(); if (e.key === 'Escape') setShowInlineCat(false); }}
                       />
-                      <button type="button" className="btn-primary" style={{ padding: '6px 12px', fontSize: 13 }} onClick={addInlineCategory}>Add</button>
+                      <button type="button" className="btn-primary btn-sm" onClick={addInlineCategory}>Add</button>
                     </div>
                   )}
                   <div className="cat-checkbox-grid">
@@ -502,19 +503,19 @@ export default function UserManagement() {
                     style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'none', border: 'none', cursor: 'pointer', padding: 0, marginBottom: 6 }}
                   >
                     <span className="form-label" style={{ margin: 0, cursor: 'pointer' }}>Page Access</span>
-                    <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>({pagePerms.length} pages) {showPagePerms ? '▲' : '▼'}</span>
+                    <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>({pagePerms.length} pages) {showPagePerms ? '▲' : '▼'}</span>
                   </button>
                   {showPagePerms && (
                     <div style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
                       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                        <button type="button" style={{ fontSize: 11, color: '#00a884', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+                        <button type="button" style={{ fontSize: 12, color: '#000', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
                           onClick={() => setPagePerms(ALL_PAGES.map(p => p.slug))}>Select all</button>
-                        <button type="button" style={{ fontSize: 11, color: 'var(--ink-muted)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+                        <button type="button" style={{ fontSize: 12, color: 'var(--ink-muted)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
                           onClick={() => setPagePerms([])}>Clear</button>
                       </div>
                       {pageGroups.map(group => (
                         <div key={group}>
-                          <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', margin: '0 0 6px' }}>{group}</p>
+                          <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', margin: '0 0 6px' }}>{group}</p>
                           <div className="cat-checkbox-grid">
                             {groupPages(group).map(p => (
                               <label key={p.slug} className={`cat-checkbox-item${pagePerms.includes(p.slug) ? ' selected' : ''}`}>

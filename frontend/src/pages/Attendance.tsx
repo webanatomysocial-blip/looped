@@ -1,5 +1,6 @@
 // Attendance (ported from HRMS Attendance, Regularisations and WFH): clock in/out, days, corrections and work from home.
 // Everyone sees their own; admins and managers also see the team (not admins) and decide requests (managers: employees only).
+import PageIcon from '../components/Layout/PageIcon';
 import { fmtDate } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
@@ -14,17 +15,17 @@ import '../css/pages/Attendance.css';
 
 type Tab = 'days' | 'corrections' | 'wfh';
 const STATUS_LABEL: Record<string, string> = { present: 'Present', late: 'Late', half_day: 'Half day', absent: 'Absent', pending: 'Pending', approved: 'Approved', rejected: 'Rejected' };
-const STATUS_COLOUR: Record<string, string> = { present: '#15803d', approved: '#15803d', late: '#b45309', pending: '#b45309', half_day: '#0e7490', absent: '#b91c1c', rejected: '#b91c1c' };
+const STATUS_COLOUR: Record<string, string> = { present: '#1f7a4d', approved: '#1f7a4d', late: '#ffdd00', pending: '#ffdd00', half_day: '#878787', absent: '#c62828', rejected: '#c62828' };
 const errText = (e: any, d: string) => e?.response?.data?.error || d;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const hm = (t?: string | null) => (t ? t.slice(0, 5) : '—');
 const mins = (t?: string | null) => { if (!t) return null; const [h, m] = t.split(':').map(Number); return h * 60 + m; };
 const dur = (h: number) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
 const dayLabel = (d: string) => new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short' });
-const Badge = ({ s }: { s: string }) => <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 11, fontWeight: 700, color: '#fff', background: STATUS_COLOUR[s] ?? '#64748b' }}>{STATUS_LABEL[s] ?? s}</span>;
+const Badge = ({ s }: { s: string }) => <span style={{ padding: '2px 8px', borderRadius: 999, fontSize: 12, fontWeight: 700, color: STATUS_COLOUR[s] === '#ffdd00' ? '#000' : '#fff', background: STATUS_COLOUR[s] ?? '#666' }}>{STATUS_LABEL[s] ?? s}</span>;
 
 // Calendar and count colours: Loop's palette
-const CAL: Record<string, string> = { present: 'var(--green)', late: 'var(--orange)', half_day: 'var(--blue)', absent: 'var(--red)', wfh: 'var(--purple)', holiday: 'var(--yellow)', leave: 'var(--ink-muted)' };
+const CAL: Record<string, string> = { present: 'var(--green)', late: 'var(--yellow)', half_day: '#878787', absent: 'var(--red)', wfh: '#333', holiday: '#ffee80', leave: '#ccc' };
 const tint = (c: string, pct = 18) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -127,7 +128,8 @@ export default function Attendance() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div className="users-top">
+        <div className="users-top page-head">
+          <PageIcon />
           <div>
             <h1 className="page-title">Attendance</h1>
             <p className="page-subtitle">{today ? `Today, ${fmtDate(today.date)}` : 'Loading…'}</p>
@@ -190,7 +192,7 @@ export default function Attendance() {
               </div>
               <div className="att-counts">
                 {[['present', 'Present'], ['late', 'Late'], ['absent', 'Absent'], ['wfh', 'Work from home']].map(([k, l]) => (
-                  <div key={k} className="att-count" style={{ background: tint(CAL[k], 12) }}><b style={{ color: CAL[k] }}>{count(k)}</b><small>{l}</small></div>
+                  <div key={k} className="att-count" style={{ background: tint(CAL[k], 12) }}><b>{count(k)}</b><small>{l}</small></div>
                 ))}
               </div>
             </section>
@@ -232,7 +234,7 @@ export default function Attendance() {
               <h4>{now.toLocaleString(undefined, { month: 'long' })} {year}</h4>
               <div className="att-kv">Working days <b>{workingDays}</b></div>
               <div className="att-kv">Days worked <b style={{ color: 'var(--green)' }}>{worked}</b></div>
-              <div className="att-kv">Late arrivals <b style={{ color: count('late') ? 'var(--orange)' : undefined }}>{count('late')}</b></div>
+              <div className="att-kv">Late arrivals <b style={{ color: count('late') ? 'var(--ink)' : undefined }}>{count('late')}</b></div>
               <div className="att-kv">Absent <b style={{ color: count('absent') ? 'var(--red)' : undefined }}>{count('absent')}</b></div>
               <div className="att-kv">Total hours <b>{totalHours.toFixed(1)}h</b></div>
             </section>
@@ -275,7 +277,7 @@ export default function Attendance() {
                 const avgIn = ins.length ? Math.round(ins.reduce((a, b) => a + b, 0) / ins.length) : null;
                 return <div className="att-sum">
                   <div><span>Days present</span><b>{worked.length}</b></div>
-                  <div><span>Late</span><b style={{ color: days.some((d) => d.status === 'late') ? 'var(--orange)' : undefined }}>{days.filter((d) => d.status === 'late').length}</b></div>
+                  <div><span>Late</span><b style={{ color: days.some((d) => d.status === 'late') ? 'var(--ink)' : undefined }}>{days.filter((d) => d.status === 'late').length}</b></div>
                   <div><span>Absent</span><b>{days.filter((d) => d.status === 'absent').length}</b></div>
                   <div><span>Average first in</span><b>{avgIn === null ? '—' : `${String(Math.floor(avgIn / 60)).padStart(2, '0')}:${String(avgIn % 60).padStart(2, '0')}`}</b></div>
                   <div><span>Total worked</span><b>{dur(days.reduce((n, d) => n + d.total_working_hours, 0))}</b></div>

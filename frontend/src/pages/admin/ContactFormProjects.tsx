@@ -1,3 +1,4 @@
+import PageIcon from '../../components/Layout/PageIcon';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Layout from '../../components/Layout/Layout';
@@ -20,12 +21,13 @@ export default function ContactFormProjects() {
   return (
     <Layout>
       <div className="cf-page">
-        <div className="cf-header">
+        <div className="cf-header page-head">
+          <PageIcon />
           <h1>Contact Forms</h1>
         </div>
 
         <div className="cf-list">
-          {clients === null && <p className="cf-empty">Loading...</p>}
+          {clients === null && <p className="cf-empty is-loading">Loading...</p>}
           {clients?.length === 0 && <p className="cf-empty">No clients found. Add clients in User Management first.</p>}
           {clients?.map((client) => (
             <Link key={client.id} to={`/contact-forms/${client.id}`} className="cf-card cf-card-link">

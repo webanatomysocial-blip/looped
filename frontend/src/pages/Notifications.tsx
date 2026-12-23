@@ -1,3 +1,4 @@
+import PageIcon from '../components/Layout/PageIcon';
 import { useEffect, useState, useMemo } from 'react';
 import { format } from 'date-fns';
 import { CheckCheck, Bell, ThumbsUp, CheckSquare, MessageCircle } from 'lucide-react';
@@ -84,22 +85,23 @@ export default function Notifications() {
     <Layout>
       <div className="page-wrap">
 
-        <div className="notifs-header">
+        <div className="notifs-header page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title">Notifications</h2>
             <p className="page-subtitle">{totalUnread} unread</p>
           </div>
           {unread > 0 && (
-            <button onClick={markAll} className="btn-secondary" style={{ fontSize: 12 }}>
+            <button onClick={markAll} className="btn-secondary btn-sm">
               <CheckCheck size={13} /> Mark all read
             </button>
           )}
         </div>
 
         {/* Project tabs */}
-        <div className="notifs-tabs">
+        <div className="filter-bar notifs-tabs">
           <button
-            className={`notifs-tab${activeTab === 'all' ? ' notifs-tab--active' : ''}`}
+            className={`filter-tab${activeTab === 'all' ? ' active' : ''}`}
             onClick={() => { setActiveTab('all'); setPage(1); }}
           >
             All
@@ -110,7 +112,7 @@ export default function Notifications() {
             return (
               <button
                 key={p.id}
-                className={`notifs-tab${activeTab === p.id ? ' notifs-tab--active' : ''}`}
+                className={`filter-tab${activeTab === p.id ? ' active' : ''}`}
                 onClick={() => { setActiveTab(p.id); setPage(1); }}
               >
                 {p.name}

@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { authApi } from '../services/api';
+import Knot from '../components/Brand/Knot';
 import '../css/pages/Login.css';
 
 
@@ -47,29 +48,22 @@ export default function Login() {
   };
 
   return (
-    <div className="login-page">
+    <div className="login-page login-split">
+      <div className="login-art">
+        <div className="login-brand"><Knot size={48} /> Loooped</div>
+        <Knot className="login-art__knot" size="100%" colors={['#ffdd00', '#fff', '#878787']} draw tickets={5} />
+        <h1>Keep every ticket in the loop.</h1>
+      </div>
       <div className="login-card">
-        {/* Logo */}
-        <div className="login-logo">
-          <div className="login-logo__icon">
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none">
-              <path d="M12 2L4 6v6c0 5.1 3.5 9.8 8 11 4.5-1.2 8-5.9 8-11V6L12 2z" fill="white" opacity="0.9"/>
-              <path d="M9 12l2 2 4-4" stroke="#1A1A1A" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
-            </svg>
-          </div>
-          <h1>Workdeck</h1>
-          <p>Agency Project Management</p>
-        </div>
-
-        <div className="card" style={{ padding: '28px' }}>
-          <h2 style={{ fontSize: 18, fontWeight: 800, color: 'var(--ink)', marginBottom: 4 }}>{mode === 'login' ? 'Welcome back' : 'Reset your password'}</h2>
+        <div className="login-panel">
+          <h2>{mode === 'login' ? 'Welcome back' : 'Reset your password'}</h2>
           <p style={{ fontSize: 13, color: 'var(--ink-muted)', marginBottom: 24 }}>{mode === 'login' ? 'Sign in to your workspace' : "Enter your account email and we'll send you a reset link."}</p>
 
           {error && <div className="modal-error" style={{ marginBottom: 16 }}>{error}</div>}
 
           {mode === 'forgot' ? (
             <form onSubmit={handleForgot} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {resetMsg && <div role="status" style={{ fontSize: 13, color: '#166534', background: 'rgba(34,197,94,0.1)', border: '1px solid rgba(34,197,94,0.3)', borderRadius: 10, padding: '10px 12px' }}>{resetMsg} Check your inbox (and spam folder).</div>}
+              {resetMsg && <div role="status" style={{ fontSize: 13, color: '#1f7a4d', background: 'rgba(31,122,77,0.1)', border: '1px solid rgba(31,122,77,0.3)', borderRadius: 12, padding: '10px 12px' }}>{resetMsg} Check your inbox (and spam folder).</div>}
               <div>
                 <label className="form-label" htmlFor="forgot-email">Email</label>
                 <input id="forgot-email" type="email" className="form-input" placeholder="you@agency.com" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
@@ -100,7 +94,7 @@ export default function Login() {
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <label className="form-label" htmlFor="login-password">Password</label>
                 <button type="button" onClick={() => { setMode('forgot'); setError(''); setResetMsg(''); }}
-                  style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--accent, #2563eb)', padding: 0 }}>
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, fontWeight: 600, color: 'var(--accent, #000)', padding: 0 }}>
                   Forgot password?
                 </button>
               </div>

@@ -1,5 +1,6 @@
 // My Interviews: the final interviews this person takes. To do → evaluate (rating, recommendation, notes)
 // or, if it couldn't happen, report why. The admin makes the final decision.
+import PageIcon from '../components/Layout/PageIcon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FinalVideo, QuestionTrack, Recording, Transcript } from './Recruitment';
 import { notify } from '../components/UI/dialogs';
@@ -236,16 +237,21 @@ export default function MyInterviews() {
   return (
     <Layout>
       <div className="page-wrap">
+        <div className="page-head">
+          <PageIcon />
+          <div>
         <h2 className="page-title">My Interviews</h2>
         <p className="page-subtitle">{admin ? 'Interviews you are taking. As an admin, your Shortlist or Reject is the final decision.' : 'After each interview, evaluate the candidate. The admin makes the final decision.'}</p>
+          </div>
+        </div>
         {videos.length > 0 && <section style={{ margin: '16px 0 24px' }}>
           <h3 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 10px' }}>Video interviews to evaluate <span className="rec-muted">({videos.filter((v) => !v.evaluations.length).length} due)</span></h3>
           <div className="mi-list">{videos.map((v) => <VideoReview key={v.application_id} r={v} onDone={loadVideos} />)}</div>
         </section>}
         {rows === null ? <p className="page-subtitle">Loading…</p> : (<>
-          <div className="mi-tabs" role="tablist">
+          <div className="filter-bar mi-tabs" role="tablist">
             {TABS.map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={current === k} className={`mi-tab ${current === k ? 'mi-tab--on' : ''} ${k === 'todo' && groups.todo.length ? 'mi-tab--due' : ''}`} onClick={() => setTab(k)}>
+              <button key={k} role="tab" aria-selected={current === k} className={`filter-tab${current === k ? ' active' : ''}`} onClick={() => setTab(k)}>
                 {label}<b>{groups[k].length}</b>
               </button>
             ))}

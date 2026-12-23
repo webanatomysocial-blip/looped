@@ -1,5 +1,6 @@
 // My to-do list. A to-do can have an alarm: at that time Loop sends a private WhatsApp message (with snooze links).
 // Each alarm shows whether its WhatsApp message went out. A ringing alarm shows snooze buttons here too.
+import PageIcon from '../components/Layout/PageIcon';
 import { useEffect, useRef, useState } from 'react';
 import { RiAlarmLine, RiDeleteBinLine, RiCheckLine, RiWhatsappLine, RiZzzLine, RiCalendarCheckLine, RiErrorWarningLine, RiTimeLine } from 'react-icons/ri';
 import Layout from '../components/Layout/Layout';
@@ -94,11 +95,12 @@ export default function Todos() {
   const ringing = groups[0][1].length;
   return (
     <Layout>
-      <div className="td-page">
-        <header className="td-head">
+      <div className="page-wrap td-page">
+        <header className="page-head">
+          <PageIcon />
           <div>
-            <h1>To-do</h1>
-            <p>{open.length ? `${open.length} open${ringing ? ` · ${ringing} ringing` : ''}` : 'Plan your day. Set an alarm and Loop pings you on WhatsApp.'}</p>
+            <h1 className="page-title">To-do</h1>
+            <p className="page-subtitle">{open.length ? `${open.length} open${ringing ? ` · ${ringing} ringing` : ''}` : 'Plan your day. Set an alarm and Loop pings you on WhatsApp.'}</p>
           </div>
           <span className={`td-wa${linked ? '' : ' off'}`}><RiWhatsappLine aria-hidden />{linked ? 'WhatsApp alarms on' : 'WhatsApp not linked'}</span>
         </header>
@@ -112,14 +114,14 @@ export default function Todos() {
             </button>
             {picker === 'new' && <AlarmPicker value={alarm} onChange={setAlarm} onClose={() => setPicker(null)} align="right" />}
           </div>
-          <button type="submit" className="td-add" disabled={!title.trim()}>Add</button>
+          <button type="submit" className="btn-yellow td-add" disabled={!title.trim()}>Add</button>
         </form>
 
-        {rows === null ? <div className="td-empty">Loading…</div> : !open.length && !done.length ? (
-          <div className="td-empty"><RiCalendarCheckLine aria-hidden /><b>Nothing on your list</b><span>Type a task above, tap Alarm to pick a time, and we'll message you on WhatsApp.</span></div>
+        {rows === null ? <div className="td-empty is-loading">Loading…</div> : !open.length && !done.length ? (
+          <div className="card blank"><RiCalendarCheckLine aria-hidden /><b>Nothing on your list</b><span>Type a task above, tap Alarm to pick a time, and we'll message you on WhatsApp.</span></div>
         ) : (
           <>
-            {!open.length && <div className="td-empty small"><RiCalendarCheckLine aria-hidden /><b>All caught up</b></div>}
+            {!open.length && <div className="card blank"><RiCalendarCheckLine aria-hidden /><b>All caught up</b></div>}
             {groups.map(([name, items, tone]) => !items.length ? null : (
               <section className="td-group" key={name}>
                 <h2 className={tone}>{name}<span>{items.length}</span></h2>

@@ -1,4 +1,5 @@
 // Client Hours: every tracked minute summed per client and project; open a project to see its tickets and who worked.
+import PageIcon from '../components/Layout/PageIcon';
 import { useEffect, useMemo, useState } from 'react';
 import { RiArrowRightSLine, RiSearchLine, RiTimerLine, RiFolderLine, RiTicket2Line, RiTeamLine } from 'react-icons/ri';
 import Layout from '../components/Layout/Layout';
@@ -55,7 +56,8 @@ export default function ClientHours() {
   return (
     <Layout>
       <div className="page-wrap ch">
-        <div className="ch-head">
+        <div className="ch-head page-head">
+          <PageIcon />
           <div><h2 className="page-title">Client Hours</h2><p className="page-subtitle">Every minute tracked on tickets, added up per client and project. Open a project to see its tickets.</p></div>
           <div className="ch-filters">
             <select className="form-input" aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)}>{PERIODS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>

@@ -27,11 +27,11 @@
 
 .lseo-client-select {
   padding: 5px 8px;
-  border: 1.5px solid var(--sand-border);
+  border: 1px solid var(--sand-border);
   border-radius: var(--r-sm);
   font-size: 12px;
   font-family: var(--font);
-  background: var(--bg);
+  background: #fff;
   color: var(--ink);
   outline: none;
   box-sizing: border-box;
@@ -40,7 +40,7 @@
 
 /* Stats card */
 .lseo-stats-card {
-  background: var(--bg);
+  background: #fff;
   border: 1px solid var(--sand-border);
   border-radius: var(--r-sm);
   padding: 8px;
@@ -57,16 +57,16 @@
 
 .lseo-stats-avg-num {
   font-size: 22px;
-  font-weight: 900;
+  font-weight: 700;
   color: var(--ink);
   letter-spacing: -1px;
 }
 
 .lseo-stats-label {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  
+  
   color: var(--ink-muted);
   margin-bottom: 6px;
 }
@@ -80,19 +80,19 @@
 }
 
 .lseo-stats-pill {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   padding: 1px 5px;
   border-radius: 99px;
   background: var(--sand-border);
 }
-.lseo-stats-pill--high { color: #16a34a; }
-.lseo-stats-pill--med  { color: #d97706; }
-.lseo-stats-pill--low  { color: #dc2626; }
+.lseo-stats-pill--high { color: #1f7a4d; }
+.lseo-stats-pill--med  { color: #000; }
+.lseo-stats-pill--low  { color: #c62828; }
 .lseo-stats-pill--out  { color: var(--ink-muted); }
 
 .lseo-stats-keyword {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink);
   white-space: nowrap;
@@ -115,10 +115,10 @@
 .lseo-kw-section { display: flex; flex-direction: column; gap: 6px; }
 
 .lseo-kw-label {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  
+  
   color: var(--ink-muted);
 }
 
@@ -127,11 +127,11 @@
 .lseo-add-row input {
   flex: 1;
   padding: 5px 8px;
-  border: 1.5px solid var(--sand-border);
+  border: 1px solid var(--sand-border);
   border-radius: var(--r-sm);
   font-size: 12px;
   font-family: var(--font);
-  background: var(--bg);
+  background: #fff;
   color: var(--ink);
   outline: none;
   min-width: 0;
@@ -140,7 +140,7 @@
 
 .lseo-add-btn {
   padding: 5px 9px;
-  background: var(--purple, #6366f1);
+  background: var(--purple, #000);
   color: #fff;
   border: none;
   border-radius: var(--r-sm);
@@ -161,15 +161,15 @@
   padding: 5px 8px;
   border-radius: var(--r-sm);
   border: 1px solid var(--sand-border);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   color: var(--ink);
-  background: var(--bg);
+  background: #fff;
   transition: background 0.1s, border-color 0.1s;
 }
 .lseo-kw-item:hover { background: var(--sand-border); }
-.lseo-kw-item.active { background: rgba(99,102,241,0.1); border-color: var(--purple); color: var(--purple); }
+.lseo-kw-item.active { background: rgba(0,0,0,0.1); border-color: var(--purple); color: var(--purple); }
 .lseo-kw-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .lseo-kw-del {
@@ -181,7 +181,7 @@
   display: flex;
   flex-shrink: 0;
 }
-.lseo-kw-del:hover { color: #ef4444; }
+.lseo-kw-del:hover { color: #c62828; }
 
 /* Bottom action buttons */
 .lseo-bottom-btns {
@@ -198,17 +198,17 @@
   gap: 5px;
   width: 100%;
   padding: 6px 8px;
-  background: var(--bg);
-  border: 1.5px solid var(--sand-border);
+  background: #fff;
+  border: 1px solid var(--sand-border);
   border-radius: var(--r-sm);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink-muted);
   cursor: pointer;
   box-sizing: border-box;
 }
 .lseo-settings-btn:hover { border-color: var(--purple); color: var(--purple); }
-.lseo-csv-btn:hover { border-color: #16a34a; color: #16a34a; }
+.lseo-csv-btn:hover { border-color: #1f7a4d; color: #1f7a4d; }
 .lseo-csv-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* Settings */
@@ -222,19 +222,19 @@
 
 .lseo-settings-field { display: flex; flex-direction: column; gap: 3px; flex: 1; }
 .lseo-settings-field label {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  
+  
   color: var(--ink-muted);
 }
 .lseo-settings-field input, .lseo-settings-field select {
   padding: 5px 8px;
-  border: 1.5px solid var(--sand-border);
+  border: 1px solid var(--sand-border);
   border-radius: var(--r-sm);
   font-size: 12px;
   font-family: var(--font);
-  background: var(--bg);
+  background: #fff;
   color: var(--ink);
   outline: none;
   width: 100%;
@@ -295,7 +295,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--ink);
 }
 

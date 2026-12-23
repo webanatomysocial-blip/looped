@@ -1,3 +1,4 @@
+import PageIcon from '../../components/Layout/PageIcon';
 import { Eye, EyeOff, Link2, Phone, Calendar, Clock, Paperclip, Lock, EyeOff as HiddenIcon, Bot, ShieldCheck, CheckSquare } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -377,7 +378,7 @@ export default function ContactFormEdit() {
     setSaved(true);
   }
 
-  if (!form) return <Layout><div className="cf-page"><p className="cf-empty">Loading...</p></div></Layout>;
+  if (!form) return <Layout><div className="cf-page"><p className="cf-empty is-loading">Loading...</p></div></Layout>;
 
   const previewHtml = buildPreviewHtml(fields, style);
   const embedSnippet = `<div id="wa-form-${formId}"></div>\n<script src="${window.location.origin}/embed.js" data-form-id="${formId}"></script>`;
@@ -392,7 +393,8 @@ export default function ContactFormEdit() {
             { label: formName || form.name },
           ]}
         />
-        <div className="cf-header">
+        <div className="cf-header page-head">
+          <PageIcon />
           <input
             className="cf-name-input"
             value={formName}
@@ -419,10 +421,10 @@ export default function ContactFormEdit() {
           </div>
         </div>
 
-        <div className="cf-tabs">
-          <button type="button" className={`cf-tab${tab === 'builder' ? ' cf-tab-active' : ''}`} onClick={() => setTab('builder')}>Form Builder</button>
-          <button type="button" className={`cf-tab${tab === 'style' ? ' cf-tab-active' : ''}`} onClick={() => setTab('style')}>Style</button>
-          <button type="button" className={`cf-tab${tab === 'settings' ? ' cf-tab-active' : ''}`} onClick={() => setTab('settings')}>Settings</button>
+        <div className="filter-bar cf-tabs">
+          <button type="button" className={`filter-tab${tab === 'builder' ? ' active' : ''}`} onClick={() => setTab('builder')}>Form Builder</button>
+          <button type="button" className={`filter-tab${tab === 'style' ? ' active' : ''}`} onClick={() => setTab('style')}>Style</button>
+          <button type="button" className={`filter-tab${tab === 'settings' ? ' active' : ''}`} onClick={() => setTab('settings')}>Settings</button>
         </div>
 
         {tab === 'builder' && (
@@ -492,7 +494,7 @@ export default function ContactFormEdit() {
                         </div>
                         <div className="cfb-field-card-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                           {f.label || <em style={{ color: '#aaa' }}>Untitled</em>}
-                          {f.hideLabel && <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: '0.04em', background: '#e0e0e0', color: '#777', borderRadius: 3, padding: '1px 5px', textTransform: 'uppercase' }}>no label</span>}
+                          {f.hideLabel && <span style={{ fontSize: 11, fontWeight: 700, background: '#e0e0e0', color: '#777', borderRadius: 3, padding: '1px 5px', textTransform: 'capitalize' }}>no label</span>}
                         </div>
                         {f.placeholder && f.type !== 'checkbox' && (
                           <div className="cfb-field-card-placeholder">{f.placeholder}</div>
@@ -859,15 +861,15 @@ export default function ContactFormEdit() {
                     onChange={(e) => setRecaptchaKeys({ ...recaptchaKeys, [key]: e.target.value })}
                     style={{ flex: 1, marginBottom: 0 }}
                   />
-                  <button type="button" style={{ background: 'none', border: '1px solid var(--sand-border)', borderRadius: 6, padding: '0 10px', cursor: 'pointer', fontSize: 13 }} onClick={() => setShowRecaptchaSecrets({ ...showRecaptchaSecrets, [key]: !showRecaptchaSecrets[key] })}>
+                  <button type="button" className="btn-secondary btn-sm" onClick={() => setShowRecaptchaSecrets({ ...showRecaptchaSecrets, [key]: !showRecaptchaSecrets[key] })}>
                     {showRecaptchaSecrets[key] ? <EyeOff size={14} /> : <Eye size={14} />}
                   </button>
                 </div>
               </div>
             ))}
             <button
-              className="btn-primary"
-              style={{ marginTop: 4 }}
+             
+              className="btn-primary" style={{ marginTop: 4 }}
               disabled={savingRecaptcha || savedRecaptcha}
               onClick={async () => {
                 setSavingRecaptcha(true);

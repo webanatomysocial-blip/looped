@@ -1,5 +1,6 @@
 // HR desk (ported from HRMS Announcements, Documents, Expenses and Help Desk). Files are downloaded through the
 // signed-in API only; nothing here is a public link.
+import PageIcon from '../components/Layout/PageIcon';
 import { fmtDate, fmtDateTime } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
@@ -80,7 +81,8 @@ export default function HrDesk({ initialTab = 'announcements' }: { initialTab?: 
   return (
     <Layout>
       <div className="page-wrap">
-        <div className="users-top">
+        <div className="users-top page-head">
+          <PageIcon />
           <div><h1 className="page-title">HR desk</h1><p className="page-subtitle">Announcements, your documents, expense claims and help</p></div>
           {cur && <button className="btn-primary" onClick={cur[1]}>{cur[0]}</button>}
         </div>
@@ -99,10 +101,10 @@ export default function HrDesk({ initialTab = 'announcements' }: { initialTab?: 
             </button>
           ))}
         </div>
-        <div className="hr-tabs" role="tablist">
+        <div className="hr-tabs"><div className="filter-bar" role="tablist">
           {([['announcements', 'Announcements'], ['documents', 'Documents'], ['expenses', 'Expenses'], ['tickets', 'Help desk']] as [Tab, string][]).map(([t, label]) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'btn-primary' : 'btn-secondary'} onClick={() => setTab(t)}>{label}</button>
-          ))}
+            <button key={t} role="tab" aria-selected={tab === t} className={`filter-tab${tab === t ? ' active' : ''}`} onClick={() => setTab(t)}>{label}</button>
+          ))}</div>
         </div>
 
         <section className="card hr-section">
@@ -165,7 +167,7 @@ export default function HrDesk({ initialTab = 'announcements' }: { initialTab?: 
           {tab === 'tickets' && (tickets.length ? <div className="hr-list">{tickets.map((t) => (
             <div key={t.id} className="hr-item">
               <div className="hr-item__main">
-                <div className="hr-stat__icon" style={{ background: tint(COLOUR[t.priority] ?? 'var(--orange)'), color: COLOUR[t.priority] ?? 'var(--orange)', marginBottom: 0 }}><LifeBuoy size={18} /></div>
+                <div className="hr-stat__icon" style={{ background: tint(COLOUR[t.priority] ?? 'var(--orange)'), color: COLOUR[t.priority] ?? 'var(--ink)', marginBottom: 0 }}><LifeBuoy size={18} /></div>
                 <div style={{ minWidth: 0 }}>
                   <div className="hr-tags"><Badge s={t.priority} /></div>
                   <div className="hr-item__title">{t.subject}</div>

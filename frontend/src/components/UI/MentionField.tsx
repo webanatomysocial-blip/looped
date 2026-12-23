@@ -1,3 +1,4 @@
+import { tone } from './Avatar';
 import { useState, forwardRef } from 'react';
 
 export type Person = { id: number; name: string; avatar_color?: string; role?: string };
@@ -57,15 +58,15 @@ const MentionField = forwardRef<any, Props>(function MentionField({ value, onCha
     <div style={{ position: 'relative' }}>
       {multiline ? <textarea {...common} /> : <input {...common} />}
       {matches.length > 0 && (
-        <div role="listbox" aria-label="Mention someone" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 60, minWidth: 220, maxHeight: 240, overflowY: 'auto', background: 'var(--surface, #fff)', border: '1px solid var(--sand-border, #e5e7eb)', borderRadius: 10, boxShadow: '0 10px 30px rgba(0,0,0,0.12)', padding: 4 }}>
+        <div role="listbox" aria-label="Mention someone" style={{ position: 'absolute', left: 0, top: '100%', marginTop: 4, zIndex: 60, minWidth: 220, maxHeight: 240, overflowY: 'auto', background: 'var(--surface, #fff)', border: '1px solid var(--sand-border, #eee)', borderRadius: 12, boxShadow: '0 10px 30px rgba(0,0,0,0.12)', padding: 4 }}>
           {matches.map((p, i) => (
             <button key={p.id} type="button" role="option" aria-selected={i === active}
               onMouseDown={(e) => { e.preventDefault(); const el = (e.currentTarget.closest('div[role=listbox]')?.previousElementSibling) as any; pick(p, el); }}
               onMouseEnter={() => setActive(i)}
-              style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', padding: '6px 8px', border: 'none', borderRadius: 7, cursor: 'pointer', background: i === active ? 'var(--bg-sand, #f1f5f9)' : 'transparent', color: 'var(--ink)', font: 'inherit', fontSize: 13 }}>
-              <span aria-hidden style={{ width: 20, height: 20, borderRadius: 99, background: p.avatar_color || '#94a3b8', color: '#fff', fontSize: 10, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{p.name.slice(0, 1).toUpperCase()}</span>
+              style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', padding: '6px 8px', border: 'none', borderRadius: 8, cursor: 'pointer', background: i === active ? 'var(--bg-sand, #f2f2f2)' : 'transparent', color: 'var(--ink)', font: 'inherit', fontSize: 13 }}>
+              <span aria-hidden style={{ width: 20, height: 20, borderRadius: 99, ...tone(p.name), fontSize: 11, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{p.name.slice(0, 1).toUpperCase()}</span>
               <span style={{ flex: 1 }}>{p.name}</span>
-              {p.role && <span style={{ fontSize: 10.5, color: 'var(--ink-muted)', textTransform: 'capitalize' }}>{p.role}</span>}
+              {p.role && <span style={{ fontSize: 11, color: 'var(--ink-muted)', textTransform: 'capitalize' }}>{p.role}</span>}
             </button>
           ))}
         </div>
@@ -83,5 +84,5 @@ export function renderMentions(text: string, people: Person[]) {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`(@(?:${names.map(esc).join('|')}))`, 'gi');
   return text.split(re).map((part, i) =>
-    i % 2 === 1 ? <strong key={i} style={{ color: 'var(--blue, #2563eb)', fontWeight: 700 }}>{part}</strong> : part);
+    i % 2 === 1 ? <strong key={i} style={{ color: 'var(--blue, #000)', fontWeight: 700 }}>{part}</strong> : part);
 }

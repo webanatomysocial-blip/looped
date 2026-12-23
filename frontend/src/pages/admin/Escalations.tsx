@@ -1,5 +1,6 @@
 // Escalations the WhatsApp bot raised against employees. They are confirmed as soon as they are raised and count against
 // the employee; an admin can revoke one (with a reason) or restore a revoked one. Managers see their pod's, read-only.
+import PageIcon from '../../components/Layout/PageIcon';
 import { useEffect, useState } from 'react';
 import Layout from '../../components/Layout/Layout';
 import '../../css/admin/UserManagement.css';
@@ -9,7 +10,7 @@ import { ask, notify } from '../../components/UI/dialogs';
 import { useAuth } from '../../contexts/AuthContext';
 
 const when = (v: any) => { const d = /^\d+$/.test(String(v)) ? new Date(Number(v)) : new Date(String(v).includes('T') || String(v).endsWith('Z') ? v : String(v).replace(' ', 'T') + 'Z'); const p = (n: number) => String(n).padStart(2, '0'); return `${p(d.getDate())}-${p(d.getMonth() + 1)}-${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
-const STATUS: Record<string, [string, string]> = { pending: ['Confirmed', '#b52028'], confirmed: ['Confirmed', '#b52028'], rejected: ['Revoked', '#64748b'] };
+const STATUS: Record<string, [string, string]> = { pending: ['Confirmed', '#c62828'], confirmed: ['Confirmed', '#c62828'], rejected: ['Revoked', '#878787'] };
 const KIND: Record<string, string> = { acceptance: 'Not accepted in time', delayed: 'Overdue work' };
 
 export default function Escalations() {
@@ -61,7 +62,7 @@ export default function Escalations() {
   const filtered = pod !== 'all' || who !== 'all' || kind !== 'all' || period !== 'all';
   const pick = (label: string, value: string, onChange: (v: string) => void, options: [string, string][], width = 170) => (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-      <span style={{ fontSize: 10, color: 'var(--ink-muted)', fontWeight: 600, paddingLeft: 2 }}>{label}</span>
+      <span style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 600, paddingLeft: 2 }}>{label}</span>
       <select className="form-input" aria-label={label} style={{ width, fontSize: 12, padding: '7px 12px' }} value={value} onChange={(e) => onChange(e.target.value)}>
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
@@ -70,7 +71,8 @@ export default function Escalations() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div className="users-top">
+        <div className="users-top page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title">Escalations</h2>
             <p className="page-subtitle">Raised by the WhatsApp bot when work was not accepted in time or stayed overdue. Each one is confirmed straight away and counts against the employee.{isAdmin ? ' Revoke any that were not their fault.' : ' Only an admin can revoke one.'}</p>
@@ -89,10 +91,10 @@ export default function Escalations() {
           {pick('Employee', String(who), (v) => setWho(v === 'all' ? 'all' : Number(v)), [['all', 'All employees'], ...people.map(([id, n]) => [String(id), n] as [string, string])])}
           {pick('Type', kind, setKind, [['all', 'All types'], ['acceptance', 'Not accepted in time'], ['delayed', 'Overdue work']])}
           {pick('Raised', period, (v) => setPeriod(v as any), [['all', 'Any time'], ['week', 'This week'], ['month', 'This month'], ['30', 'Last 30 days']], 140)}
-          {filtered && <button type="button" className="btn-secondary" style={{ fontSize: 12, padding: '7px 12px' }} onClick={() => { setPod('all'); setWho('all'); setKind('all'); setPeriod('all'); }}>Clear filters</button>}
+          {filtered && <button type="button" className="btn-secondary btn-sm" onClick={() => { setPod('all'); setWho('all'); setKind('all'); setPeriod('all'); }}>Clear filters</button>}
         </div>
 
-        {rows === null ? <p className="page-subtitle">Loading…</p> : shown.length === 0 ? <p className="page-subtitle">{all.length ? 'No escalations match these filters.' : 'No escalations yet.'}</p> : (
+        {rows === null ? <p className="page-subtitle">Loading…</p> : shown.length === 0 ? <p className="card empty-state">{all.length ? 'No escalations match these filters.' : 'No escalations yet.'}</p> : (
           <div className="audit-list">
             {shown.map((r) => (
               <div key={r.id} className="audit-row">
@@ -103,14 +105,14 @@ export default function Escalations() {
                   <span className="audit-meta">{when(r.created_at)}</span>
                 </div>
                 <div className="audit-line">
-                  {r.task_id ? <button type="button" onClick={() => setOpenTask(Number(r.task_id))} title="Open the ticket" style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', color: '#1a5fa0', textDecoration: 'underline', cursor: 'pointer' }}>{r.task_title || `Ticket #${r.task_id}`}</button> : null}
+                  {r.task_id ? <button type="button" onClick={() => setOpenTask(Number(r.task_id))} title="Open the ticket" style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', color: '#000', textDecoration: 'underline', cursor: 'pointer' }}>{r.task_title || `Ticket #${r.task_id}`}</button> : null}
                   {r.task_id ? ' · ' : null}{r.reason}
                 </div>
                 {r.status !== 'pending' && <div className="audit-line">{r.status === 'confirmed' ? (r.reviewed_by_name === 'Automatic' ? 'Confirmed automatically' : 'Restored') : 'Revoked'}{r.reviewed_by_name && r.reviewed_by_name !== 'Automatic' ? ` by ${r.reviewed_by_name}` : ''}{r.reviewed_at ? ` · ${when(r.reviewed_at)}` : ''}{r.review_note ? ` · “${r.review_note}”` : ''}</div>}
                 <div style={{ display: 'flex', gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
-                  {r.task_id ? <button type="button" className="btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => setOpenTask(Number(r.task_id))}>Open ticket</button> : null}
-                  {isAdmin && r.status === 'rejected' && <button type="button" disabled={busy === r.id} className="btn-secondary" style={{ fontSize: 12, padding: '4px 10px' }} onClick={() => review(r, 'confirm')}>Restore</button>}
-                  {isAdmin && r.status !== 'rejected' && Number(r.user_id) !== user?.id && <button type="button" disabled={busy === r.id} className="btn-secondary" style={{ fontSize: 12, padding: '4px 10px', color: '#b52028' }} onClick={() => review(r, 'reject')}>Revoke</button>}
+                  {r.task_id ? <button type="button" className="btn-secondary btn-sm" onClick={() => setOpenTask(Number(r.task_id))}>Open ticket</button> : null}
+                  {isAdmin && r.status === 'rejected' && <button type="button" disabled={busy === r.id} className="btn-secondary btn-sm" onClick={() => review(r, 'confirm')}>Restore</button>}
+                  {isAdmin && r.status !== 'rejected' && Number(r.user_id) !== user?.id && <button type="button" disabled={busy === r.id} className="btn-secondary btn-sm" style={{ color: 'var(--red)' }} onClick={() => review(r, 'reject')}>Revoke</button>}
                 </div>
               </div>
             ))}

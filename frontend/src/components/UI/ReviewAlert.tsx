@@ -5,9 +5,9 @@ import { tasksApi } from '../../services/api';
 type ReviewData = { deliverables: any[]; checklist: any[] };
 
 const ROLE_STYLE: Record<string, { label: string; color: string; bg: string; border: string; pill: string }> = {
-  admin:    { label: 'Admin Review',   color: '#ea580c', bg: 'rgba(234,88,12,0.06)',  border: 'rgba(234,88,12,0.3)',  pill: 'rgba(234,88,12,0.1)'  },
-  manager:  { label: 'Manager Review', color: '#7c3aed', bg: 'rgba(124,58,237,0.06)', border: 'rgba(124,58,237,0.3)', pill: 'rgba(124,58,237,0.1)' },
-  employee: { label: 'Reviewer',       color: '#2563eb', bg: 'rgba(59,130,246,0.06)', border: 'rgba(59,130,246,0.3)', pill: 'rgba(59,130,246,0.1)' },
+  admin:    { label: 'Admin Review',   color: '#000', bg: 'rgba(255,221,0,0.06)',  border: 'rgba(255,221,0,0.3)',  pill: 'rgba(255,221,0,0.1)'  },
+  manager:  { label: 'Manager Review', color: '#5a5a5a', bg: 'rgba(0,0,0,0.06)', border: 'rgba(0,0,0,0.3)', pill: 'rgba(0,0,0,0.1)' },
+  employee: { label: 'Reviewer',       color: '#000', bg: 'rgba(0,0,0,0.06)', border: 'rgba(0,0,0,0.3)', pill: 'rgba(0,0,0,0.1)' },
 };
 
 interface Props {
@@ -36,24 +36,24 @@ export function ReviewAlert({ task, role, reviewData, onLoad }: Props) {
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
         <Search size={16} color={s.color} />
         <span style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>Review required</span>
-        <span style={{ fontSize: 11, fontWeight: 700, color: s.color, background: s.pill, borderRadius: 99, padding: '2px 8px' }}>{s.label}</span>
+        <span style={{ fontSize: 12, fontWeight: 700, color: s.color, background: s.pill, borderRadius: 99, padding: '2px 8px' }}>{s.label}</span>
       </div>
       <div style={{ fontWeight: 600, fontSize: 13, color: 'var(--ink)' }}>
         {task.title} <span style={{ fontWeight: 400, color: 'var(--ink-muted)', fontSize: 12 }}>· {task.project_name}</span>
       </div>
       {(links.length > 0 || files.length > 0) && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: 0.5 }}>Deliverables</div>
+          <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)' }}>Deliverables</div>
           {links.map((d: any) => (
             <a key={d.id} href={d.url} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: s.color, textDecoration: 'underline' }}>
               <Link2 size={11} /> {d.name || d.url}
-              {d.uploader_name && <span style={{ fontSize: 10, color: 'var(--ink-muted)', marginLeft: 4 }}>· {d.uploader_name}{d.stage_name ? ` (${d.stage_name})` : ''}</span>}
+              {d.uploader_name && <span style={{ fontSize: 11, color: 'var(--ink-muted)', marginLeft: 4 }}>· {d.uploader_name}{d.stage_name ? ` (${d.stage_name})` : ''}</span>}
             </a>
           ))}
           {files.map((d: any) => (
             <a key={d.id} href={d.url} target="_blank" rel="noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: s.color, textDecoration: 'underline' }}>
               <Paperclip size={11} /> {d.name}
-              {d.uploader_name && <span style={{ fontSize: 10, color: 'var(--ink-muted)', marginLeft: 4 }}>· {d.uploader_name}{d.stage_name ? ` (${d.stage_name})` : ''}</span>}
+              {d.uploader_name && <span style={{ fontSize: 11, color: 'var(--ink-muted)', marginLeft: 4 }}>· {d.uploader_name}{d.stage_name ? ` (${d.stage_name})` : ''}</span>}
             </a>
           ))}
         </div>

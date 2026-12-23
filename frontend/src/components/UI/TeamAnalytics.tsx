@@ -157,7 +157,7 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
       { label: 'Tickets closed', value: num(total.closed), hint: `${num(total.opened)} opened · net ${total.opened - total.closed > 0 ? '+' : ''}${total.opened - total.closed} backlog`, color: 'var(--green)', icon: <CheckCircle2 size={22} /> },
       { label: 'Tickets opened', value: num(total.opened), hint: `${total.open} open now · ${total.overdue} overdue`, color: 'var(--blue)', icon: <Inbox size={22} /> },
       { label: 'Hours worked', value: hrs(total.hours), hint: `${pct(total.tracked)} of ${hrs(total.office)} in office`, color: 'var(--purple)', icon: <Timer size={22} /> },
-      { label: 'Extra time', value: hrs(total.extra), hint: total.extraRatio == null ? 'over the estimates' : `${pct(total.extraRatio)} over the estimates`, color: 'var(--orange)', icon: <Hourglass size={22} /> },
+      { label: 'Extra time', value: hrs(total.extra), hint: total.extraRatio == null ? 'over the estimates' : `${pct(total.extraRatio)} over the estimates`, color: 'var(--ink)', icon: <Hourglass size={22} /> },
       { label: 'Reworks', value: num(total.reworks), hint: total.reworkRate == null ? 'sent back for changes' : `${pct(total.reworkRate)} of work handed in`, color: 'var(--red)', icon: <RotateCcw size={22} /> },
       { label: 'New changes', value: num(total.changes), hint: `${hrs(total.changeHours)} on new changes · ${hrs(total.reworkHours)} on rework · not counted as reworks`, color: 'var(--blue)', icon: <RotateCcw size={22} /> },
       { label: 'Escalations', value: num(total.escalations), hint: 'raised and not rejected', color: 'var(--red)', icon: <AlertTriangle size={22} /> },
@@ -232,7 +232,7 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
         </div>
         <div className="hrc-grid">
           <Panel title="Most tickets closed"><RankBars rows={top(rows, (d) => d.closed)} color="var(--green)" format={num} empty="No tickets closed yet" /></Panel>
-          <Panel title="Most extra time over estimate"><RankBars rows={top(rows, (d) => d.extra)} color="var(--orange)" format={hrs} empty="No time over estimate" /></Panel>
+          <Panel title="Most extra time over estimate"><RankBars rows={top(rows, (d) => d.extra)} color="var(--ink)" format={hrs} empty="No time over estimate" /></Panel>
           <Panel title="Reworks (sent back)"><RankBars rows={top(rows, (d) => d.reworks)} color="var(--red)" format={num} empty="No reworks" /></Panel>
           <Panel title="Escalations"><RankBars rows={top(rows, (d) => d.escalations)} color="var(--red)" format={num} empty="No escalations" /></Panel>
         </div>
@@ -245,10 +245,10 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
                 <td><button type="button" className="perf-link" onClick={() => setWho(r.id)}>{r.name}</button><small>{(r.pod ?? 'no pod').toUpperCase()} · {r.role}</small></td>
                 <td><b>{scores.get(r.id)?.overall ?? '—'}</b></td>
                 <td>{r.d.closed}</td><td>{r.d.opened}</td><td>{hrs(r.d.hours)}</td><td>{pct(r.d.tracked)}</td>
-                <td style={{ color: r.d.extra > 0 ? 'var(--orange)' : undefined }}>{r.d.extra ? hrs(r.d.extra) : '—'}</td>
+                <td style={{ color: r.d.extra > 0 ? 'var(--ink)' : undefined }}>{r.d.extra ? hrs(r.d.extra) : '—'}</td>
                 <td style={{ color: r.d.reworks ? 'var(--red)' : undefined }}>{r.d.reworks}</td>
                 <td style={{ color: r.d.escalations ? 'var(--red)' : undefined }}>{r.d.escalations}</td>
-                <td style={{ color: r.d.login != null && r.d.login > LATE_IN ? 'var(--orange)' : undefined }}>{clock(r.d.login)}</td><td>{clock(r.d.logout)}</td>
+                <td style={{ color: r.d.login != null && r.d.login > LATE_IN ? 'var(--ink)' : undefined }}>{clock(r.d.login)}</td><td>{clock(r.d.logout)}</td>
                 <td>{pct(r.d.attendance)}</td><td>{pct(r.d.onTime)}</td>
               </tr>))}</tbody>
           </table>

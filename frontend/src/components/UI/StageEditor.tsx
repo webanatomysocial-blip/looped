@@ -30,7 +30,7 @@ export default function StageEditor({ stages, categories, onChange }: { stages: 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {stages.map((s, i) => {
           const isEmployee = s.type !== 'admin';
-          const bg = s.type === 'admin' ? 'var(--surface-raised, #fff4f0)' : s.reviewer ? 'var(--surface-raised, #f0fdf4)' : 'var(--surface-raised, #f8f8f8)';
+          const bg = s.type === 'admin' ? 'var(--surface-raised, #f8f8f8)' : s.reviewer ? 'var(--surface-raised, #f8f8f8)' : 'var(--surface-raised, #f8f8f8)';
           const dropVal = s.type === 'admin' ? 'admin' : String(s.category_id ?? '');
           const handleDrop = (val: string) => {
             if (val === 'admin') { set(i, { type: 'admin', checklist: s.checklist }); return; }
@@ -38,9 +38,9 @@ export default function StageEditor({ stages, categories, onChange }: { stages: 
             if (cat) set(i, { type: 'employee', category_id: cat.id, category_name: cat.name, checklist: s.checklist });
           };
           return (
-            <div key={i} style={{ padding: '10px 12px', background: bg, borderRadius: 8, border: `1px solid ${isEmployee && s.reviewer ? '#bbf7d0' : 'var(--sand-border)'}` }}>
+            <div key={i} style={{ padding: '10px 12px', background: bg, borderRadius: 8, border: `1px solid ${isEmployee && s.reviewer ? '#a9d3ba' : 'var(--sand-border)'}` }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', width: 20, textAlign: 'center', flexShrink: 0 }}>{i + 1}</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', width: 20, textAlign: 'center', flexShrink: 0 }}>{i + 1}</span>
               <select className="form-input" value={dropVal} onChange={e => handleDrop(e.target.value)} style={{ flex: 1, minWidth: 0, marginBottom: 0 }} aria-label={`Stage ${i + 1}`}>
                 {categories.map(c => <option key={c.id} value={String(c.id)}>{c.name}</option>)}
                 <option value="admin">Admin Review</option>
@@ -50,9 +50,9 @@ export default function StageEditor({ stages, categories, onChange }: { stages: 
                   type="button"
                   onClick={() => set(i, { ...s, reviewer: !s.reviewer })}
                   title="Toggle Reviewer mode — employee acts as a reviewer for this stage"
-                  style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 6, border: `1.5px solid ${s.reviewer ? '#22c55e' : 'var(--sand-border)'}`, background: s.reviewer ? '#dcfce7' : 'transparent', color: s.reviewer ? '#16a34a' : 'var(--ink-muted)', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
+                  style={{ display: 'flex', alignItems: 'center', gap: 5, padding: '4px 10px', borderRadius: 8, border: `1px solid ${s.reviewer ? '#1f7a4d' : 'var(--sand-border)'}`, background: s.reviewer ? '#e8f3ec' : 'transparent', color: s.reviewer ? '#1f7a4d' : 'var(--ink-muted)', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}
                 >
-                  <span style={{ width: 26, height: 14, borderRadius: 99, background: s.reviewer ? '#22c55e' : '#cbd5e1', position: 'relative', display: 'inline-block', flexShrink: 0, transition: 'background 0.15s' }}>
+                  <span style={{ width: 26, height: 14, borderRadius: 99, background: s.reviewer ? '#1f7a4d' : '#ccc', position: 'relative', display: 'inline-block', flexShrink: 0, transition: 'background 0.15s' }}>
                     <span style={{ position: 'absolute', top: 2, left: s.reviewer ? 14 : 2, width: 10, height: 10, borderRadius: '50%', background: '#fff', transition: 'left 0.15s' }} />
                   </span>
                   Reviewer
@@ -60,7 +60,7 @@ export default function StageEditor({ stages, categories, onChange }: { stages: 
               )}
               <button type="button" onClick={() => setOpenList(openList === i ? null : i)} aria-expanded={openList === i}
                 title="Checklist only the person on this stage sees"
-                style={{ padding: '4px 10px', borderRadius: 6, border: `1.5px solid ${s.checklist?.length ? '#6366f1' : 'var(--sand-border)'}`, background: openList === i ? 'rgba(99,102,241,0.08)' : 'transparent', color: s.checklist?.length ? '#4f46e5' : 'var(--ink-muted)', fontSize: 11, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                style={{ padding: '4px 10px', borderRadius: 8, border: `1px solid ${s.checklist?.length ? '#000' : 'var(--sand-border)'}`, background: openList === i ? 'rgba(0,0,0,0.08)' : 'transparent', color: s.checklist?.length ? '#000' : 'var(--ink-muted)', fontSize: 12, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap', flexShrink: 0 }}>
                 Checklist{s.checklist?.length ? ` (${s.checklist.length})` : ''}
               </button>
               <button type="button" className="btn-ghost" style={{ padding: '4px 8px' }} onClick={() => moveStage(i, -1)} disabled={i === 0} aria-label="Move up"><RiArrowUpLine /></button>
@@ -77,7 +77,7 @@ export default function StageEditor({ stages, categories, onChange }: { stages: 
         })}
       </div>
       <div style={{ marginTop: 10 }}>
-        <button type="button" className="btn-ghost" style={{ fontSize: 12, padding: '4px 10px' }} onClick={addStage}>
+        <button type="button" className="btn-secondary btn-sm" onClick={addStage}>
           <RiAddLine style={{ marginRight: 4 }} />Add Stage
         </button>
       </div>

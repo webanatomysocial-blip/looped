@@ -5,8 +5,8 @@ export const NEW_BACK: BackChoice = { back_kind: 'rework', back_reason: 'other' 
 const REASONS: [string, string][] = [['missed_requirement', 'Missed a requirement'], ['quality', 'Quality not good enough'], ['wrong_file', 'Wrong file or version'], ['other', 'Other']];
 export default function BackKindChoice({ value, onChange }: { value: BackChoice; onChange: (v: BackChoice) => void }) {
   const opt = (v: BackChoice['back_kind'], title: string, hint: string) => (
-    <label key={v} style={{ flex: 1, display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 10px', borderRadius: 10, cursor: 'pointer',
-      border: `1.5px solid ${value.back_kind === v ? 'var(--ink)' : 'var(--sand-border, #e5e7eb)'}`, background: value.back_kind === v ? 'var(--bg-sand-lt, #faf8f4)' : 'transparent' }}>
+    <label key={v} style={{ flex: 1, display: 'flex', gap: 8, alignItems: 'flex-start', padding: '8px 10px', borderRadius: 12, cursor: 'pointer',
+      border: `1px solid ${value.back_kind === v ? 'var(--brand)' : 'var(--sand-border, #eee)'}`, background: value.back_kind === v ? 'var(--bg-sand-lt, #f8f8f8)' : 'transparent' }}>
       <input type="radio" name="back-kind" checked={value.back_kind === v} onChange={() => onChange(v === 'rework' ? NEW_BACK : { back_kind: v, requested_by: 'internal' })} style={{ marginTop: 3 }} />
       <span><b style={{ display: 'block', fontSize: 13 }}>{title}</b><span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{hint}</span></span>
     </label>

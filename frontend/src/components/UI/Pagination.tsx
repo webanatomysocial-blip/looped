@@ -73,7 +73,7 @@ export default function Pagination({
         <select
           value={pageSize}
           onChange={(e) => { onPageSize(Number(e.target.value)); onPage(1); }}
-          style={{ fontSize: 12, padding: '4px 8px', borderRadius: 8, border: '1.5px solid var(--sand-border)', background: 'var(--bg-white)', color: 'var(--ink)', cursor: 'pointer' }}
+          className="form-input" style={{ width: 'auto', minHeight: 34, fontSize: 13, paddingBlock: 4 }}
         >
           {pageSizeOptions.map((s) => (
             <option key={s} value={s}>{s} / page</option>
@@ -89,8 +89,8 @@ function btnStyle(disabled: boolean, active = false): React.CSSProperties {
     minWidth: 30, height: 30,
     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
     borderRadius: 8,
-    border: active ? 'none' : '1.5px solid var(--sand-border)',
-    background: active ? 'var(--ink)' : disabled ? 'transparent' : 'var(--bg-white)',
+    border: active ? 'none' : '1px solid var(--sand-border)',
+    background: active ? 'var(--brand)' : disabled ? 'transparent' : 'var(--bg-white)',
     color: active ? '#fff' : disabled ? 'var(--sand-border)' : 'var(--ink)',
     fontSize: 12, fontWeight: active ? 700 : 400,
     cursor: disabled ? 'not-allowed' : 'pointer',

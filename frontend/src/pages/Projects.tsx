@@ -1,7 +1,10 @@
+import PageIcon from '../components/Layout/PageIcon';
+import { ask, confirmBox } from '../components/UI/dialogs';
 import { useEffect, useState, useRef } from 'react';
 import { format, parseISO } from 'date-fns';
 import { Plus, Filter, ArrowUpDown, Check, Lock } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
+import Modal from '../components/UI/Modal';
 
 import Avatar from '../components/UI/Avatar';
 import Drawer from '../components/UI/Drawer';
@@ -246,7 +249,7 @@ export default function Projects() {
       setAcceptMemberIds([]);
       setAcceptEmpSubTab('all');
     } else {
-      if (!confirm(`Decline project "${project.name}"? Admin will be notified to review.`)) return;
+      if (!(await confirmBox(`Decline project "${project.name}"? Admin will be notified to review.`))) return;
       try { await projectsApi.managerResponse(project.id, 'decline'); load(); }
       catch (err: any) { alert(err.response?.data?.error || 'Error'); }
     }
@@ -272,7 +275,7 @@ export default function Projects() {
 
   const handleDelete = async (id: number) => {
     const name = projects.find((p: any) => p.id === id)?.name ?? '';
-    const typed = prompt(`PERMANENTLY delete the project "${name}"?\n\nThis also erases ALL of its tickets, approvals and time logs. It cannot be undone.\n\nTo confirm, type the project name:`);
+    const typed = await ask({ title: `Permanently delete the project "${name}"?`, text: 'This also erases ALL of its tickets, approvals and time logs. It cannot be undone.\n\nTo confirm, type the project name.', confirm: 'Delete', danger: true, input: { placeholder: name, required: true } });
     if (typed === null) return;
     try { await projectsApi.delete(id, typed); } catch (err: any) { alert(err.response?.data?.error || 'Delete failed'); return; }
     load();
@@ -359,7 +362,8 @@ export default function Projects() {
       <div className="page-wrap">
 
         {/* ── Page header ── */}
-        <div className="proj-page-header">
+        <div className="proj-page-header page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title">Projects</h2>
             <p className="page-subtitle">
@@ -434,7 +438,7 @@ export default function Projects() {
             </div>
 
             {canCreate && (
-              <button className="proj-new-btn" onClick={openCreate}>
+              <button className="btn-primary" onClick={openCreate}>
                 <Plus size={14} /> New project
               </button>
             )}
@@ -472,7 +476,7 @@ export default function Projects() {
               </button>
             ))}
           </div>
-          <div style={{ width: 1, height: 20, background: 'var(--sand-border, #e8e3da)' }} />
+          <div style={{ width: 1, height: 20, background: 'var(--sand-border, #eee)' }} />
           <div className="filter-bar" style={{ marginBottom: 0 }}>
             {(['all', 'per_project', 'xlr8'] as const).map((t) => (
               <button
@@ -491,19 +495,19 @@ export default function Projects() {
           const pending = projects.filter((p) => p.manager_status === 'pending_manager');
           if (!pending.length) return null;
           return (
-            <div style={{ marginBottom: 24, padding: '16px 20px', background: 'var(--amber-50,#fffbeb)', border: '1px solid var(--amber-200,#fde68a)', borderRadius: 10 }}>
-              <p style={{ fontWeight: 600, marginBottom: 12, color: 'var(--amber-700,#92400e)' }}>Pending your approval ({pending.length})</p>
+            <div style={{ marginBottom: 24, padding: '16px 20px', background: 'var(--amber-50,#f2f2f2)', border: '1px solid var(--amber-200,#ffee80)', borderRadius: 12 }}>
+              <p style={{ fontWeight: 600, marginBottom: 12, color: 'var(--amber-700,#000)' }}>Pending your approval ({pending.length})</p>
               {pending.map((p) => (
-                <div key={p.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderTop: '1px solid var(--amber-100,#fef3c7)' }}>
+                <div key={p.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 0', borderTop: '1px solid var(--amber-100,#fffbd9)' }}>
                   <div>
                     <span style={{ fontWeight: 500 }}>{p.name}</span>
                     {p.client_name && <span style={{ marginLeft: 8, fontSize: 12, color: 'var(--ink-muted)' }}>{p.client_name}</span>}
-                    {p.briefing_doc && <button type="button" style={{ marginLeft: 10, fontSize: 12, background: 'none', border: 'none', color: 'var(--brand)', cursor: 'pointer', padding: 0, textDecoration: 'underline' }} onClick={() => openDoc(p.briefing_doc!)}>Briefing doc ↗</button>}
-                    {p.project_drive_doc && <button type="button" style={{ marginLeft: 8, fontSize: 12, background: 'none', border: 'none', color: 'var(--brand)', cursor: 'pointer', padding: 0, textDecoration: 'underline' }} onClick={() => openDoc(p.project_drive_doc!)}>Drive ↗</button>}
+                    {p.briefing_doc && <button type="button" style={{ marginLeft: 10, fontSize: 12, background: 'none', border: 'none', color: 'var(--ink)', cursor: 'pointer', padding: 0, textDecoration: 'underline' }} onClick={() => openDoc(p.briefing_doc!)}>Briefing doc ↗</button>}
+                    {p.project_drive_doc && <button type="button" style={{ marginLeft: 8, fontSize: 12, background: 'none', border: 'none', color: 'var(--ink)', cursor: 'pointer', padding: 0, textDecoration: 'underline' }} onClick={() => openDoc(p.project_drive_doc!)}>Drive ↗</button>}
                   </div>
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <button className="btn-secondary" style={{ fontSize: 12, padding: '4px 12px' }} onClick={() => handleManagerResponse(p, 'decline')}>Decline</button>
-                    <button className="proj-new-btn" style={{ fontSize: 12, padding: '4px 12px' }} onClick={() => handleManagerResponse(p, 'accept')}>Accept</button>
+                    <button className="btn-secondary btn-sm" onClick={() => handleManagerResponse(p, 'decline')}>Decline</button>
+                    <button className="btn-primary btn-sm" onClick={() => handleManagerResponse(p, 'accept')}>Accept</button>
                   </div>
                 </div>
               ))}
@@ -543,13 +547,13 @@ export default function Projects() {
                       <td className="proj-td">
                         <span className="proj-name">{project.name}</span>
                         {(project as any).is_adhoc ? (
-                          <span style={{ marginLeft: 6, fontSize: 10, padding: '2px 6px', borderRadius: 4, background: 'rgba(168,85,247,0.12)', color: '#7e22ce', fontWeight: 700 }}>Adhoc</span>
+                          <span style={{ marginLeft: 6, fontSize: 11, padding: '2px 6px', borderRadius: 8, background: 'rgba(0,0,0,0.12)', color: '#5a5a5a', fontWeight: 700 }}>Adhoc</span>
                         ) : null}
                         {project.manager_status === 'pending_manager' && (
-                          <span style={{ marginLeft: 6, fontSize: 10, padding: '2px 6px', borderRadius: 4, background: 'var(--amber-100,#fef3c7)', color: 'var(--amber-700,#92400e)', fontWeight: 600 }}>Pending</span>
+                          <span style={{ marginLeft: 6, fontSize: 11, padding: '2px 6px', borderRadius: 8, background: 'var(--amber-100,#fffbd9)', color: 'var(--amber-700,#000)', fontWeight: 600 }}>Pending</span>
                         )}
                         {project.manager_status === 'declined' && (
-                          <span style={{ marginLeft: 6, fontSize: 10, padding: '2px 6px', borderRadius: 4, background: 'var(--red-100,#fee2e2)', color: 'var(--red-700,#b91c1c)', fontWeight: 600 }}>Declined</span>
+                          <span style={{ marginLeft: 6, fontSize: 11, padding: '2px 6px', borderRadius: 8, background: 'var(--red-100,#fdecea)', color: 'var(--red-700,#c62828)', fontWeight: 600 }}>Declined</span>
                         )}
                       </td>
                       <td className="proj-td proj-client">
@@ -557,13 +561,13 @@ export default function Projects() {
                       </td>
                       <td className="proj-td">
                         {project.pod ? (
-                          <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 5, whiteSpace: 'nowrap', background: project.pod === 'pod1' ? 'rgba(14,165,233,0.1)' : 'rgba(234,88,12,0.1)', color: project.pod === 'pod1' ? '#0369a1' : '#c2410c' }}>
+                          <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 8, whiteSpace: 'nowrap', background: project.pod === 'pod1' ? 'rgba(0,0,0,0.1)' : 'rgba(255,221,0,0.1)', color: project.pod === 'pod1' ? '#000' : '#000' }}>
                             {project.pod === 'pod1' ? 'Pod 1' : 'Pod 2'}
                           </span>
                         ) : <span style={{ color: 'var(--ink-muted)' }}>—</span>}
                       </td>
                       <td className="proj-td">
-                        <span style={{ fontSize: 11, fontWeight: 700, padding: '2px 8px', borderRadius: 5, background: project.service_type === 'xlr8' ? 'rgba(99,102,241,0.1)' : 'rgba(0,0,0,0.06)', color: project.service_type === 'xlr8' ? '#4f46e5' : 'var(--ink-muted)' }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, padding: '2px 8px', borderRadius: 8, background: project.service_type === 'xlr8' ? 'rgba(0,0,0,0.1)' : 'rgba(0,0,0,0.06)', color: project.service_type === 'xlr8' ? '#000' : 'var(--ink-muted)' }}>
                           {project.service_type === 'xlr8' ? 'XLR8' : 'Project'}
                         </span>
                       </td>
@@ -676,7 +680,7 @@ export default function Projects() {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                   <label className="form-label" style={{ margin: 0 }}>Client</label>
                   {!showAddClient && (
-                    <button type="button" style={{ fontSize: 11, color: 'var(--accent)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontWeight: 600 }}
+                    <button type="button" style={{ fontSize: 12, color: 'var(--blue)', background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontWeight: 600 }}
                       onClick={() => { setShowAddClient(true); setNewClientForm({ name: '', email: '', password: '', company_name: '', send_welcome_email: false }); }}>
                       + Add client
                     </button>
@@ -691,13 +695,13 @@ export default function Projects() {
                       <span style={{ fontSize: 12, color: 'var(--ink)', fontWeight: 500 }}>Send welcome email</span>
                       <button type="button"
                         onClick={() => setNewClientForm((f) => ({ ...f, send_welcome_email: !f.send_welcome_email }))}
-                        style={{ width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s', background: newClientForm.send_welcome_email ? '#22c55e' : '#d1d5db' }}>
+                        style={{ width: 44, height: 24, borderRadius: 12, border: 'none', cursor: 'pointer', position: 'relative', transition: 'background 0.2s', background: newClientForm.send_welcome_email ? '#1f7a4d' : '#ccc' }}>
                         <span style={{ position: 'absolute', top: 3, left: newClientForm.send_welcome_email ? 23 : 3, width: 18, height: 18, borderRadius: '50%', background: '#fff', transition: 'left 0.2s' }} />
                       </button>
                       <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{newClientForm.send_welcome_email ? 'Yes' : 'No'}</span>
                     </div>
                     <div style={{ display: 'flex', gap: 8 }}>
-                      <button type="button" className="btn-primary" style={{ flex: 1, fontSize: 12 }} disabled={addingClient}
+                      <button type="button" className="btn-primary btn-sm" style={{ flex: 1 }} disabled={addingClient}
                         onClick={async () => {
                           if (!newClientForm.name || !newClientForm.email || !newClientForm.password) { alert('Name, email and password are required'); return; }
                           setAddingClient(true);
@@ -717,7 +721,7 @@ export default function Projects() {
                         }}>
                         {addingClient ? 'Creating…' : 'Create client'}
                       </button>
-                      <button type="button" style={{ fontSize: 12, padding: '6px 12px', borderRadius: 6, border: '1px solid var(--border)', background: 'none', cursor: 'pointer' }}
+                      <button type="button" className="btn-secondary btn-sm"
                         onClick={() => setShowAddClient(false)}>Cancel</button>
                     </div>
                   </div>
@@ -878,13 +882,13 @@ export default function Projects() {
                             onClick={() => setForm({ ...form, pod: p })}
                             style={{
                               flex: 1, padding: '10px 0', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer',
-                              border: form.pod === p ? '2px solid var(--brand)' : '2px solid var(--border)',
-                              background: form.pod === p ? 'var(--brand-light,#eff6ff)' : 'transparent',
-                              color: form.pod === p ? 'var(--brand)' : 'var(--ink-muted)',
+                              border: form.pod === p ? '1px solid #ffdd00' : '1px solid var(--field-line)',
+                              background: form.pod === p ? '#ffdd00' : 'transparent',
+                              color: form.pod === p ? 'var(--ink)' : 'var(--ink-muted)',
                             }}
                           >
                             <div>{p === 'pod1' ? 'Pod 1' : 'Pod 2'}</div>
-                            {mgr && <div style={{ fontSize: 11, fontWeight: 500, marginTop: 2, opacity: 0.75 }}>{mgr.name}</div>}
+                            {mgr && <div style={{ fontSize: 12, fontWeight: 500, marginTop: 2, opacity: 0.75 }}>{mgr.name}</div>}
                           </button>
                         );
                       })}
@@ -1040,27 +1044,15 @@ export default function Projects() {
 
       {/* Manager accept modal — employee picker */}
       {acceptProject && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9999, background: 'rgba(26,26,26,0.45)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }} onClick={() => setAcceptProject(null)}>
-          <div style={{ background: '#fff', borderRadius: 16, width: '100%', maxWidth: 660, maxHeight: '82vh', display: 'flex', flexDirection: 'column', boxShadow: '0 24px 64px rgba(0,0,0,0.18)', overflow: 'hidden' }}
-            onClick={(e) => e.stopPropagation()}>
-
-            {/* Header */}
-            <div style={{ padding: '22px 24px 16px', borderBottom: '1px solid rgba(0,0,0,0.07)' }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12 }}>
-                <div>
-                  <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 700, color: 'rgba(0,0,0,0.4)', textTransform: 'uppercase', letterSpacing: '0.07em' }}>Accepting project</p>
-                  <h3 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#111' }}>{acceptProject.name}</h3>
-                </div>
-                <button onClick={() => setAcceptProject(null)} style={{ flexShrink: 0, marginTop: 2, width: 28, height: 28, borderRadius: 8, border: '1px solid rgba(0,0,0,0.1)', background: 'rgba(0,0,0,0.04)', cursor: 'pointer', fontSize: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#555' }}>×</button>
-              </div>
-              <p style={{ margin: '10px 0 0', fontSize: 13, color: 'rgba(0,0,0,0.5)', lineHeight: 1.5 }}>
-                Pick employees to assign — you'll be added automatically.
-              </p>
-            </div>
-
+        <Modal label="Accept project" title={acceptProject.name} size="lg" note="Pick the employees who will work on it. You are added automatically." onClose={() => setAcceptProject(null)}
+          footer={<>
+            <span className="modal-actions__note">{acceptMemberIds.length > 0 ? `${acceptMemberIds.length} employee${acceptMemberIds.length !== 1 ? 's' : ''} selected` : 'No employees selected'}</span>
+            <button className="btn-secondary" onClick={() => setAcceptProject(null)}>Cancel</button>
+            <button className="btn-primary" onClick={handleManagerAccept}>Accept project</button>
+          </>}>
             {/* Category tabs */}
             {empCategories.length > 0 && (
-              <div style={{ padding: '12px 24px', display: 'flex', gap: 6, flexWrap: 'wrap', borderBottom: '1px solid rgba(0,0,0,0.06)' }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
                 <button type="button" className={`member-cat-tab${acceptEmpSubTab === 'all' ? ' active' : ''}`} onClick={() => setAcceptEmpSubTab('all')}>All</button>
                 {empCategories.map((cat) => (
                   <button key={cat.id} type="button" className={`member-cat-tab${acceptEmpSubTab === String(cat.id) ? ' active' : ''}`} onClick={() => setAcceptEmpSubTab(String(cat.id))}>
@@ -1071,7 +1063,7 @@ export default function Projects() {
             )}
 
             {/* Employee list */}
-            <div style={{ flex: 1, overflowY: 'auto', padding: '8px 16px' }}>
+            <div className="pick-list">
               {users
                 .filter((u) => u.role === 'employee'
                   && (!user?.pod || u.pod === user.pod)
@@ -1079,78 +1071,41 @@ export default function Projects() {
                 .map((u) => {
                   const selected = acceptMemberIds.includes(u.id);
                   return (
-                    <label key={u.id} style={{
-                      display: 'flex', alignItems: 'center', gap: 12, padding: '9px 10px', borderRadius: 10, cursor: 'pointer',
-                      background: selected ? 'rgba(59,130,246,0.08)' : 'transparent', marginBottom: 2,
-                      transition: 'background 0.12s',
-                    }}>
+                    <label key={u.id} className={`pick${selected ? ' pick--on' : ''}`}>
                       <input type="checkbox" checked={selected}
-                        onChange={() => setAcceptMemberIds((ids) => ids.includes(u.id) ? ids.filter((x) => x !== u.id) : [...ids, u.id])}
-                        style={{ display: 'none' }} />
-                      <div style={{
-                        width: 20, height: 20, borderRadius: 6, flexShrink: 0,
-                        border: selected ? '2px solid #3b82f6' : '2px solid rgba(0,0,0,0.18)',
-                        background: selected ? '#3b82f6' : '#fff',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.12s',
-                      }}>
-                        {selected && <svg width="11" height="8" viewBox="0 0 11 8" fill="none"><path d="M1 3.5L4 6.5L10 1" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/></svg>}
-                      </div>
+                        onChange={() => setAcceptMemberIds((ids) => ids.includes(u.id) ? ids.filter((x) => x !== u.id) : [...ids, u.id])} />
                       <Avatar name={u.name} color={u.avatar_color} size="sm" />
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: '#111' }}>{u.name}</p>
+                        <p style={{ margin: 0, fontSize: 13, fontWeight: 600, color: '#000' }}>{u.name}</p>
                         {u.categories && u.categories.length > 0 && (
-                          <p style={{ margin: 0, fontSize: 11, color: 'rgba(0,0,0,0.45)', marginTop: 1 }}>{u.categories.map((c) => c.name).join(' · ')}</p>
+                          <p style={{ margin: 0, fontSize: 12, color: 'rgba(0,0,0,0.45)', marginTop: 1 }}>{u.categories.map((c) => c.name).join(' · ')}</p>
                         )}
                       </div>
                     </label>
                   );
                 })}
             </div>
-
-            {/* Footer */}
-            <div style={{ padding: '14px 24px', borderTop: '1px solid rgba(0,0,0,0.07)', display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span style={{ flex: 1, fontSize: 12, color: 'rgba(0,0,0,0.45)' }}>
-                {acceptMemberIds.length > 0 ? `${acceptMemberIds.length} employee${acceptMemberIds.length !== 1 ? 's' : ''} selected` : 'No employees selected'}
-              </span>
-              <button style={{ padding: '8px 16px', borderRadius: 8, border: '1px solid rgba(0,0,0,0.12)', background: 'transparent', fontSize: 13, cursor: 'pointer', color: '#555', fontWeight: 500 }}
-                onClick={() => setAcceptProject(null)}>Cancel</button>
-              <button className="drawer-submit" style={{ padding: '9px 20px', fontSize: 13, margin: 0 }} onClick={handleManagerAccept}>
-                Accept project
-              </button>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
       {/* Project detail drawer */}
       {detailProject && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 9000, display: 'flex' }} onClick={() => setDetailProject(null)}>
-          <div style={{ flex: 1 }} />
-          <div style={{ width: 440, background: 'var(--surface, #fff)', height: '100%', boxShadow: '-8px 0 40px rgba(0,0,0,0.12)', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
-            onClick={e => e.stopPropagation()}>
-            {/* Header */}
-            <div style={{ padding: '20px 24px 0', borderBottom: '1px solid var(--sand-border, #e8e3da)' }}>
-              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 12 }}>
-                <div>
-                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1, color: 'var(--ink-muted)', marginBottom: 4 }}>Project</div>
-                  <div style={{ fontSize: 18, fontWeight: 800, color: 'var(--ink)' }}>{detailProject.name}</div>
-                  {detailProject.client_name && <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{detailProject.client_name}</div>}
-                </div>
+        <div className="drawer-overlay">
+          <div className="drawer-backdrop" onClick={() => setDetailProject(null)} />
+          <div className="drawer-panel drawer-panel--side" role="dialog" aria-label={detailProject.name}>
+            <div className="drawer-header" style={{ paddingBottom: 0 }}>
+              <div className="drawer-header__label">{detailProject.client_name || 'Project'}</div>
+              <div className="drawer-header__row" style={{ marginBottom: 12 }}>
+                <span className="drawer-header__title">{detailProject.name}</span>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                  {canEdit && (
-                    <button onClick={() => { setDetailProject(null); openEdit(detailProject); }}
-                      style={{ fontSize: 12, fontWeight: 600, padding: '5px 12px', borderRadius: 7, border: '1.5px solid var(--sand-border)', background: 'transparent', cursor: 'pointer', color: 'var(--ink)' }}>
-                      Edit
-                    </button>
-                  )}
-                  <button onClick={() => setDetailProject(null)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 20, color: 'var(--ink-muted)', lineHeight: 1, padding: 2 }}>×</button>
+                  {canEdit && <button className="btn-secondary" onClick={() => { setDetailProject(null); openEdit(detailProject); }}>Edit</button>}
+                  <button type="button" className="drawer-close" aria-label="Close" onClick={() => setDetailProject(null)}>×</button>
                 </div>
               </div>
               {/* Tabs */}
               <div style={{ display: 'flex', gap: 0 }}>
                 {(['about', 'docs'] as const).map(tab => (
                   <button key={tab} onClick={() => setDetailTab(tab)}
-                    style={{ padding: '8px 18px', fontSize: 13, fontWeight: detailTab === tab ? 700 : 500, color: detailTab === tab ? 'var(--ink)' : 'var(--ink-muted)', background: 'none', border: 'none', borderBottom: detailTab === tab ? '2px solid var(--ink)' : '2px solid transparent', cursor: 'pointer', textTransform: 'capitalize' }}>
+                    style={{ padding: '8px 18px', fontSize: 13, fontWeight: detailTab === tab ? 700 : 500, color: detailTab === tab ? 'var(--ink)' : 'var(--ink-muted)', background: 'none', border: 'none', borderBottom: detailTab === tab ? '2px solid var(--brand)' : '2px solid transparent', cursor: 'pointer', textTransform: 'capitalize' }}>
                     {tab === 'about' ? 'About' : 'Docs'}
                   </button>
                 ))}
@@ -1169,15 +1124,15 @@ export default function Projects() {
                       { label: 'Start Date', value: detailProject.start_date ? format(parseISO(detailProject.start_date), 'dd-MM-yyyy') : '—' },
                       { label: 'Due Date', value: detailProject.due_date ? format(parseISO(detailProject.due_date), 'dd-MM-yyyy') : '—' },
                     ].map(({ label, value }) => (
-                      <div key={label} style={{ background: 'var(--bg-sand, #f8f5f0)', borderRadius: 8, padding: '10px 12px' }}>
-                        <div style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--ink-muted)', marginBottom: 3 }}>{label}</div>
+                      <div key={label} style={{ background: 'var(--bg-sand, #f2f2f2)', borderRadius: 8, padding: '10px 12px' }}>
+                        <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 3 }}>{label}</div>
                         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)', textTransform: 'capitalize' }}>{value}</div>
                       </div>
                     ))}
                   </div>
                   {/* Team */}
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--ink-muted)', marginBottom: 8 }}>Team</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 8 }}>Team</div>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                       {detailProject.members.map(m => (
                         <div key={m.user_id} style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'var(--bg-sand)', borderRadius: 20, padding: '4px 10px 4px 4px' }}>
@@ -1190,7 +1145,7 @@ export default function Projects() {
                   </div>
                   {/* Description / About */}
                   <div>
-                    <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--ink-muted)', marginBottom: 8 }}>About this project</div>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 8 }}>About this project</div>
                     {detailProject.description
                       ? <p style={{ margin: 0, fontSize: 13, color: 'var(--ink)', lineHeight: 1.7, whiteSpace: 'pre-wrap' }}>{detailProject.description}</p>
                       : <p style={{ margin: 0, fontSize: 13, color: 'var(--ink-muted)', fontStyle: 'italic' }}>No description added yet. Click Edit to add one.</p>
@@ -1209,17 +1164,17 @@ export default function Projects() {
                     const href = /^https?:\/\//.test(val) ? val : `https://${val}`;
                     return (
                       <div key={label}>
-                        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.5, color: 'var(--ink-muted)', marginBottom: 8 }}>{label}</div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 8 }}>{label}</div>
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                           <input
                             value={val}
                             onChange={e => set(e.target.value)}
                             placeholder={`Paste ${label.toLowerCase()} URL or text`}
-                            style={{ flex: 1, borderRadius: 8, border: '1.5px solid var(--sand-border)', padding: '8px 12px', fontSize: 13, color: 'var(--ink)', background: 'var(--bg-sand)', fontFamily: 'inherit', outline: 'none' }}
+                            className="form-input" style={{ flex: 1 }}
                           />
                           {isLink && val && (
                             <a href={href} target="_blank" rel="noreferrer"
-                              style={{ fontSize: 11, fontWeight: 700, color: 'var(--brand, #6366f1)', textDecoration: 'none', whiteSpace: 'nowrap', background: 'rgba(99,102,241,0.08)', padding: '7px 12px', borderRadius: 7 }}>
+                              className="btn-secondary">
                               Open ↗
                             </a>
                           )}
@@ -1237,8 +1192,7 @@ export default function Projects() {
                         setDetailProject(updated);
                         setProjects(prev => prev.map(p => p.id === detailProject.id ? updated : p));
                       } finally { setSavingDocs(false); }
-                    }}
-                    style={{ alignSelf: 'flex-start', padding: '6px 16px', borderRadius: 7, border: 'none', background: 'var(--ink)', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', opacity: (savingDocs || (detailBriefing === (detailProject.briefing_doc || '') && detailDrive === (detailProject.project_drive_doc || ''))) ? 0.4 : 1 }}>
+                    }} className="btn-primary" style={{ alignSelf: 'flex-start' }}>
                     {savingDocs ? 'Saving…' : 'Save'}
                   </button>
                 </div>

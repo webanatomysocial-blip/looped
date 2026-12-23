@@ -1,17 +1,31 @@
 import { ClipboardList, Timer, Users, CheckCircle2, BarChart3, Megaphone, Link2, Wallet, Zap, Search, Building2 } from 'lucide-react';
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
+import Knot from '../components/Brand/Knot';
+import { calm, gsap, ScrollTrigger } from '../components/Brand/motion';
 import '../css/pages/LandingPage.css';
 
 export default function LandingPage() {
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (calm()) return;
+    const ctx = gsap.context(() => {
+      gsap.from('.lp-hero-text > *, .lp-hero h1 span', { y: 50, opacity: 0, duration: 0.8, stagger: 0.09, ease: 'back.out(1.3)' });
+      gsap.to('.lp-hero-knot', { rotation: 50, y: 90, transformOrigin: '50% 54%', ease: 'none', scrollTrigger: { scroller: root.current, trigger: '.lp-hero', start: 'top top', end: 'bottom top', scrub: 0.6 } });
+      const rise = '.lp-stat, .lp-section-title, .lp-feature-card, .lp-api-card, .lp-mock, .lp-workflow-step, .lp-use-card, .lp-cta > *';
+      gsap.set(rise, { y: 50, opacity: 0 });
+      ScrollTrigger.batch(rise, { scroller: root.current!, start: 'top 92%', once: true, onEnter: (els) => gsap.to(els, { y: 0, opacity: 1, duration: 0.7, stagger: 0.07, ease: 'back.out(1.3)', clearProps: 'transform,opacity' }) });
+    }, root);
+    return () => ctx.revert();
+  }, []);
   return (
-    <div className="lp-root">
+    <div className="lp-root" ref={root}>
     
       {/* Nav */}
       <nav className="lp-nav">
         <a href="/" className="lp-logo">
-          <div className="lp-logo-icon">L</div>
-          loop
+          <Knot size={40} colors={['#ffdd00', '#fff', '#878787']} />
+          Loooped
         </a>
         <div className="lp-nav-links">
           <a href="#features">Features</a>
@@ -21,24 +35,23 @@ export default function LandingPage() {
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           <Link to="/login" className="lp-btn-outline">Sign In</Link>
-          <Link to="/login" className="lp-btn-dark">Get Started →</Link>
+          <Link to="/login" className="lp-btn-dark">Get Started</Link>
         </div>
       </nav>
 
       {/* Hero */}
       <div className="lp-hero">
-        <div className="lp-tag"><div className="lp-tag-dot" /> loop Management Platform</div>
-        <h1>
-          Your loop,<br />
-          <span className="accent">fully in sync.</span>
-        </h1>
-        <p className="lp-hero-sub">
-          Projects, team capacity, client analytics, and ad performance — all connected in one place. Built for digital marketing agencies.
-        </p>
-        <div className="lp-hero-actions">
-          <Link to="/login" className="lp-btn-dark" style={{ fontSize: 14, padding: '11px 24px' }}>Get Started →</Link>
-          <a href="#features" className="lp-btn-outline" style={{ fontSize: 14, padding: '11px 24px' }}>Explore features</a>
+        <div className="lp-hero-text">
+          <h1><span>Your loop,</span> <span className="accent">fully in sync.</span></h1>
+          <p className="lp-hero-sub">
+            Projects, team capacity, client analytics, and ad performance — all connected in one place. Built for digital marketing agencies.
+          </p>
+          <div className="lp-hero-actions">
+            <Link to="/login" className="lp-btn-yellow">Get Started</Link>
+            <a href="#features" className="lp-btn-ghost">Explore features</a>
+          </div>
         </div>
+        <Knot className="lp-hero-knot" size="100%" colors={['#ffdd00', '#fff', '#878787']} draw tickets={6} />
       </div>
 
       {/* Stats */}
@@ -65,18 +78,18 @@ export default function LandingPage() {
         <p className="lp-section-sub">Every module is designed around the real delivery workflows of digital marketing teams.</p>
         <div className="lp-feature-grid">
           {[
-            { icon: <ClipboardList size={20} />, bg: 'rgba(74,144,226,0.1)', title: 'Project & Ticket Management', desc: 'Create projects, assign tickets, set deadlines, and track estimated vs. actual hours with a full role-based acceptance chain.' },
-            { icon: <Timer size={20} />, bg: 'rgba(76,175,125,0.1)', title: 'Live Time Tracking', desc: 'Built-in start/pause timer on every task. Tracked seconds roll up into daily capacity reports per team member.' },
-            { icon: <Users size={20} />, bg: 'rgba(245,196,24,0.1)', title: 'Team Capacity Dashboard', desc: 'See who is working on what right now. Filter by pod, date, or overdue tickets. Visual progress bars per member.' },
-            { icon: <CheckCircle2 size={20} />, bg: 'rgba(76,175,125,0.1)', title: 'Approval Workflows', desc: 'Manager → admin → client sequential approval flows. Rejection notes loop back to the assignee automatically.' },
-            { icon: <BarChart3 size={20} />, bg: 'rgba(74,144,226,0.1)', title: 'SEO Analytics (GA4)', desc: 'Connect GA4 and Search Console per client. View traffic, acquisition, engagement, and rankings in one report.' },
-            { icon: <Megaphone size={20} />, bg: 'rgba(244,115,38,0.1)', title: 'Ads Analytics', desc: 'Pull live Google Ads campaigns, metrics, and ad approval status straight from the Google Ads API.' },
-            { icon: <Link2 size={20} />, bg: 'rgba(155,89,182,0.1)', title: 'Shareable Client Reports', desc: 'Generate secure, read-only share links per client. Each link snapshots data at creation so content stays consistent.' },
-            { icon: <Wallet size={20} />, bg: 'rgba(244,115,38,0.1)', title: 'Project Cost Reports', desc: 'Track salary-based spend per project. Hours logged vs. budget — green / at-risk / critical health indicators.' },
-            { icon: <Zap size={20} />, bg: 'rgba(245,196,24,0.1)', title: 'XLR8 Bucket Billing', desc: 'For retainer clients — track monthly hours used, remaining, and cost against a defined bucket in real time.' },
+            { icon: <ClipboardList size={20} />, title: 'Project & Ticket Management', desc: 'Create projects, assign tickets, set deadlines, and track estimated vs. actual hours with a full role-based acceptance chain.' },
+            { icon: <Timer size={20} />, title: 'Live Time Tracking', desc: 'Built-in start/pause timer on every task. Tracked seconds roll up into daily capacity reports per team member.' },
+            { icon: <Users size={20} />, title: 'Team Capacity Dashboard', desc: 'See who is working on what right now. Filter by pod, date, or overdue tickets. Visual progress bars per member.' },
+            { icon: <CheckCircle2 size={20} />, title: 'Approval Workflows', desc: 'Manager → admin → client sequential approval flows. Rejection notes loop back to the assignee automatically.' },
+            { icon: <BarChart3 size={20} />, title: 'SEO Analytics (GA4)', desc: 'Connect GA4 and Search Console per client. View traffic, acquisition, engagement, and rankings in one report.' },
+            { icon: <Megaphone size={20} />, title: 'Ads Analytics', desc: 'Pull live Google Ads campaigns, metrics, and ad approval status straight from the Google Ads API.' },
+            { icon: <Link2 size={20} />, title: 'Shareable Client Reports', desc: 'Generate secure, read-only share links per client. Each link snapshots data at creation so content stays consistent.' },
+            { icon: <Wallet size={20} />, title: 'Project Cost Reports', desc: 'Track salary-based spend per project. Hours logged vs. budget — green / at-risk / critical health indicators.' },
+            { icon: <Zap size={20} />, title: 'XLR8 Bucket Billing', desc: 'For retainer clients — track monthly hours used, remaining, and cost against a defined bucket in real time.' },
           ].map((f) => (
             <div key={f.title} className="lp-glass lp-feature-card">
-              <div className="lp-feature-icon" style={{ background: f.bg }}>{f.icon}</div>
+              <div className="lp-feature-icon">{f.icon}</div>
               <h3>{f.title}</h3>
               <p>{f.desc}</p>
             </div>
@@ -85,7 +98,7 @@ export default function LandingPage() {
       </div>
 
       {/* Ads API */}
-      <div style={{ background: 'rgba(255,255,255,0.35)', borderTop: '1px solid rgba(255,255,255,0.7)', borderBottom: '1px solid rgba(255,255,255,0.7)', position: 'relative', zIndex: 1 }} id="ads">
+      <div className="lp-band" id="ads">
         <div className="lp-section" style={{ paddingTop: 72, paddingBottom: 72 }}>
           <div className="lp-section-label">Google Ads API Integration</div>
           <h2 className="lp-section-title">Paid media reporting,<br />inside the platform</h2>
@@ -113,9 +126,9 @@ export default function LandingPage() {
             {/* Ad Approval Status mock */}
             <div className="lp-mock">
               <div className="lp-mock-header">
-                <div className="lp-mock-dot" style={{ background: '#FF5F57' }} />
-                <div className="lp-mock-dot" style={{ background: '#FFBD2E' }} />
-                <div className="lp-mock-dot" style={{ background: '#28C840' }} />
+                <div className="lp-mock-dot" style={{ background: '#c62828' }} />
+                <div className="lp-mock-dot" style={{ background: '#ffdd00' }} />
+                <div className="lp-mock-dot" style={{ background: '#1f7a4d' }} />
                 <span className="lp-mock-title">Ad Approval Status</span>
               </div>
               <div className="lp-mock-body">
@@ -128,7 +141,7 @@ export default function LandingPage() {
                   <div className="lp-mock-row" key={r.text}>
                     <span className={`lp-badge ${r.badge}`}>{r.label}</span>
                     <span className="lp-mock-row-label">{r.text}</span>
-                    {r.extra && <span style={{ fontSize: 11, color: '#c49a00', fontWeight: 600 }}>{r.extra}</span>}
+                    {r.extra && <span style={{ fontSize: 11, color: '#000', fontWeight: 600 }}>{r.extra}</span>}
                   </div>
                 ))}
                 <div className="lp-mock-section-lbl" style={{ margin: '18px 0 10px' }}>Campaign · Search — Brand</div>
@@ -139,16 +152,16 @@ export default function LandingPage() {
                   <div className="lp-mock-row" key={r.text}>
                     <span className={`lp-badge ${r.badge}`}>{r.label}</span>
                     <span className="lp-mock-row-label">{r.text}</span>
-                    {r.extra && <span style={{ fontSize: 11, color: '#E8424A', fontWeight: 600 }}>{r.extra}</span>}
+                    {r.extra && <span style={{ fontSize: 11, color: '#c62828', fontWeight: 600 }}>{r.extra}</span>}
                   </div>
                 ))}
 
                 <div style={{ marginTop: 20, padding: '14px 16px', background: 'rgba(240,240,242,0.7)', borderRadius: 12 }}>
                   <div style={{ display: 'flex', gap: 16 }}>
-                    {[{ n: '2', l: 'Approved', c: '#4caf7d' }, { n: '1', l: 'Limited', c: '#c49a00' }, { n: '1', l: 'Disapproved', c: '#E8424A' }].map((s) => (
+                    {[{ n: '2', l: 'Approved', c: '#1f7a4d' }, { n: '1', l: 'Limited', c: '#000' }, { n: '1', l: 'Disapproved', c: '#c62828' }].map((s) => (
                       <div key={s.l}>
                         <div style={{ fontSize: 20, fontWeight: 800, color: s.c }}>{s.n}</div>
-                        <div style={{ fontSize: 10, color: '#888888', fontWeight: 600 }}>{s.l}</div>
+                        <div style={{ fontSize: 10, color: '#5a5a5a', fontWeight: 600 }}>{s.l}</div>
                       </div>
                     ))}
                   </div>
@@ -187,9 +200,9 @@ export default function LandingPage() {
           {/* SEO Report mock */}
           <div className="lp-mock">
             <div className="lp-mock-header">
-              <div className="lp-mock-dot" style={{ background: '#FF5F57' }} />
-              <div className="lp-mock-dot" style={{ background: '#FFBD2E' }} />
-              <div className="lp-mock-dot" style={{ background: '#28C840' }} />
+              <div className="lp-mock-dot" style={{ background: '#c62828' }} />
+              <div className="lp-mock-dot" style={{ background: '#ffdd00' }} />
+              <div className="lp-mock-dot" style={{ background: '#1f7a4d' }} />
               <span className="lp-mock-title">Client SEO Report · July 2026</span>
             </div>
             <div className="lp-mock-body">
@@ -215,7 +228,7 @@ export default function LandingPage() {
               ].map(([ch, v, chg]) => (
                 <div className="lp-mock-row" key={ch}>
                   <span className="lp-mock-row-label">{ch}</span>
-                  <span style={{ fontSize: 11, color: '#4caf7d', fontWeight: 700 }}>{chg}</span>
+                  <span style={{ fontSize: 11, color: '#1f7a4d', fontWeight: 700 }}>{chg}</span>
                   <span className="lp-mock-row-val">{v}</span>
                 </div>
               ))}
@@ -225,7 +238,7 @@ export default function LandingPage() {
       </div>
 
       {/* Use cases */}
-      <div style={{ background: 'rgba(255,255,255,0.35)', borderTop: '1px solid rgba(255,255,255,0.7)', borderBottom: '1px solid rgba(255,255,255,0.7)', position: 'relative', zIndex: 1 }}>
+      <div className="lp-band">
         <div className="lp-section" style={{ paddingTop: 72, paddingBottom: 72 }}>
           <div className="lp-section-label">Who Uses Loooped</div>
           <h2 className="lp-section-title">Built for agencies of all sizes</h2>
@@ -251,14 +264,14 @@ export default function LandingPage() {
       <div className="lp-cta">
         <h2>Ready to streamline your loop?</h2>
         <p>Join agencies using loop to deliver better work, faster.</p>
-        <Link to="/login" className="lp-btn-yellow">Get Started →</Link>
+        <Link to="/login" className="lp-btn-yellow">Get Started</Link>
       </div>
 
       {/* Footer */}
       <footer className="lp-footer">
         <a href="/" className="lp-logo" style={{ fontSize: 16 }}>
-          <div className="lp-logo-icon">L</div>
-          loop
+          <Knot size={40} colors={['#ffdd00', '#fff', '#878787']} />
+          Loooped
         </a>
         <p>© 2026 loop. loop management platform.</p>
         <div className="lp-footer-links">

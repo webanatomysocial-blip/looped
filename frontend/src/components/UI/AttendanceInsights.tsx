@@ -6,10 +6,10 @@ import { Kpis, StackedColumns, Donut, RankBars, Series } from './HrCharts';
 
 const SERIES: Series[] = [
   { key: 'present', label: 'Present', color: 'var(--green)' },
-  { key: 'late', label: 'Late', color: 'var(--orange)' },
-  { key: 'half_day', label: 'Half day', color: 'var(--blue)' },
+  { key: 'late', label: 'Late', color: 'var(--yellow)' },
+  { key: 'half_day', label: 'Half day', color: '#878787' },
   { key: 'absent', label: 'Absent', color: 'var(--red)' },
-  { key: 'leave', label: 'On leave', color: 'var(--ink-muted)' },
+  { key: 'leave', label: 'On leave', color: '#ccc' },
 ];
 const pad = (n: number) => String(n).padStart(2, '0');
 const iso = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -114,7 +114,7 @@ export default function AttendanceInsights({ people: everyone }: { people: { id:
             <Donut center={pct(attended.length, due.length)} sub="attended" parts={SERIES.map((s) => ({ label: s.label, value: count(s.key), color: s.color }))} />
           </div>
           {!scope.startsWith('user:') && <>
-            <div className="card hrc-panel"><h4>Most late arrivals</h4><RankBars rows={top((p) => p.late)} color="var(--orange)" empty="No late arrivals in this period" /></div>
+            <div className="card hrc-panel"><h4>Most late arrivals</h4><RankBars rows={top((p) => p.late)} color="var(--ink)" empty="No late arrivals in this period" /></div>
             <div className="card hrc-panel"><h4>Most absences</h4><RankBars rows={top((p) => p.absent)} color="var(--red)" empty="No absences in this period" /></div>
             <div className="card hrc-panel"><h4>Average hours per day</h4>
               <RankBars rows={[...per].filter(([, p]) => p.n).map(([label, p]) => ({ label, value: p.hours / p.n })).sort((a, b) => b.value - a.value).slice(0, 8)} color="var(--purple)" format={hrs} /></div>

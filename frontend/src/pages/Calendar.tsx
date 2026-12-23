@@ -1,8 +1,11 @@
+import PageIcon from '../components/Layout/PageIcon';
+import { confirmBox } from '../components/UI/dialogs';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
 import TaskViewDrawer from '../components/UI/TaskViewDrawer';
 import Layout from '../components/Layout/Layout';
+import Modal from '../components/UI/Modal';
 import { calendarApi, usersApi, projectsApi } from '../services/api';
 import { useAuth } from '../contexts/AuthContext';
 import { ChevronDown, ChevronLeft, ChevronRight, Users, Calendar, Clock, Repeat, CheckCircle, Zap, TrendingUp, Minus, AlertTriangle, FolderOpen, Lock, Pin } from 'lucide-react';
@@ -16,10 +19,10 @@ const MONTH_NAMES = ['January','February','March','April','May','June','July','A
 const DAY_CAP = 7; // working hours per day
 
 const PRIORITY_CONFIG: Record<string, { color: string; bg: string; border: string; icon: any; label: string }> = {
-  urgent: { color: '#dc2626', bg: '#fef2f2', border: '#fecaca', icon: Zap,          label: 'Urgent' },
-  high:   { color: '#ea580c', bg: '#fff7ed', border: '#fed7aa', icon: TrendingUp,   label: 'High'   },
-  medium: { color: '#2563eb', bg: '#eff6ff', border: '#bfdbfe', icon: Minus,        label: 'Medium' },
-  low:    { color: '#6b7280', bg: '#f9fafb', border: '#e5e7eb', icon: AlertTriangle, label: 'Low'   },
+  urgent: { color: '#c62828', bg: '#f8f8f8', border: '#fdecea', icon: Zap,          label: 'Urgent' },
+  high:   { color: '#000', bg: '#f8f8f8', border: '#ffee80', icon: TrendingUp,   label: 'High'   },
+  medium: { color: '#000', bg: '#f8f8f8', border: '#f2f2f2', icon: Minus,        label: 'Medium' },
+  low:    { color: '#5a5a5a', bg: '#f8f8f8', border: '#eee', icon: AlertTriangle, label: 'Low'   },
 };
 
 function toYM(y: number, m: number) { return `${y}-${String(m).padStart(2,'0')}`; }
@@ -49,23 +52,23 @@ function describeRecurrence(rt: any) {
 }
 
 // ─── Capacity bar ────────────────────────────────────────────────────────────
-function CapacityBar({ tasks, showOver = true }: { tasks: any[]; showOver?: boolean }) {
+function CapacityBar({ tasks, showOver = true, light }: { tasks: any[]; showOver?: boolean; light?: boolean }) {
   const personalTasks = tasks.filter(t => !t.is_placeholder && !t.is_overview);
   const used = personalTasks.reduce((s, t) => s + (Number(t.slot_hours ?? t.estimated_hours) || 0), 0);
   const pct = Math.min(used / DAY_CAP, 1);
   const over = used > DAY_CAP;
-  const color = over && showOver ? '#dc2626' : used >= DAY_CAP * 0.85 ? '#ea580c' : '#22c55e';
+  const color = over && showOver ? '#c62828' : used >= DAY_CAP * 0.85 ? '#000' : '#1f7a4d';
   return (
     <div style={{ marginBottom: 8, padding: '0 8px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 3 }}>
-        <span style={{ fontSize: 9, fontWeight: 700, color: over ? '#dc2626' : 'var(--ink-muted)', letterSpacing: '0.05em', textTransform: 'uppercase' }}>
+        <span style={{ fontSize: 11, fontWeight: 700, color: over ? '#c62828' : light ? '#fff' : 'var(--ink-muted)' }}>
           {fmtHrs(used)} / {DAY_CAP}h
         </span>
-        <span style={{ fontSize: 9, fontWeight: 800, color: over && showOver ? '#dc2626' : 'var(--ink-muted)' }}>
+        <span style={{ fontSize: 11, fontWeight: 700, color: over && showOver ? '#c62828' : light ? '#fff' : 'var(--ink-muted)' }}>
           {over ? (showOver ? `Over by ${fmtHrs(used - DAY_CAP)}` : '') : used > 0 ? `${fmtHrs(DAY_CAP - used)} free` : ''}
         </span>
       </div>
-      <div style={{ height: 4, background: '#e5e7eb', borderRadius: 99, overflow: 'hidden' }}>
+      <div style={{ height: 4, background: '#eee', borderRadius: 99, overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${pct * 100}%`, background: color, borderRadius: 99, transition: 'width 0.3s' }} />
       </div>
     </div>
@@ -90,9 +93,9 @@ function TaskBlock({ task, onClick }: { task: any; onClick: () => void }) {
     <div
       onClick={onClick}
       style={{
-        background: isDone ? '#f0fdf4' : isRecurring ? 'rgba(99,102,241,0.06)' : cfg.bg,
-        border: isPlaceholder ? `1.5px dashed ${cfg.border}` : `1.5px solid ${isDone ? '#bbf7d0' : isRecurring ? '#c7d2fe' : cfg.border}`,
-        borderLeft: `3px ${isPlaceholder ? 'dashed' : 'solid'} ${isDone ? '#22c55e' : isRecurring ? '#818cf8' : cfg.color}`,
+        background: isDone ? '#f8f8f8' : isRecurring ? 'rgba(0,0,0,0.06)' : cfg.bg,
+        border: isPlaceholder ? `1.5px dashed ${cfg.border}` : `1px solid ${isDone ? '#a9d3ba' : isRecurring ? '#eee' : cfg.border}`,
+        borderLeft: `3px ${isPlaceholder ? 'dashed' : 'solid'} ${isDone ? '#1f7a4d' : isRecurring ? '#ccc' : cfg.color}`,
         opacity: isPlaceholder ? 0.65 : 1,
         borderRadius: 8,
         padding: '7px 9px',
@@ -106,14 +109,14 @@ function TaskBlock({ task, onClick }: { task: any; onClick: () => void }) {
       {/* Title row */}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 5, marginBottom: 4 }}>
         {isDone
-          ? <CheckCircle size={11} color="#22c55e" style={{ flexShrink: 0, marginTop: 1 }} />
+          ? <CheckCircle size={11} color="#1f7a4d" style={{ flexShrink: 0, marginTop: 1 }} />
           : isRecurring
-          ? <Repeat size={11} color="#818cf8" style={{ flexShrink: 0, marginTop: 1 }} />
+          ? <Repeat size={11} color="#ccc" style={{ flexShrink: 0, marginTop: 1 }} />
           : <Icon size={11} color={cfg.color} style={{ flexShrink: 0, marginTop: 1 }} />
         }
         <span style={{
-          fontSize: 11, fontWeight: 700,
-          color: isDone ? '#15803d' : 'var(--ink)',
+          fontSize: 12, fontWeight: 700,
+          color: isDone ? '#1f7a4d' : 'var(--ink)',
           lineHeight: 1.3,
           textDecoration: isDone ? 'line-through' : 'none',
           flex: 1,
@@ -126,33 +129,33 @@ function TaskBlock({ task, onClick }: { task: any; onClick: () => void }) {
       {/* Meta row */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
         {!isDone && !isRecurring && (
-          <span style={{ fontSize: 9, fontWeight: 700, color: cfg.color, background: cfg.bg, border: `1px solid ${cfg.border}`, borderRadius: 99, padding: '1px 6px', letterSpacing: '0.03em' }}>
+          <span style={{ fontSize: 11, fontWeight: 700, color: cfg.color, background: cfg.bg, border: `1px solid ${cfg.border}`, borderRadius: 99, padding: '1px 6px', letterSpacing: '0.03em' }}>
             {cfg.label}
           </span>
         )}
         {task.project_name && (
-          <span style={{ display: 'flex', alignItems: 'center', gap: 2, fontSize: 9, color: 'var(--ink-muted)', fontWeight: 600 }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 2, fontSize: 11, color: 'var(--ink-muted)', fontWeight: 600 }}>
             <FolderOpen size={9} />
             {task.project_name}
           </span>
         )}
         {slotHrs > 0 && (
-          <span style={{ display: 'flex', alignItems: 'center', gap: 2, fontSize: 9, fontWeight: 700, color: isSplit ? '#ea580c' : 'var(--ink-muted)' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 2, fontSize: 11, fontWeight: 700, color: isSplit ? '#000' : 'var(--ink-muted)' }}>
             <Clock size={9} />
             {isSplit ? `${fmtHrs(slotHrs)} today / ${fmtHrs(hrs)} total` : fmtHrs(slotHrs > 0 ? slotHrs : hrs)}
           </span>
         )}
         {task.due_date && !isRecurring && (
-          <span style={{ fontSize: 9, color: 'var(--ink-muted)', fontWeight: 600 }}>Due {fmtDate(task.due_date)}</span>
+          <span style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 600 }}>Due {fmtDate(task.due_date)}</span>
         )}
         {tracked > 0 && (
-          <span style={{ fontSize: 9, color: '#22c55e', fontWeight: 700 }}>· {fmtSec(tracked)}</span>
+          <span style={{ fontSize: 11, color: '#1f7a4d', fontWeight: 700 }}>· {fmtSec(tracked)}</span>
         )}
         {task.is_overview && task.assigned_to_name && (
-          <span style={{ fontSize: 9, color: '#818cf8', fontWeight: 700 }}>· {task.assigned_to_name}</span>
+          <span style={{ fontSize: 11, color: '#ccc', fontWeight: 700 }}>· {task.assigned_to_name}</span>
         )}
         {task.is_overview && !task.assigned_to_name && task.assigned_name && (
-          <span style={{ fontSize: 9, color: 'var(--ink-muted)', fontWeight: 700 }}>· {task.assigned_name}</span>
+          <span style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 700 }}>· {task.assigned_name}</span>
         )}
       </div>
     </div>
@@ -178,9 +181,9 @@ function deadlineText(d?: DeadlineState) {
 type DragInfo = { moved?: boolean; key: string; hrs: number; offsetY: number; colEl: HTMLElement; day: string; fromH: number; title: string; slotId?: number; recurringTaskId?: number; taskId?: number; stage?: number | null };
 const toneKey = (t?: string) => (t === 'bad' ? 'bad' : t === 'warn' ? 'risk' : 'ok') as keyof typeof TONE;
 const TONE = {
-  ok:   { color: '#16a34a', bg: 'rgba(34,197,94,0.1)',  border: 'rgba(34,197,94,0.35)' },
-  risk: { color: '#d97706', bg: 'rgba(245,158,11,0.1)', border: 'rgba(245,158,11,0.4)' },
-  bad:  { color: '#dc2626', bg: 'rgba(239,68,68,0.08)', border: 'rgba(239,68,68,0.35)' },
+  ok:   { color: '#1f7a4d', bg: 'rgba(31,122,77,0.1)',  border: 'rgba(31,122,77,0.35)' },
+  risk: { color: '#000', bg: 'rgba(255,221,0,0.1)', border: 'rgba(255,221,0,0.4)' },
+  bad:  { color: '#c62828', bg: 'rgba(198,40,40,0.08)', border: 'rgba(198,40,40,0.35)' },
 };
 const WORK_START = 9, WORK_END = 18;
 function fmtClock(h: number) { const hr = Math.floor(h), m = Math.round((h - hr) * 60); return `${hr % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''}${hr < 12 ? 'am' : 'pm'}`; }
@@ -220,22 +223,22 @@ function TodayPlan({ data, onOpen }: { data: any; onOpen: (task: any) => void })
   return (
     <div className="card" style={{ padding: 14, marginBottom: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-        <div style={{ fontWeight: 800, fontSize: 15 }}>Today's plan</div>
+        <div style={{ fontWeight: 700, fontSize: 15 }}>Today's plan</div>
         <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{rows.length ? `${rows.filter((r: any) => !r.done).length} to do · about ${workDur(left * 60)} of work` : 'Nothing planned'}</div>
       </div>
-      {off && <div style={{ fontSize: 13, fontWeight: 700, color: '#b45309', background: 'rgba(245,158,11,0.12)', borderRadius: 8, padding: '6px 10px', marginBottom: 8 }}>{off === 'On leave' ? 'You are on leave today' : `Holiday: ${off}`}</div>}
-      {next && <div style={{ fontSize: 13, background: 'rgba(59,130,246,0.08)', border: '1px solid rgba(59,130,246,0.25)', borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}>
+      {off && <div style={{ fontSize: 13, fontWeight: 700, color: '#000', background: 'rgba(255,221,0,0.12)', borderRadius: 8, padding: '6px 10px', marginBottom: 8 }}>{off === 'On leave' ? 'You are on leave today' : `Holiday: ${off}`}</div>}
+      {next && <div style={{ fontSize: 13, background: 'rgba(0,0,0,0.08)', border: '1px solid rgba(0,0,0,0.25)', borderRadius: 8, padding: '8px 10px', marginBottom: 8 }}>
         <b>Next:</b> {next.title}{next.by ? (now > next.by ? ' — start now' : ` — start by ${dayClock(next.by, today)}`) : ''}{next.due ? `, done by ${dayClock(next.due, today)}` : ''}
       </div>}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {rows.map((r: any) => (
-          <button key={r.key} type="button" onClick={() => onOpen(r.raw)} style={{ display: 'grid', gridTemplateColumns: '120px 1fr auto', gap: 10, alignItems: 'center', textAlign: 'left', background: 'var(--surface)', border: '1px solid var(--sand-border)', borderRadius: 8, padding: '7px 10px', cursor: 'pointer', opacity: r.done ? 0.6 : 1 }}>
+          <button key={r.key} type="button" onClick={() => onOpen(r.raw)} className="pick pick--slot">
             <span style={{ fontSize: 12, fontWeight: 700 }}>{r.from ? `${dayClock(r.from, today)}` : 'Any time'}{r.by && r.by !== r.from ? <span style={{ display: 'block', fontWeight: 500, color: 'var(--ink-muted)' }}>start by {dayClock(r.by, today)}</span> : null}</span>
             <span style={{ minWidth: 0 }}>
               <span style={{ display: 'block', fontSize: 13, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: r.done ? 'line-through' : 'none' }}>{r.title}</span>
-              <span style={{ display: 'block', fontSize: 11, color: 'var(--ink-muted)' }}>{[r.project, r.hours ? workDur(r.hours * 60) : null, r.due ? `done by ${dayClock(r.due, today)}` : null, r.waiting ? 'waiting for the earlier stage' : null].filter(Boolean).join(' · ')}</span>
+              <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-muted)' }}>{[r.project, r.hours ? workDur(r.hours * 60) : null, r.due ? `done by ${dayClock(r.due, today)}` : null, r.waiting ? 'waiting for the earlier stage' : null].filter(Boolean).join(' · ')}</span>
             </span>
-            {r.st ? <span style={{ fontSize: 10, fontWeight: 700, borderRadius: 99, padding: '2px 8px', whiteSpace: 'nowrap', ...PLAN_TONE[r.st.tone as 'good' | 'warn' | 'bad'] }}>{r.st.label}</span> : <span />}
+            {r.st ? <span style={{ fontSize: 11, fontWeight: 700, borderRadius: 99, padding: '2px 8px', whiteSpace: 'nowrap', ...PLAN_TONE[r.st.tone as 'good' | 'warn' | 'bad'] }}>{r.st.label}</span> : <span />}
           </button>
         ))}
       </div>
@@ -384,7 +387,7 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
   }, []);
 
   if (loading) return <div style={{ padding: 40, textAlign: 'center', color: 'var(--ink-muted)', fontSize: 13 }}>Loading week…</div>;
-  if (error) return <div style={{ padding: 40, textAlign: 'center', color: '#dc2626', fontSize: 13 }}>{error}</div>;
+  if (error) return <div style={{ padding: 40, textAlign: 'center', color: '#c62828', fontSize: 13 }}>{error}</div>;
   if (!data) return null;
   const crossDrag = dragPos != null && dragRef.current?.taskId != null;
   const crossAway = crossDrag && dragPos!.day !== dragRef.current!.day;
@@ -405,17 +408,17 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
   return (
     <div style={{ flex: 1, minWidth: 0 }}>
       {(healthRows.length > 0 || overDays.length > 0) && (
-        <div style={{ border: '1px solid var(--sand-border)', borderRadius: 10, padding: '10px 14px', marginBottom: 14, background: 'var(--bg-white)' }}>
+        <div style={{ border: '1px solid var(--sand-border)', borderRadius: 12, padding: '10px 14px', marginBottom: 14, background: 'var(--bg-white)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--ink)', marginRight: 4 }}>Deadlines this week</span>
+            <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink)', marginRight: 4 }}>Deadlines this week</span>
             {(['bad', 'risk', 'ok'] as const).map(k => groups[k].length > 0 && (
               <button key={k} onClick={() => setShowHealth(showHealth === k ? null : k)}
-                style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 99, cursor: 'pointer', border: `1px solid ${TONE[k].border}`, background: showHealth === k ? TONE[k].color : TONE[k].bg, color: showHealth === k ? '#fff' : TONE[k].color }}>
+                style={{ fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 99, cursor: 'pointer', border: `1px solid ${TONE[k].border}`, background: showHealth === k ? TONE[k].color : TONE[k].bg, color: showHealth === k ? '#fff' : TONE[k].color }}>
                 {groups[k].length} {k === 'bad' ? "won't make it" : k === 'risk' ? 'no room for delay' : 'on track'}
               </button>
             ))}
             {overDays.map(x => (
-              <span key={x.day} style={{ fontSize: 11, fontWeight: 700, color: TONE.bad.color }}>
+              <span key={x.day} style={{ fontSize: 12, fontWeight: 700, color: TONE.bad.color }}>
                 · {fmtDate(x.day)} over capacity by {fmtHrs(x.used - DAY_CAP)}
               </span>
             ))}
@@ -524,16 +527,16 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
                 const isToday = day === today;
                 const d = new Date(day + 'T00:00:00');
                 return (
-                  <div key={day} style={{ background: isToday ? 'var(--ink)' : 'var(--bg-sand)', padding: '10px 0 8px', textAlign: 'center', borderLeft: '1px solid var(--sand-border)' }}>
-                    <div style={{ fontSize: 11, fontWeight: 800, color: isToday ? 'rgba(255,255,255,0.7)' : 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{DAY_LABELS[i]}</div>
-                    <div style={{ fontSize: 20, fontWeight: 800, color: isToday ? '#fff' : 'var(--ink)', lineHeight: 1.2 }}>{d.getDate()}</div>
-                    {data.off?.[day] && <div style={{ fontSize: 10, fontWeight: 800, color: isToday ? '#fde68a' : '#b45309', margin: '2px 6px 0' }}>{data.off[day] === 'On leave' ? 'On leave' : data.off[day]}</div>}
-                    <CapacityBar tasks={data.byDay[day] || []} showOver={!isOverview} />
+                  <div key={day} style={{ background: isToday ? 'var(--brand)' : 'var(--bg-sand)', padding: '10px 0 8px', textAlign: 'center', borderLeft: '1px solid var(--sand-border)' }}>
+                    <div style={{ fontSize: 12, fontWeight: 700, color: isToday ? 'rgba(255,255,255,0.7)' : 'var(--ink-muted)' }}>{DAY_LABELS[i]}</div>
+                    <div style={{ fontSize: 20, fontWeight: 700, color: isToday ? '#fff' : 'var(--ink)', lineHeight: 1.2 }}>{d.getDate()}</div>
+                    {data.off?.[day] && <div style={{ fontSize: 11, fontWeight: 700, color: isToday ? '#000' : '#000', margin: '2px 6px 0' }}>{data.off[day] === 'On leave' ? 'On leave' : data.off[day]}</div>}
+                    <CapacityBar tasks={data.byDay[day] || []} showOver={!isOverview} light={isToday} />
                     {crossDrag && day !== dragRef.current!.day && (() => {
                       const o = options?.[day];
                       const hint = o?.allowed ? DAY_HINT[o.tone] : null;
                       const label = day < today ? 'Day has passed' : optionsError ? '✕ Not movable' : !options ? 'Checking…' : !o ? '—' : !o.allowed ? o.headline : hint!.label;
-                      return <div title={hint?.tip ?? o?.issues[0]?.why} style={{ padding: '2px 6px', lineHeight: 1.3, fontSize: 10, fontWeight: 800, color: o ? TONE[toneKey(o.allowed ? o.tone : 'bad')].color : 'var(--ink-muted)', background: isToday ? 'rgba(255,255,255,0.9)' : undefined, borderRadius: 99, margin: '0 6px' }}>{label}</div>;
+                      return <div title={hint?.tip ?? o?.issues[0]?.why} style={{ padding: '2px 6px', lineHeight: 1.3, fontSize: 11, fontWeight: 700, color: o ? TONE[toneKey(o.allowed ? o.tone : 'bad')].color : 'var(--ink-muted)', background: isToday ? 'rgba(255,255,255,0.9)' : undefined, borderRadius: 99, margin: '0 6px' }}>{label}</div>;
                     })()}
                   </div>
                 );
@@ -548,8 +551,8 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
                   {hours.map(h => {
                     const isWork = h >= 9 && h < 18;
                     return (
-                      <div key={h} style={{ height: ROW_H, display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-end', paddingRight: 8, paddingTop: 4, borderTop: '1px solid var(--sand-border)', boxSizing: 'border-box', background: isWork ? 'rgba(37,99,235,0.03)' : 'transparent' }}>
-                        <span style={{ fontSize: 10, color: isWork ? 'var(--ink)' : 'var(--ink-muted)', fontWeight: isWork ? 700 : 600, whiteSpace: 'nowrap' }}>{h % 12 || 12}{h < 12 ? 'am' : 'pm'}</span>
+                      <div key={h} style={{ height: ROW_H, display: 'flex', alignItems: 'flex-start', justifyContent: 'flex-end', paddingRight: 8, paddingTop: 4, borderTop: '1px solid var(--sand-border)', boxSizing: 'border-box', background: isWork ? 'rgba(0,0,0,0.03)' : 'transparent' }}>
+                        <span style={{ fontSize: 11, color: isWork ? 'var(--ink)' : 'var(--ink-muted)', fontWeight: isWork ? 700 : 600, whiteSpace: 'nowrap' }}>{h % 12 || 12}{h < 12 ? 'am' : 'pm'}</span>
                       </div>
                     );
                   })}
@@ -561,10 +564,10 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
                   const blocks = assignColumns(dayBlocks[day]);
                   const dayOpt = crossDrag && day !== dragRef.current!.day ? options?.[day] : undefined;
                   return (
-                    <div key={day} ref={el => { colRefs.current[day] = el; }} style={{ position: 'relative', borderLeft: '1px solid var(--sand-border)', background: dayOpt ? TONE[toneKey(dayOpt.allowed ? dayOpt.tone : 'bad')].bg : isToday ? 'rgba(37,99,235,0.02)' : 'var(--bg-white)' }}>
+                    <div key={day} ref={el => { colRefs.current[day] = el; }} style={{ position: 'relative', borderLeft: '1px solid var(--sand-border)', background: dayOpt ? TONE[toneKey(dayOpt.allowed ? dayOpt.tone : 'bad')].bg : isToday ? 'rgba(0,0,0,0.02)' : 'var(--bg-white)' }}>
                       {/* Hour grid lines */}
                       {hours.map(h => (
-                        <div key={h} style={{ height: ROW_H, borderTop: '1px solid var(--sand-border)', boxSizing: 'border-box', background: h >= 9 && h < 18 ? 'rgba(37,99,235,0.03)' : 'transparent' }} />
+                        <div key={h} style={{ height: ROW_H, borderTop: '1px solid var(--sand-border)', boxSizing: 'border-box', background: h >= 9 && h < 18 ? 'rgba(0,0,0,0.03)' : 'transparent' }} />
                       ))}
 
 
@@ -629,7 +632,7 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
                               top, left: colLeft, width: colW, height,
                               background: isPlaceholder ? 'transparent' : pc.bg,
                               border: `1.5px ${isPlaceholder ? 'dashed' : 'solid'} ${pc.border}`,
-                              borderRadius: 6,
+                              borderRadius: 8,
                               padding: '3px 6px',
                               cursor: canDrag ? (isDragging ? 'grabbing' : 'grab') : 'pointer',
                               overflow: 'hidden',
@@ -646,21 +649,21 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
                             {/* Title row with icon */}
                             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4, overflow: 'hidden' }}>
                               {task.event_type === 'recurring'
-                                ? <Repeat size={10} color="#818cf8" style={{ flexShrink: 0, marginTop: 1 }} />
+                                ? <Repeat size={10} color="#ccc" style={{ flexShrink: 0, marginTop: 1 }} />
                                 : task.status === 'completed' || task.status === 'done'
-                                ? <CheckCircle size={10} color="#22c55e" style={{ flexShrink: 0, marginTop: 1 }} />
+                                ? <CheckCircle size={10} color="#1f7a4d" style={{ flexShrink: 0, marginTop: 1 }} />
                                 : (() => { const Ic = pc.icon; return <Ic size={10} color={pc.color} style={{ flexShrink: 0, marginTop: 1 }} />; })()
                               }
-                              <div style={{ fontSize: 11, fontWeight: 700, color: isPlaceholder ? pc.color : pc.color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{task.title}</div>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: isPlaceholder ? pc.color : pc.color, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{task.title}</div>
                               {lockReason && <Lock size={9} style={{ flexShrink: 0 }} />}
                               {!lockReason && !!task.is_manual && <Pin size={9} style={{ flexShrink: 0 }} aria-label="Placed by hand" />}
                               {hTone && <span aria-label={health!.what} style={{ width: 7, height: 7, borderRadius: 99, background: TONE[hTone].color, flexShrink: 0, marginTop: 3 }} />}
                             </div>
-                            {height > 34 && <div style={{ fontSize: 10, color: pc.color, opacity: 0.75 }}>{task.event_type === 'recurring' ? fmtHrs(hrs) : `${fmtHour(startH)} – ${fmtHour(endH)}`}</div>}
+                            {height > 34 && <div style={{ fontSize: 11, color: pc.color, opacity: 0.75 }}>{task.event_type === 'recurring' ? fmtHrs(hrs) : `${fmtHour(startH)} – ${fmtHour(endH)}`}</div>}
                             {height > 52 && (
                               <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap', marginTop: 2 }}>
-                                <span style={{ fontSize: 9, fontWeight: 700, color: pc.color, background: 'rgba(255,255,255,0.6)', borderRadius: 99, padding: '0px 4px' }}>{pc.label}</span>
-                                {task.project_name && <span style={{ fontSize: 9, color: pc.color, opacity: 0.7, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{task.project_name}</span>}
+                                <span style={{ fontSize: 11, fontWeight: 700, color: pc.color, background: 'rgba(255,255,255,0.6)', borderRadius: 99, padding: '0px 4px' }}>{pc.label}</span>
+                                {task.project_name && <span style={{ fontSize: 11, color: pc.color, opacity: 0.7, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{task.project_name}</span>}
                               </div>
                             )}
                           </div>
@@ -669,9 +672,9 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
                       {crossDrag && dragPos!.day === day && dragRef.current!.day !== day && (() => {
                         const t = TONE[toneKey(dayOpt ? (dayOpt.allowed ? dayOpt.tone : 'bad') : day < today ? 'bad' : 'ok')];
                         return (
-                          <div style={{ position: 'absolute', top: (dragPos!.startH - GRID_START) * ROW_H, left: 3, right: 3, height: Math.max(dragRef.current!.hrs * ROW_H - 3, 38), borderRadius: 6, border: `2px dashed ${t.color}`, background: 'var(--bg-white)', padding: '3px 6px', fontSize: 11, fontWeight: 700, color: t.color, zIndex: 10, pointerEvents: 'none', boxSizing: 'border-box', boxShadow: '0 4px 16px rgba(0,0,0,0.18)' }}>
+                          <div style={{ position: 'absolute', top: (dragPos!.startH - GRID_START) * ROW_H, left: 3, right: 3, height: Math.max(dragRef.current!.hrs * ROW_H - 3, 38), borderRadius: 8, border: `2px dashed ${t.color}`, background: 'var(--bg-white)', padding: '3px 6px', fontSize: 12, fontWeight: 700, color: t.color, zIndex: 10, pointerEvents: 'none', boxSizing: 'border-box', boxShadow: '0 4px 16px rgba(0,0,0,0.18)' }}>
                             {dragRef.current!.title}
-                            <div style={{ fontSize: 10, fontWeight: 600 }}>Start on {fmtDate(day)}</div>
+                            <div style={{ fontSize: 11, fontWeight: 600 }}>Start on {fmtDate(day)}</div>
                           </div>
                         );
                       })()}
@@ -689,16 +692,16 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
         const tone = crossAway ? toneKey(dragPos!.day < today || optionsError ? 'bad' : ao ? (ao.allowed ? ao.tone : 'bad') : 'ok')
           : dragPos ? (v?.tone === 'bad' ? 'bad' : v?.tone === 'warn' ? 'risk' : 'ok') : toast!.tone === 'bad' ? 'bad' : 'ok';
         return (
-          <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 5000, maxWidth: 'min(520px, calc(100vw - 32px))', background: '#fff', border: `1.5px solid ${TONE[tone].border}`, borderLeft: `4px solid ${TONE[tone].color}`, borderRadius: 10, padding: '10px 14px', boxShadow: '0 8px 28px rgba(0,0,0,0.16)', fontSize: 12, lineHeight: 1.45, color: 'var(--ink)', display: 'flex', gap: 12, alignItems: 'center' }}>
+          <div role="status" style={{ position: 'fixed', left: '50%', bottom: 24, transform: 'translateX(-50%)', zIndex: 5000, maxWidth: 'min(520px, calc(100vw - 32px))', background: '#fff', border: `1px solid ${TONE[tone].border}`, borderLeft: `4px solid ${TONE[tone].color}`, borderRadius: 12, padding: '10px 14px', boxShadow: '0 8px 28px rgba(0,0,0,0.16)', fontSize: 12, lineHeight: 1.45, color: 'var(--ink)', display: 'flex', gap: 12, alignItems: 'center' }}>
             {crossAway ? (() => {
               const o = options?.[dragPos!.day];
-              if (dragPos!.day < today) return <div style={{ fontWeight: 800, color: TONE.bad.color }}>✕ That day has passed</div>;
-              if (optionsError) return <div><div style={{ fontWeight: 800, color: TONE.bad.color }}>✕ Can't move to another day</div><div style={{ color: 'var(--ink-muted)' }}>{optionsError}</div></div>;
+              if (dragPos!.day < today) return <div style={{ fontWeight: 700, color: TONE.bad.color }}>✕ That day has passed</div>;
+              if (optionsError) return <div><div style={{ fontWeight: 700, color: TONE.bad.color }}>✕ Can't move to another day</div><div style={{ color: 'var(--ink-muted)' }}>{optionsError}</div></div>;
               if (!o) return <div style={{ color: 'var(--ink-muted)' }}>Checking what moving to {fmtDate(dragPos!.day)} would change…</div>;
               const t = TONE[toneKey(o.allowed ? o.tone : 'bad')];
               return (
                 <div>
-                  <div style={{ fontWeight: 800, color: t.color }}>{!o.allowed ? '' : o.tone === 'ok' ? '✓ ' : o.tone === 'warn' ? '' : '✕ '}{o.tone === 'ok' ? 'Safe to move here' : o.headline}</div>
+                  <div style={{ fontWeight: 700, color: t.color }}>{!o.allowed ? '' : o.tone === 'ok' ? '✓ ' : o.tone === 'warn' ? '' : '✕ '}{o.tone === 'ok' ? 'Safe to move here' : o.headline}</div>
                   {o.tone === 'warn' && o.changes.slice(0, 3).map((c, k) => <div key={k}>{c.label} → <b>{c.to}</b></div>)}
                   {o.tone === 'bad' && o.issues.filter(i => i.tone === 'bad').slice(0, 2).map((i, k) => <div key={k} style={{ color: 'var(--ink-muted)' }}>{i.why}</div>)}
                   {o.allowed && o.buffer != null && <div><b>{o.buffer < 0 ? `Short by ${fmtHrs(-o.buffer)}` : `Deadline buffer: ${fmtHrs(o.buffer)}`}</b></div>}
@@ -707,29 +710,30 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
               );
             })() : dragPos && v ? (
               <div>
-                <div style={{ fontWeight: 800, color: TONE[tone].color }}>{v.tone === 'ok' ? '✓ ' : v.tone === 'warn' ? '' : '✕ '}{v.what}</div>
+                <div style={{ fontWeight: 700, color: TONE[tone].color }}>{v.tone === 'ok' ? '✓ ' : v.tone === 'warn' ? '' : '✕ '}{v.what}</div>
                 {v.why && <div style={{ color: 'var(--ink-muted)' }}>{v.why}</div>}
                 {v.fix && <div><b>What you can do:</b> {v.fix}</div>}
               </div>
             ) : toast && (
               <>
                 <span style={{ flex: 1 }}>{toast.text}</span>
-                {toast.undo && <button onClick={toast.undo} style={{ fontSize: 12, fontWeight: 800, background: 'none', border: 'none', color: '#2563eb', cursor: 'pointer', padding: 0 }}>Undo</button>}
+                {toast.undo && <button onClick={toast.undo} style={{ fontSize: 12, fontWeight: 700, background: 'none', border: 'none', color: '#000', cursor: 'pointer', padding: 0 }}>Undo</button>}
               </>
             )}
           </div>
         );
       })(), document.body)}
       {confirm && createPortal((() => {
-        const p = confirm.preview, t = TONE[toneKey(p.tone)];
+        const p = confirm.preview;
         return (
-          <div onClick={() => setConfirm(null)} style={{ position: 'fixed', inset: 0, zIndex: 5001, background: 'rgba(15,23,42,0.45)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
-            <div role="dialog" aria-modal="true" aria-labelledby="move-title" onClick={e => e.stopPropagation()} style={{ width: 'min(480px, 100%)', maxHeight: 'calc(100vh - 32px)', overflowY: 'auto', background: '#fff', borderRadius: 12, borderTop: `4px solid ${t.color}`, padding: 18, boxShadow: '0 16px 48px rgba(0,0,0,0.25)', color: 'var(--ink)', fontSize: 13, lineHeight: 1.5 }}>
-              <div id="move-title" style={{ fontSize: 15, fontWeight: 800, color: t.color, marginBottom: 2 }}>{p.tone === 'bad' ? '✕ ' : ''}{p.headline}</div>
-              <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 12 }}>"{confirm.title}"</div>
+          <Modal label={confirm.title} title={p.headline} onClose={() => setConfirm(null)}
+            footer={<>
+              <button autoFocus className="btn-secondary" onClick={() => setConfirm(null)}>Cancel</button>
+              <button className={p.tone === 'bad' ? 'btn-danger' : 'btn-primary'} onClick={() => commitMove(confirm.taskId, confirm.stage, confirm.day, confirm.title)}>{p.tone === 'bad' ? 'Move anyway' : 'Apply move'}</button>
+            </>}>
               {p.moved && (
                 <div style={{ marginBottom: 12 }}>
-                  <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: 4 }}>What you're moving</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 4 }}>What you're moving</div>
                   <div style={{ fontSize: 12, background: 'var(--bg-sand)', borderRadius: 8, padding: '6px 10px' }}><b>{p.moved.label}</b><div style={{ color: 'var(--ink-muted)' }}>{p.moved.from} → <b style={{ color: 'var(--ink)' }}>{p.moved.to}</b></div></div>
                 </div>
               )}
@@ -744,7 +748,7 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
               </div>
               {p.changes.length > 0 && (
                 <div style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: 6 }}>What else changes ({p.changes.length})</div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 6 }}>What else changes ({p.changes.length})</div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {p.changes.map((c, k) => (
                       <div key={k} style={{ fontSize: 12, background: 'var(--bg-sand)', borderRadius: 8, padding: '6px 10px' }}>
@@ -761,12 +765,7 @@ function WeekView({ monday, onTaskClick, refreshKey, viewUserId }: { monday: Dat
                   <div><div style={{ color: 'var(--ink-muted)', fontWeight: 700 }}>Deadline after</div><b>{deadlineText(p.deadlineAfter)}</b></div>
                 </div>
               )}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                <button autoFocus onClick={() => setConfirm(null)} style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid var(--sand-border)', background: 'var(--bg-white)', color: 'var(--ink)', fontWeight: 700, cursor: 'pointer' }}>Cancel</button>
-                <button onClick={() => commitMove(confirm.taskId, confirm.stage, confirm.day, confirm.title)} style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: t.color, color: '#fff', fontWeight: 800, cursor: 'pointer' }}>{p.tone === 'bad' ? 'Move anyway' : 'Apply move'}</button>
-              </div>
-            </div>
-          </div>
+          </Modal>
         );
       })(), document.body)}
     </div>
@@ -808,7 +807,7 @@ function MonthView({ year, month, onEventClick, viewUserId }: { year: number; mo
       {loading && <div style={{ padding: 16, fontSize: 13, color: 'var(--ink-muted)' }}>Loading…</div>}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 1, background: 'var(--sand-border)', borderRadius: 12, overflow: 'hidden', border: '1px solid var(--sand-border)' }}>
         {WEEKDAYS.map(d => (
-          <div key={d} style={{ background: 'var(--bg-sand)', padding: '8px 10px', fontSize: 10, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>{d}</div>
+          <div key={d} style={{ background: 'var(--bg-sand)', padding: '8px 10px', fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'capitalize' }}>{d}</div>
         ))}
         {cells.map(cell => {
           const evs = dayEvents(cell.date);
@@ -824,17 +823,17 @@ function MonthView({ year, month, onEventClick, viewUserId }: { year: number; mo
               outline: isToday ? '2px solid var(--ink)' : 'none',
               outlineOffset: -2,
             }}>
-              <div style={{ fontSize: 11, fontWeight: isToday ? 800 : 600, color: isToday ? 'var(--ink)' : 'var(--ink-muted)', marginBottom: 4 }}>{cell.day}</div>
+              <div style={{ fontSize: 12, fontWeight: isToday ? 800 : 600, color: isToday ? 'var(--ink)' : 'var(--ink-muted)', marginBottom: 4 }}>{cell.day}</div>
               {visible.map((ev, i) => {
                 const p = ev.priority || 'medium';
                 const cfg = PRIORITY_CONFIG[p] || PRIORITY_CONFIG.medium;
                 const isDone = ev.status === 'completed' || ev.status === 'done';
                 return (
                   <div key={i} onClick={() => onEventClick(ev)} style={{
-                    fontSize: 10, fontWeight: 600, padding: '2px 5px', borderRadius: 4, marginBottom: 2,
-                    background: isDone ? '#f0fdf4' : ev.event_type === 'recurring' ? 'rgba(99,102,241,0.1)' : cfg.bg,
-                    color: isDone ? '#15803d' : ev.event_type === 'recurring' ? '#4f46e5' : cfg.color,
-                    cursor: 'pointer', borderLeft: `2px solid ${isDone ? '#22c55e' : ev.event_type === 'recurring' ? '#818cf8' : cfg.color}`,
+                    fontSize: 11, fontWeight: 600, padding: '2px 5px', borderRadius: 8, marginBottom: 2,
+                    background: isDone ? '#f8f8f8' : ev.event_type === 'recurring' ? 'rgba(0,0,0,0.1)' : cfg.bg,
+                    color: isDone ? '#1f7a4d' : ev.event_type === 'recurring' ? '#000' : cfg.color,
+                    cursor: 'pointer', borderLeft: `2px solid ${isDone ? '#1f7a4d' : ev.event_type === 'recurring' ? '#ccc' : cfg.color}`,
                     display: 'flex', alignItems: 'center', gap: 3, overflow: 'hidden',
                   }}>
                     {isDone
@@ -847,7 +846,7 @@ function MonthView({ year, month, onEventClick, viewUserId }: { year: number; mo
                   </div>
                 );
               })}
-              {hidden > 0 && <div style={{ fontSize: 9, color: 'var(--ink-muted)', fontWeight: 600 }}>+{hidden} more</div>}
+              {hidden > 0 && <div style={{ fontSize: 11, color: 'var(--ink-muted)', fontWeight: 600 }}>+{hidden} more</div>}
             </div>
           );
         })}
@@ -915,7 +914,7 @@ export default function CalendarPage() {
   // Week navigation
   function prevWeek() { const d = new Date(monday); d.setDate(d.getDate() - 7); setMonday(d); }
   function nextWeek() { const d = new Date(monday); d.setDate(d.getDate() + 7); setMonday(d); }
-  function goToday()  { setMonday(getMondayOf(today)); }
+  function goToday()  { setMonday(getMondayOf(today)); setYear(today.getFullYear()); setMonth(today.getMonth() + 1); }
 
   // Month navigation
   function prevMonth() { if (month === 1) { setYear(y => y-1); setMonth(12); } else setMonth(m => m-1); }
@@ -956,7 +955,7 @@ export default function CalendarPage() {
       setCalendarRefresh(n => n + 1);
     }
     async function deleteRt(id: number) {
-      if (!confirm('Delete this recurring ticket?')) return;
+      if (!(await confirmBox('Delete this recurring ticket?'))) return;
       await calendarApi.deleteRecurring(id);
       calendarApi.listRecurring().then(r => setRecurringList(r.data));
       setCalendarRefresh(n => n + 1);
@@ -965,27 +964,28 @@ export default function CalendarPage() {
 
   return (
     <Layout>
-      <div className="cal-page">
+      <div className="page-wrap cal-page">
         {/* ── Header ── */}
-        <div className="cal-header" style={{ alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+        <div className="page-head">
+          <PageIcon />
           <div>
-            <h1 style={{ fontSize: 22, fontWeight: 800, color: 'var(--ink)' }}>{viewUser ? `${viewUser.name}'s Calendar` : 'My Calendar'}</h1>
-            <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>{viewUser ? 'View only' : 'Your scheduled work'} — {DAY_CAP}h / day capacity</p>
+            <h1 className="page-title">{viewUser ? `${viewUser.name}'s Calendar` : 'My Calendar'}</h1>
+            <p className="page-subtitle">{viewUser ? 'View only' : 'Your scheduled work'} — {DAY_CAP}h / day capacity</p>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto', flexWrap: 'wrap' }}>
             {/* Team calendar */}
             {isManager && (
               <div ref={teamRef} style={{ position: 'relative' }}>
-                <button type="button" aria-haspopup="listbox" aria-expanded={teamOpen} onClick={() => setTeamOpen(o => !o)} style={{ fontSize: 12, fontWeight: 600, color: viewUser ? '#4f46e5' : 'var(--ink)', background: viewUser ? 'rgba(99,102,241,0.1)' : 'var(--bg-white)', border: '1px solid var(--sand-border)', borderRadius: 10, padding: '7px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button type="button" aria-haspopup="listbox" aria-expanded={teamOpen} onClick={() => setTeamOpen(o => !o)} style={{ fontSize: 12, fontWeight: 600, color: viewUser ? '#000' : 'var(--ink)', background: viewUser ? 'rgba(0,0,0,0.1)' : 'var(--bg-white)', border: '1px solid var(--sand-border)', borderRadius: 12, padding: '7px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
                   <Users size={13} /> Team Calendar <ChevronDown size={13} />
                 </button>
                 {teamOpen && (
-                  <div role="listbox" aria-label="Choose a calendar" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 100, width: 240, maxHeight: 320, overflowY: 'auto', background: '#fff', border: '1px solid var(--sand-border)', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: 4 }}>
+                  <div role="listbox" aria-label="Choose a calendar" style={{ position: 'absolute', top: 'calc(100% + 6px)', left: 0, zIndex: 100, width: 240, maxHeight: 320, overflowY: 'auto', background: '#fff', border: '1px solid var(--sand-border)', borderRadius: 12, boxShadow: '0 8px 24px rgba(0,0,0,0.12)', padding: 4 }}>
                     {[{ id: 0, name: 'My Calendar' }, ...employees].map((u: any) => {
                       const active = u.id === 0 ? !viewUser : viewUser?.id === u.id;
                       return (
-                        <button key={u.id} type="button" role="option" aria-selected={active} onClick={() => pickCalendar(u.id === 0 ? null : { id: u.id, name: u.name })} style={{ display: 'block', width: '100%', textAlign: 'left', fontSize: 13, fontWeight: active || u.id === 0 ? 700 : 500, color: 'var(--ink)', background: active ? 'var(--bg-sand)' : 'none', border: 'none', borderRadius: 7, padding: '8px 10px', cursor: 'pointer' }}>
+                        <button key={u.id} type="button" role="option" aria-selected={active} onClick={() => pickCalendar(u.id === 0 ? null : { id: u.id, name: u.name })} style={{ display: 'block', width: '100%', textAlign: 'left', fontSize: 13, fontWeight: active || u.id === 0 ? 700 : 500, color: 'var(--ink)', background: active ? 'var(--bg-sand)' : 'none', border: 'none', borderRadius: 8, padding: '8px 10px', cursor: 'pointer' }}>
                           {u.name}
                         </button>
                       );
@@ -997,31 +997,32 @@ export default function CalendarPage() {
             )}
 
             {/* View toggle */}
-            <div style={{ display: 'flex', background: 'var(--bg-sand)', borderRadius: 10, padding: 3, gap: 2, border: '1px solid var(--sand-border)' }}>
+            <div style={{ display: 'flex', background: 'var(--bg-sand)', borderRadius: 12, padding: 3, gap: 2, border: '1px solid var(--sand-border)' }}>
               {(['week','month'] as const).map(v => (
-                <button key={v} onClick={() => setView(v)} style={{ padding: '5px 14px', borderRadius: 8, fontSize: 12, fontWeight: 600, background: view===v ? 'var(--ink)' : 'transparent', color: view===v ? '#fff' : 'var(--ink-muted)', border: 'none', cursor: 'pointer', transition: 'all 0.15s' }}>
+                <button key={v} onClick={() => setView(v)} style={{ padding: '5px 14px', borderRadius: 8, fontSize: 12, fontWeight: 600, background: view===v ? 'var(--brand)' : 'transparent', color: view===v ? '#fff' : 'var(--ink-muted)', border: 'none', cursor: 'pointer', transition: 'all 0.15s' }}>
                   {v === 'week' ? 'Week' : 'Month'}
                 </button>
               ))}
             </div>
 
+            <button type="button" className="btn-secondary" onClick={goToday}>Today</button>
             {/* Nav */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'var(--bg-white)', border: '1px solid var(--sand-border)', borderRadius: 10, padding: '4px 8px' }}>
-              <button onClick={view==='week' ? prevWeek : prevMonth} style={{ background:'none', border:'none', cursor:'pointer', display:'flex', alignItems:'center', color:'var(--ink-muted)', padding:4, borderRadius:6 }} onMouseEnter={e=>(e.currentTarget as HTMLElement).style.background='var(--bg-sand)'} onMouseLeave={e=>(e.currentTarget as HTMLElement).style.background='none'}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, background: 'var(--bg-white)', border: '1px solid var(--sand-border)', borderRadius: 12, padding: '4px 8px' }}>
+              <button onClick={view==='week' ? prevWeek : prevMonth} style={{ background:'none', border:'none', cursor:'pointer', display:'flex', alignItems:'center', color:'var(--ink-muted)', padding:4, borderRadius: 8 }} onMouseEnter={e=>(e.currentTarget as HTMLElement).style.background='var(--bg-sand)'} onMouseLeave={e=>(e.currentTarget as HTMLElement).style.background='none'}>
                 <ChevronLeft size={16} />
               </button>
               <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)', minWidth: 160, textAlign: 'center' }}>
                 {view === 'week' ? weekLabel() : `${MONTH_NAMES[month-1]} ${year}`}
               </span>
-              <button onClick={view==='week' ? nextWeek : nextMonth} style={{ background:'none', border:'none', cursor:'pointer', display:'flex', alignItems:'center', color:'var(--ink-muted)', padding:4, borderRadius:6 }} onMouseEnter={e=>(e.currentTarget as HTMLElement).style.background='var(--bg-sand)'} onMouseLeave={e=>(e.currentTarget as HTMLElement).style.background='none'}>
+              <button onClick={view==='week' ? nextWeek : nextMonth} style={{ background:'none', border:'none', cursor:'pointer', display:'flex', alignItems:'center', color:'var(--ink-muted)', padding:4, borderRadius: 8 }} onMouseEnter={e=>(e.currentTarget as HTMLElement).style.background='var(--bg-sand)'} onMouseLeave={e=>(e.currentTarget as HTMLElement).style.background='none'}>
                 <ChevronRight size={16} />
               </button>
             </div>
             {!viewUser && <>
-            <button onClick={() => setShowRecurring(s => !s)} style={{ fontSize:12, fontWeight:600, color: showRecurring ? '#4f46e5' : 'var(--ink-muted)', background: showRecurring ? 'rgba(99,102,241,0.1)' : 'var(--bg-white)', border:`1px solid ${showRecurring ? '#c7d2fe' : 'var(--sand-border)'}`, borderRadius:10, padding:'6px 12px', cursor:'pointer', display:'flex', alignItems:'center', gap:5 }}>
+            <button onClick={() => setShowRecurring(s => !s)} className="btn-secondary btn-sm" aria-pressed={showRecurring}>
               <Repeat size={13} /> Recurring ({recurringList.length})
             </button>
-            <button className="btn-primary" style={{ fontSize:12, padding:'6px 14px' }} onClick={openCreate}>+ Recurring</button>
+            <button className="btn-primary btn-sm" onClick={openCreate}>+ Recurring</button>
             </>}
           </div>
         </div>
@@ -1056,7 +1057,7 @@ export default function CalendarPage() {
             <div style={{ width: 280, flexShrink: 0, background: 'var(--bg-white)', border: '1px solid var(--sand-border)', borderRadius: 14, overflow: 'hidden' }}>
               <div style={{ padding: '12px 14px', borderBottom: '1px solid var(--sand-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--ink)' }}>Recurring Tickets</span>
-                <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{recurringList.length}</span>
+                <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{recurringList.length}</span>
               </div>
               <div style={{ overflowY: 'auto', maxHeight: 480 }}>
                 {recurringList.length === 0 && <p style={{ padding: 16, fontSize: 12, color: 'var(--ink-muted)' }}>None yet.</p>}
@@ -1065,17 +1066,17 @@ export default function CalendarPage() {
                     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 }}>
                       <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink)', flex: 1 }}>{rt.title}</span>
                       <div style={{ display: 'flex', gap: 4, flexShrink: 0 }}>
-                        <button onClick={() => openEdit(rt)} style={{ fontSize: 10, padding: '2px 7px', background: 'var(--bg-sand)', border: '1px solid var(--sand-border)', borderRadius: 5, cursor: 'pointer', color: 'var(--ink-muted)', fontWeight: 600 }}>Edit</button>
-                        <button onClick={() => deleteRt(rt.id)} style={{ fontSize: 10, padding: '2px 7px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 5, cursor: 'pointer', color: '#dc2626', fontWeight: 600 }}>Del</button>
+                        <button onClick={() => openEdit(rt)} className="btn-secondary btn-sm">Edit</button>
+                        <button onClick={() => deleteRt(rt.id)} className="btn-secondary btn-sm" style={{ color: 'var(--red)' }}>Del</button>
                       </div>
                     </div>
-                    <div style={{ fontSize: 10, color: 'var(--ink-muted)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <span style={{ background: 'rgba(99,102,241,0.1)', color: '#4f46e5', borderRadius: 99, padding: '1px 7px', fontWeight: 600 }}>{describeRecurrence(rt)}</span>
+                    <div style={{ fontSize: 11, color: 'var(--ink-muted)', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <span style={{ background: 'rgba(0,0,0,0.1)', color: '#000', borderRadius: 99, padding: '1px 7px', fontWeight: 600 }}>{describeRecurrence(rt)}</span>
                       {Number(rt.assigned_to) !== Number(user?.id) && <span style={{ fontWeight: 700, color: 'var(--ink)' }}>{rt.assigned_to_name}</span>}
                       {rt.project_name && <span>{rt.project_name}</span>}
                       <span>{fmtHours(rt.estimated_hours || 0)}</span>
                     </div>
-                    <div style={{ fontSize: 10, color: 'var(--ink-muted)' }}>From {rt.start_date}{rt.end_date ? ` → ${rt.end_date}` : ''}</div>
+                    <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>From {rt.start_date}{rt.end_date ? ` → ${rt.end_date}` : ''}</div>
                   </div>
                 ))}
               </div>
@@ -1096,8 +1097,8 @@ export default function CalendarPage() {
               <div className="drawer-header">
                 <div className="drawer-header__label">Recurring Ticket</div>
                 <div className="drawer-header__row">
-                  <Repeat size={16} color="#818cf8" />
-                  <span style={{ fontSize: 18, fontWeight: 800, color: 'var(--ink)', flex: 1 }}>{selectedRecurring.title}</span>
+                  <Repeat size={16} color="#ccc" />
+                  <span className="drawer-header__title" style={{ flex: 1 }}>{selectedRecurring.title}</span>
                   <button type="button" className="drawer-close" onClick={() => setSelectedRecurring(null)}>×</button>
                 </div>
               </div>
@@ -1111,31 +1112,31 @@ export default function CalendarPage() {
                   { label: 'Assigned to', value: selectedRecurring.assigned_to_name || '—' },
                   { label: 'Project', value: selectedRecurring.project_name || '—' },
                 ].map(({ label, value }) => (
-                  <div key={label} style={{ background: '#f8f5f0', borderRadius: 10, padding: '10px 14px' }}>
-                    <div style={{ fontSize: 10, color: 'var(--ink-muted)', marginBottom: 3, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>{label}</div>
+                  <div key={label} style={{ background: '#f2f2f2', borderRadius: 12, padding: '10px 14px' }}>
+                    <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginBottom: 3, fontWeight: 600 }}>{label}</div>
                     <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)', textTransform: 'capitalize' }}>{value}</div>
                   </div>
                 ))}
               </div>
               {selectedRecurring.description && (
-                <div style={{ background: '#f8f5f0', borderRadius: 10, padding: '10px 14px', marginBottom: 12 }}>
-                  <div style={{ fontSize: 10, color: 'var(--ink-muted)', marginBottom: 3, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Description</div>
+                <div style={{ background: '#f2f2f2', borderRadius: 12, padding: '10px 14px', marginBottom: 12 }}>
+                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginBottom: 3, fontWeight: 600 }}>Description</div>
                   <div style={{ fontSize: 13, color: 'var(--ink)', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{selectedRecurring.description}</div>
                 </div>
               )}
               {selectedRecurring.doc_link && (
-                <div style={{ background: '#f8f5f0', borderRadius: 10, padding: '10px 14px', marginBottom: 12 }}>
-                  <div style={{ fontSize: 10, color: 'var(--ink-muted)', marginBottom: 3, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.04em' }}>Doc Link</div>
-                  <a href={selectedRecurring.doc_link} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: '#2563eb', fontWeight: 600, wordBreak: 'break-all' }}>{selectedRecurring.doc_link}</a>
+                <div style={{ background: '#f2f2f2', borderRadius: 12, padding: '10px 14px', marginBottom: 12 }}>
+                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginBottom: 3, fontWeight: 600 }}>Doc Link</div>
+                  <a href={selectedRecurring.doc_link} target="_blank" rel="noopener noreferrer" style={{ fontSize: 13, color: '#000', fontWeight: 600, wordBreak: 'break-all' }}>{selectedRecurring.doc_link}</a>
                 </div>
               )}
-              <p style={{ fontSize: 11, color: 'var(--ink-muted)', margin: 0 }}>
+              <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: 0 }}>
                 This recurring ticket hasn't been generated as an active ticket yet for this date. It will appear once the scheduler runs.
               </p>
               {!viewUser && <div style={{ marginTop: 16 }}>
                 <button
                   type="button"
-                  style={{ fontSize: 12, padding: '7px 14px', borderRadius: 8, border: 'none', background: '#ef4444', color: '#fff', cursor: 'pointer', fontWeight: 600 }}
+                  className="btn-danger btn-sm"
                   onClick={async () => {
                     const rid = selectedRecurring.recurring_task_id || selectedRecurring.id;
                     if (rid) {
@@ -1160,7 +1161,7 @@ export default function CalendarPage() {
               <div className="drawer-header">
                 <div className="drawer-header__label">{editing ? 'Edit Recurring Ticket' : 'New Recurring Ticket'}</div>
                 <div className="drawer-header__row">
-                  <div style={{ fontSize:18, fontWeight:800, color:'var(--ink)', flex:1 }}>{form.title.trim() || 'Repeats on a schedule'}</div>
+                  <div className="drawer-header__title" style={{ flex: 1 }}>{form.title.trim() || 'Repeats on a schedule'}</div>
                   <button type="button" className="drawer-close" onClick={()=>setModal(false)}>×</button>
                 </div>
               </div>
@@ -1191,7 +1192,7 @@ export default function CalendarPage() {
                   <label className="form-label">Recurrence</label>
                   <div style={{ display:'flex', gap:6 }}>
                     {(['daily','weekly','monthly'] as const).map(t=>(
-                      <button key={t} type="button" onClick={()=>setForm(f=>({...f,recurrence_type:t}))} style={{ flex:1, padding:'7px 0', borderRadius:8, fontSize:12, fontWeight:600, background:form.recurrence_type===t?'var(--ink)':'var(--bg-sand)', color:form.recurrence_type===t?'#fff':'var(--ink-muted)', border:`1px solid ${form.recurrence_type===t?'var(--ink)':'var(--sand-border)'}`, cursor:'pointer' }}>
+                      <button key={t} type="button" onClick={()=>setForm(f=>({...f,recurrence_type:t}))} style={{ flex:1, padding:'7px 0', borderRadius:8, fontSize: 12, fontWeight:600, background:form.recurrence_type===t?'var(--brand)':'var(--bg-sand)', color:form.recurrence_type===t?'#fff':'var(--ink-muted)', border:`1px solid ${form.recurrence_type===t?'var(--brand)':'var(--sand-border)'}`, cursor:'pointer' }}>
                         {t.charAt(0).toUpperCase()+t.slice(1)}
                       </button>
                     ))}
@@ -1202,7 +1203,7 @@ export default function CalendarPage() {
                     <label className="form-label">Repeat on</label>
                     <div style={{ display:'flex', gap:6 }}>
                       {['Su','Mo','Tu','We','Th','Fr','Sa'].map((d,i)=>(
-                        <button key={i} type="button" onClick={()=>toggleDay(i)} style={{ flex:1, padding:'6px 0', borderRadius:8, fontSize:11, fontWeight:700, background:form.recurrence_days.includes(i)?'var(--ink)':'var(--bg-sand)', color:form.recurrence_days.includes(i)?'#fff':'var(--ink-muted)', border:`1px solid ${form.recurrence_days.includes(i)?'var(--ink)':'var(--sand-border)'}`, cursor:'pointer' }}>
+                        <button key={i} type="button" onClick={()=>toggleDay(i)} style={{ flex:1, padding:'6px 0', borderRadius:8, fontSize: 12, fontWeight:700, background:form.recurrence_days.includes(i)?'var(--brand)':'var(--bg-sand)', color:form.recurrence_days.includes(i)?'#fff':'var(--ink-muted)', border:`1px solid ${form.recurrence_days.includes(i)?'var(--brand)':'var(--sand-border)'}`, cursor:'pointer' }}>
                           {d}
                         </button>
                       ))}

@@ -1,3 +1,5 @@
+import PageIcon from '../components/Layout/PageIcon';
+import { confirmBox } from '../components/UI/dialogs';
 import { useEffect, useRef, useState } from 'react';
 import { Megaphone, Settings, X, Download, Globe } from 'lucide-react';
 import Layout from '../components/Layout/Layout';
@@ -94,7 +96,7 @@ function downloadPDF(clientName: string, data: AdsManualData, start: string, end
       const leads = Number(c.leads) || 0;
       const cost  = Number(c.cost)  || 0;
       const cpl   = Number(c.cost_per_lead) || null;
-      const cplColor = cpl === null || avgCpl === null ? '#555' : cpl < avgCpl ? '#16a34a' : '#d97706';
+      const cplColor = cpl === null || avgCpl === null ? '#5a5a5a' : cpl < avgCpl ? '#1f7a4d' : '#ffdd00';
       return `<tr>
         <td style="font-weight:600">${c.name || '—'}</td>
         <td style="text-align:right">${fmtNum(Number(c.reach) || 0)}</td>
@@ -106,16 +108,16 @@ function downloadPDF(clientName: string, data: AdsManualData, start: string, end
       </tr>`;
     }).join('');
     const insightsHtml = group.key_insights
-      ? `<div style="margin-top:10px;padding:10px 14px;background:#f8f8f5;border-radius:8px;border:1px solid #e0e0d6">
-          <div style="font-size:10px;font-weight:700;color:#888;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Key Insights</div>
+      ? `<div style="margin-top:10px;padding:10px 14px;background:#f8f8f8;border-radius:8px;border:1px solid #eee">
+          <div style="font-size:10px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Key Insights</div>
           <div style="font-size:12px;line-height:1.7;color:#333;white-space:pre-wrap">${group.key_insights}</div>
         </div>` : '';
     return `
       <div class="section" style="margin-bottom:20px">
-        <h3 style="font-size:13px;font-weight:700;color:#2563eb;margin-bottom:8px">${label} Campaigns</h3>
+        <h3 style="font-size:13px;font-weight:700;color:#222;margin-bottom:8px">${label} Campaigns</h3>
         <table style="width:100%;border-collapse:collapse;font-size:12px">
           <thead>
-            <tr style="background:#1e3a5f;color:#fff">
+            <tr style="background:#222;color:#fff">
               <th style="padding:8px 10px;text-align:left;font-weight:700">Campaigns</th>
               <th style="padding:8px 10px;text-align:right;font-weight:700">Reach</th>
               <th style="padding:8px 10px;text-align:right;font-weight:700">Impressions</th>
@@ -127,13 +129,13 @@ function downloadPDF(clientName: string, data: AdsManualData, start: string, end
           </thead>
           <tbody>
             ${rows}
-            <tr style="background:#e8edf5;font-weight:700;border-top:2px solid #c0c8d8">
+            <tr style="background:#f2f2f2;font-weight:700;border-top:2px solid #ccc">
               <td style="padding:8px 10px;font-weight:700">Total</td>
               <td style="padding:8px 10px;text-align:right">${fmtNum(totals.reach)}</td>
               <td style="padding:8px 10px;text-align:right">${fmtNum(totals.impressions)}</td>
               <td style="padding:8px 10px;text-align:right">${fmtNum(totals.clicks)}</td>
               <td style="padding:8px 10px;text-align:right">${fmtNum(totals.leads)}</td>
-              <td style="padding:8px 10px;text-align:right;color:#16a34a;font-weight:700">${avgCpl !== null ? fmtCur(avgCpl) : '—'}</td>
+              <td style="padding:8px 10px;text-align:right;color:#1f7a4d;font-weight:700">${avgCpl !== null ? fmtCur(avgCpl) : '—'}</td>
               <td style="padding:8px 10px;text-align:right">${totals.cost > 0 ? fmtCur(totals.cost) : '—'}</td>
             </tr>
           </tbody>
@@ -154,25 +156,25 @@ function downloadPDF(clientName: string, data: AdsManualData, start: string, end
     ['Total Leads', fmtNum(ov.leads)],
     ['Avg Cost/Lead', ovCpl !== null ? fmtCur(ovCpl) : '—'],
     ['Total Spent', ov.cost > 0 ? fmtCur(ov.cost) : '—'],
-  ].map(([l, v]) => `<div style="background:#f0f4ff;border-radius:8px;padding:10px 14px;min-width:90px;text-align:center"><div style="font-size:15px;font-weight:700;color:#1e3a5f">${v}</div><div style="font-size:10px;color:#666;margin-top:2px">${l}</div></div>`).join('');
+  ].map(([l, v]) => `<div style="background:#f8f8f8;border-radius:8px;padding:10px 14px;min-width:90px;text-align:center"><div style="font-size:15px;font-weight:700;color:#222">${v}</div><div style="font-size:10px;color:#666;margin-top:2px">${l}</div></div>`).join('');
 
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Ads Report — ${clientName}</title>
   <style>
     *{box-sizing:border-box;margin:0;padding:0;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
     body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#222;background:#fff;padding:28px 32px;font-size:13px}
-    table td,table th{padding:7px 10px;border-bottom:1px solid #e8e8e0}
-    table tr:nth-child(even) td{background:#f9f9f6}
+    table td,table th{padding:7px 10px;border-bottom:1px solid #eee}
+    table tr:nth-child(even) td{background:#f8f8f8}
     @media print{@page{size:A4;margin:14mm 12mm}body{padding:0}}
   </style></head><body>
-    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;border-bottom:2px solid #1e3a5f;padding-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;border-bottom:2px solid #222;padding-bottom:14px">
       <div>
-        <h1 style="font-size:20px;font-weight:800;color:#1e3a5f">Ads Analytics Report</h1>
+        <h1 style="font-size:20px;font-weight:800;color:#222">Ads Analytics Report</h1>
         <div style="font-size:13px;color:#555;margin-top:4px">${clientName} &nbsp;·&nbsp; ${period}</div>
       </div>
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:24px">${cards}</div>
     ${GROUPS.map(({ key, label }) => renderGroup(key, label)).join('')}
-    ${data.notes ? `<div style="margin-top:16px;padding:12px 16px;background:#f8f8f5;border-radius:8px"><div style="font-size:10px;font-weight:700;color:#888;text-transform:uppercase;margin-bottom:4px">Notes</div><div style="font-size:12px;line-height:1.7;white-space:pre-wrap">${data.notes}</div></div>` : ''}
+    ${data.notes ? `<div style="margin-top:16px;padding:12px 16px;background:#f8f8f8;border-radius:8px"><div style="font-size:10px;font-weight:700;color:#666;text-transform:uppercase;margin-bottom:4px">Notes</div><div style="font-size:12px;line-height:1.7;white-space:pre-wrap">${data.notes}</div></div>` : ''}
   </body></html>`;
 
   const win = window.open('', '_blank');
@@ -279,10 +281,11 @@ export default function Ads() {
       <div className="page-wrap">
 
         {/* ── Header ── */}
-        <div className="seo-top">
+        <div className="seo-top page-head">
+          <PageIcon />
           <div>
-            <h2 className="page-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <Megaphone size={20} /> Ads Analytics
+            <h2 className="page-title">
+              Ads Analytics
             </h2>
             <p className="page-subtitle">Google · LinkedIn · Meta — per client</p>
           </div>
@@ -304,7 +307,7 @@ export default function Ads() {
             </div>
             {(customStart || customEnd) && (
               <button
-                style={{ fontSize: 11, padding: '3px 8px', borderRadius: 6, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink-muted)', cursor: 'pointer' }}
+                style={{ fontSize: 12, padding: '3px 8px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--ink-muted)', cursor: 'pointer' }}
                 onClick={() => { setCustomStart(''); setCustomEnd(''); }}
               >✕</button>
             )}
@@ -321,29 +324,29 @@ export default function Ads() {
               <div style={{ position: 'relative' }}>
                 <button
                   className="seo-download-btn"
-                  style={shareTokens.length > 0 ? { background: '#f0fdf4', borderColor: '#86efac', color: '#16a34a' } : undefined}
+                  style={shareTokens.length > 0 ? { background: '#f8f8f8', borderColor: '#a9d3ba', color: '#1f7a4d' } : undefined}
                   onClick={() => setShowSharePanel((v) => !v)}
                 >
                   <Globe size={13} /> Share {shareTokens.length > 0 && `(${shareTokens.length})`}
                 </button>
                 {showSharePanel && (
-                  <div style={{ position: 'absolute', right: 0, top: '110%', zIndex: 50, background: '#fff', border: '1px solid var(--border)', borderRadius: 10, boxShadow: '0 4px 20px rgba(0,0,0,0.12)', padding: 14, minWidth: 320 }}>
-                    <p style={{ fontSize: 11, fontWeight: 700, color: 'var(--ink-muted)', textTransform: 'uppercase', marginBottom: 10 }}>Share Links</p>
+                  <div style={{ position: 'absolute', right: 0, top: '110%', zIndex: 50, background: '#fff', border: '1px solid var(--border)', borderRadius: 12, boxShadow: '0 4px 20px rgba(0,0,0,0.12)', padding: 14, minWidth: 320 }}>
+                    <p style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 10 }}>Share Links</p>
                     {shareTokens.length === 0 && <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 10 }}>No links yet.</p>}
                     {shareTokens.map((t) => {
                       const label = t.start_date && t.end_date ? `${t.start_date} → ${t.end_date}` : 'All time';
                       const link = `${window.location.origin}/share/ads/${t.token}`;
                       return (
-                        <div key={t.token} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, padding: '6px 8px', background: 'var(--bg)', borderRadius: 6, border: '1px solid var(--border)' }}>
+                        <div key={t.token} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, padding: '6px 8px', background: 'var(--bg)', borderRadius: 8, border: '1px solid var(--border)' }}>
                           <span style={{ flex: 1, fontSize: 12, color: 'var(--ink)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{label}</span>
                           <button
-                            style={{ fontSize: 11, padding: '2px 8px', borderRadius: 5, border: '1px solid var(--border)', background: shareCopied === t.token ? '#f0fdf4' : 'var(--surface)', color: shareCopied === t.token ? '#16a34a' : 'var(--ink)', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                            className="btn-secondary btn-sm"
                             onClick={async () => { await navigator.clipboard.writeText(link); setShareCopied(t.token); setTimeout(() => setShareCopied(null), 2000); }}
                           >{shareCopied === t.token ? '✓ Copied' : 'Copy'}</button>
                           <button
-                            style={{ fontSize: 11, padding: '2px 8px', borderRadius: 5, border: '1px solid #fecaca', background: '#fef2f2', color: '#dc2626', cursor: 'pointer' }}
+                            className="btn-secondary btn-sm" style={{ color: 'var(--red)' }}
                             onClick={async () => {
-                              if (!confirm('Revoke this link?')) return;
+                              if (!(await confirmBox('Revoke this link?'))) return;
                               await adsApi.revokeShareToken(t.token);
                               setShareTokens((prev) => prev.filter((x) => x.token !== t.token));
                             }}
@@ -426,9 +429,9 @@ export default function Ads() {
           )}
         </div>
 
-        {clientsError && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>{clientsError}</p>}
+        {clientsError && <p role="alert" style={{ fontSize: 13, color: '#c62828' }}>{clientsError}</p>}
         {selectedClient && <>
-          {manualError && <p role="alert" style={{ fontSize: 13, color: '#dc2626', background: 'rgba(220,38,38,0.06)', padding: '8px 12px', borderRadius: 8 }}>{manualError}</p>}
+          {manualError && <p role="alert" style={{ fontSize: 13, color: '#c62828', background: 'rgba(198,40,40,0.06)', padding: '8px 12px', borderRadius: 8 }}>{manualError}</p>}
           {undatedHidden > 0 && <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: '0 0 8px' }}>{undatedHidden} imported {undatedHidden === 1 ? 'entry has' : 'entries have'} no dates, so {undatedHidden === 1 ? "it isn't" : "they aren't"} counted for the selected dates. Clear the dates to include {undatedHidden === 1 ? 'it' : 'them'}.</p>}
           <AdsCampaigns
             clientId={selectedClient.id}
@@ -443,7 +446,7 @@ export default function Ads() {
           {(canEdit || manual[platform].key_insights) && (
             <div className="seo-section">
               <h3 className="seo-section__title">Key insights <span className="seo-badge">{GROUPS.find((g) => g.key === platform)!.badge}</span>
-                {notesState && saveTarget === 'insights' && <span role="status" style={{ fontSize: 11, fontWeight: 600, marginLeft: 8, color: notesState === 'error' ? '#dc2626' : 'var(--ink-muted)' }}>
+                {notesState && saveTarget === 'insights' && <span role="status" style={{ fontSize: 12, fontWeight: 600, marginLeft: 8, color: notesState === 'error' ? '#c62828' : 'var(--ink-muted)' }}>
                   {notesState === 'saving' ? 'Saving…' : notesState === 'saved' ? 'Saved' : "Couldn't save — check your connection and edit again"}
                 </span>}
               </h3>
@@ -463,7 +466,7 @@ export default function Ads() {
         {selectedClient && (canEdit || manual.notes) && (
           <div className="seo-section">
             <h3 className="seo-section__title">Notes
-              {notesState && saveTarget === 'notes' && <span role="status" style={{ fontSize: 11, fontWeight: 600, marginLeft: 8, color: notesState === 'error' ? '#dc2626' : 'var(--ink-muted)' }}>
+              {notesState && saveTarget === 'notes' && <span role="status" style={{ fontSize: 12, fontWeight: 600, marginLeft: 8, color: notesState === 'error' ? '#c62828' : 'var(--ink-muted)' }}>
                 {notesState === 'saving' ? 'Saving…' : notesState === 'saved' ? 'Saved' : "Couldn't save — check your connection and edit again"}
               </span>}
             </h3>
@@ -490,7 +493,7 @@ export default function Ads() {
           <div className="seo-section">
             <h3 className="seo-section__title">Ad Approval Status</h3>
             {approvalsLoading && <p style={{ fontSize: 13, color: 'var(--ink-muted)' }}>Fetching ad approvals…</p>}
-            {!approvalsLoading && approvalsError && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>{approvalsError}</p>}
+            {!approvalsLoading && approvalsError && <p role="alert" style={{ fontSize: 13, color: '#c62828' }}>{approvalsError}</p>}
             {!approvalsLoading && !approvalsError && adApprovals.length === 0 && (
               <p style={{ fontSize: 13, color: 'var(--ink-muted)' }}>No active ads found.</p>
             )}
@@ -509,15 +512,15 @@ export default function Ads() {
                 <tbody>
                   {adApprovals.map((ad: any) => {
                     const approval = ad.approval_status ?? 'UNKNOWN';
-                    const color = approval === 'APPROVED' ? '#16a34a' : approval === 'APPROVED_LIMITED' ? '#d97706' : approval === 'DISAPPROVED' ? '#dc2626' : '#64748b';
+                    const color = approval === 'APPROVED' ? '#1f7a4d' : approval === 'APPROVED_LIMITED' ? '#000' : approval === 'DISAPPROVED' ? '#c62828' : '#5a5a5a';
                                         return (
                       <tr key={ad.id}>
                         <td>{ad.campaign}</td>
                         <td>{ad.ad_group}</td>
                         <td>{ad.name || ad.id}</td>
-                        <td><span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{ad.status}</span></td>
+                        <td><span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{ad.status}</span></td>
                         <td><span style={{ fontWeight: 700, color }}>{approval.replace(/_/g, ' ')}</span></td>
-                        <td style={{ color: '#dc2626', fontSize: 11 }}>
+                        <td style={{ color: '#c62828', fontSize: 12 }}>
                           {ad.policy_topics?.map((t: any) => `${t.topic} (${t.type})`).join(', ') || '—'}
                         </td>
                       </tr>

@@ -1,3 +1,4 @@
+import PageIcon from '../../components/Layout/PageIcon';
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import Layout from '../../components/Layout/Layout';
@@ -44,7 +45,8 @@ export default function ContactFormProjectDetail() {
     <Layout>
       <div className="cf-page">
         <Breadcrumb items={[{ label: 'Contact Forms', href: '/contact-forms' }, { label: client?.name || '...' }]} />
-        <div className="cf-header">
+        <div className="cf-header page-head">
+          <PageIcon />
           <h1>{client?.name || '...'}</h1>
           <Link to={`/contact-forms/${clientId}/submissions`} className="btn-secondary">View Submissions</Link>
         </div>
@@ -52,7 +54,7 @@ export default function ContactFormProjectDetail() {
         <CreateBox placeholder="Form name" buttonLabel="Create form" onCreate={handleCreate} />
 
         <div className="cf-list">
-          {forms === null && <p className="cf-empty">Loading...</p>}
+          {forms === null && <p className="cf-empty is-loading">Loading...</p>}
           {forms?.length === 0 && <p className="cf-empty">No forms yet. Create one above.</p>}
           {forms?.map((form) => (
             <ListCard

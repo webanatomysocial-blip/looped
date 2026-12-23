@@ -1,3 +1,4 @@
+import PageIcon from '../components/Layout/PageIcon';
 import { useEffect, useRef, useState } from 'react';
 import { RiUserLine, RiNotification3Line, RiTeamLine, RiShieldLine, RiEyeLine, RiEyeOffLine, RiCheckLine, RiIdCardLine, RiWifiLine, RiFileTextLine } from 'react-icons/ri';
 import Layout from '../components/Layout/Layout';
@@ -182,9 +183,12 @@ export default function Settings() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div style={{ marginBottom: 24 }}>
+        <div className="page-head">
+          <PageIcon />
+          <div>
           <h2 className="page-title">Settings</h2>
           <p className="page-subtitle">Manage your account preferences</p>
+          </div>
         </div>
 
         <div className="stg-layout">
@@ -216,7 +220,7 @@ export default function Settings() {
                       onMouseEnter={e => (e.currentTarget.style.opacity = '1')}
                       onMouseLeave={e => (e.currentTarget.style.opacity = '0')}
                     >
-                      <span style={{ color: '#fff', fontSize: 11, fontWeight: 700 }}>{avatarUploading ? '…' : 'Edit'}</span>
+                      <span style={{ color: '#fff', fontSize: 12, fontWeight: 700 }}>{avatarUploading ? '…' : 'Edit'}</span>
                     </div>
                     <input ref={avatarInputRef} type="file" accept="image/*" style={{ display: 'none' }} onChange={handleAvatarChange} />
                   </div>
@@ -227,7 +231,7 @@ export default function Settings() {
                       {user?.pod ? ` · ${POD_LABEL[user.pod] ?? user.pod}` : ''}
                     </p>
                     {avatarError && <p style={{ color: 'var(--red)', fontSize: 12, marginTop: 4 }}>{avatarError}</p>}
-                    <p style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 4 }}>Click photo to change · Max 500 KB</p>
+                    <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 4 }}>Click photo to change · Max 500 KB</p>
                   </div>
                 </div>
                 <div className="stg-fields-grid">
@@ -306,11 +310,11 @@ export default function Settings() {
                       <>
                         {/* Admin: pod tabs */}
                         {user?.role === 'admin' && (
-                          <div className="stg-pod-tabs" style={{ marginBottom: 12 }}>
+                          <div className="filter-bar stg-tabs">
                             {(['pod1', 'pod2'] as const).map((p) => (
                               <button
                                 key={p}
-                                className={`stg-pod-tab stg-pod-tab--${p}${notifPodTab === p ? ' stg-pod-tab--active' : ''}`}
+                                className={`filter-tab${notifPodTab === p ? ' active' : ''}`}
                                 onClick={() => setNotifPodTab(p)}
                               >
                                 {POD_LABEL[p]}
@@ -323,11 +327,11 @@ export default function Settings() {
                         {activeClients.length === 0 ? (
                           <p className="page-subtitle" style={{ padding: '8px 0 16px' }}>No clients found for this pod.</p>
                         ) : (
-                          <div className="stg-client-tabs">
+                          <div className="filter-bar stg-tabs">
                             {activeClients.map((c) => (
                               <button
                                 key={c.id}
-                                className={`stg-client-tab${notifClientId === c.id ? ' stg-client-tab--active' : ''}`}
+                                className={`filter-tab${notifClientId === c.id ? ' active' : ''}`}
                                 onClick={() => selectClient(c.id)}
                               >
                                 {c.company_name || c.name}
@@ -375,11 +379,11 @@ export default function Settings() {
                 <h3 className="stg-panel__title">Team & pods</h3>
 
                 {user?.role === 'admin' ? (
-                  <div className="stg-pod-tabs">
+                  <div className="filter-bar stg-tabs">
                     {(['pod1', 'pod2'] as const).map((p) => (
                       <button
                         key={p}
-                        className={`stg-pod-tab stg-pod-tab--${p}${podTab === p ? ' stg-pod-tab--active' : ''}`}
+                        className={`filter-tab${podTab === p ? ' active' : ''}`}
                         onClick={() => setPodTab(p)}
                       >
                         {POD_LABEL[p]}

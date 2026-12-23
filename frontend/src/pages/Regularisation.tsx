@@ -1,6 +1,9 @@
+import PageIcon from '../components/Layout/PageIcon';
+import { confirmBox } from '../components/UI/dialogs';
 import { Clock } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
+import Modal from '../components/UI/Modal';
 import { regularisationApi } from '../services/api';
 
 type Request = {
@@ -26,9 +29,9 @@ function fmtHrs(h: number) {
 }
 
 const STATUS_STYLE: Record<string, { bg: string; color: string }> = {
-  pending:  { bg: 'rgba(245,158,11,0.12)', color: '#b45309' },
-  approved: { bg: 'rgba(34,197,94,0.12)',  color: '#15803d' },
-  rejected: { bg: 'rgba(239,68,68,0.12)',  color: '#dc2626' },
+  pending:  { bg: 'rgba(255,221,0,0.12)', color: '#000' },
+  approved: { bg: 'rgba(31,122,77,0.12)',  color: '#1f7a4d' },
+  rejected: { bg: 'rgba(198,40,40,0.12)',  color: '#c62828' },
 };
 
 export default function Regularisation() {
@@ -45,7 +48,7 @@ export default function Regularisation() {
   useEffect(() => { load(); }, []);
 
   const handleReject = async (id: number) => {
-    if (!window.confirm('Reject this regularisation request?')) return;
+    if (!(await confirmBox('Reject this regularisation request?'))) return;
     await regularisationApi.review(id, 'reject').catch(() => {});
     load();
   };
@@ -68,15 +71,16 @@ export default function Regularisation() {
 
   return (
     <Layout>
-      <div style={{ padding: '28px 32px' }}>
+      <div className="page-wrap">
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28 }}>
+        <div className="page-head">
+          <PageIcon />
           <div>
-            <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0, color: 'var(--ink)' }}>Regularisation Requests</h1>
-            <p style={{ fontSize: 13, color: 'var(--ink-muted)', margin: '4px 0 0' }}>Review and approve time extension requests from employees</p>
+            <h1 className="page-title">Regularisation Requests</h1>
+            <p className="page-subtitle">Review and approve time extension requests from employees</p>
           </div>
           {pending.length > 0 && (
-            <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 12px', borderRadius: 'var(--r-pill)', background: 'rgba(245,158,11,0.12)', color: '#b45309' }}>
+            <span style={{ fontSize: 12, fontWeight: 700, padding: '4px 12px', borderRadius: 'var(--r-pill)', background: '#ffdd00', color: '#000' }}>
               {pending.length} pending
             </span>
           )}
@@ -93,17 +97,17 @@ export default function Regularisation() {
           <>
             {pending.length > 0 && (
               <section style={{ marginBottom: 36 }}>
-                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: 12 }}>Pending</div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 12 }}>Pending</div>
                 <div style={{
                   borderRadius: 20, border: '1px solid rgba(255,255,255,0.6)',
-                  background: 'linear-gradient(135deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.4) 100%)',
-                  backdropFilter: 'blur(24px)', boxShadow: '0 10px 40px rgba(0,0,0,0.04)', overflow: 'hidden',
+                  background: '#fff',
+                  boxShadow: '0 10px 40px rgba(0,0,0,0.04)', overflow: 'hidden',
                 }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'var(--font)' }}>
                     <thead>
                       <tr>
                         {['Ticket', 'Employee', 'Est.', 'Tracked', 'Overdue by', 'Buffer (20%)', 'Reason', ''].map((h) => (
-                          <th key={h} style={{ padding: '14px 20px', fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', textAlign: 'left', borderBottom: '1px solid rgba(229,223,211,0.55)', whiteSpace: 'nowrap' }}>{h}</th>
+                          <th key={h} style={{ padding: '14px 20px', fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', textAlign: 'left', borderBottom: '1px solid rgba(204,204,204,0.55)', whiteSpace: 'nowrap' }}>{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -115,24 +119,24 @@ export default function Regularisation() {
                           <tr key={r.id} style={{ background: i % 2 === 0 ? 'transparent' : 'rgba(0,0,0,0.015)', transition: 'background 0.12s' }}>
                             <td style={{ padding: '14px 20px', fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
                               {r.task_title}
-                              <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--ink-muted)', marginTop: 2 }}>{r.project_name}</div>
+                              <div style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-muted)', marginTop: 2 }}>{r.project_name}</div>
                             </td>
                             <td style={{ padding: '14px 20px', fontSize: 13, color: 'var(--ink)' }}>{r.user_name}</td>
                             <td style={{ padding: '14px 20px', fontSize: 13, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{r.estimated_hours ? fmtHrs(r.estimated_hours) : '—'}</td>
-                            <td style={{ padding: '14px 20px', fontSize: 13, fontWeight: 600, color: '#dc2626', fontVariantNumeric: 'tabular-nums' }}>{fmtHrs(r.tracked_hours)}</td>
-                            <td style={{ padding: '14px 20px', fontSize: 13, fontWeight: 600, color: '#f59e0b', fontVariantNumeric: 'tabular-nums' }}>{overdue > 0 ? fmtHrs(overdue) : '—'}</td>
+                            <td style={{ padding: '14px 20px', fontSize: 13, fontWeight: 600, color: '#c62828', fontVariantNumeric: 'tabular-nums' }}>{fmtHrs(r.tracked_hours)}</td>
+                            <td style={{ padding: '14px 20px', fontSize: 13, fontWeight: 600, color: '#000', fontVariantNumeric: 'tabular-nums' }}>{overdue > 0 ? fmtHrs(overdue) : '—'}</td>
                             <td style={{ padding: '14px 20px', fontSize: 13, color: 'var(--ink-muted)', fontVariantNumeric: 'tabular-nums' }}>{buffer > 0 ? fmtHrs(buffer) : '—'}</td>
                             <td style={{ padding: '14px 20px', fontSize: 12, color: 'var(--ink-muted)', maxWidth: 200 }}>
-                              {r.reason ? <span style={{ background: 'rgba(245,158,11,0.08)', color: '#92400e', padding: '2px 8px', borderRadius: 6, display: 'inline-block' }}>"{r.reason}"</span> : '—'}
+                              {r.reason ? <span style={{ background: 'rgba(255,221,0,0.08)', color: '#000', padding: '2px 8px', borderRadius: 8, display: 'inline-block' }}>"{r.reason}"</span> : '—'}
                             </td>
                             <td style={{ padding: '14px 20px', whiteSpace: 'nowrap' }}>
                               <div style={{ display: 'flex', gap: 8 }}>
                                 <button onClick={() => { setApproveModal(r); const suggested = r.estimated_hours ? Math.ceil((r.estimated_hours * 1.2) * 10) / 10 : Math.ceil(r.tracked_hours * 10) / 10; setNewEst(String(suggested)); }}
-                                  style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)', border: 'none', background: 'var(--ink)', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'var(--font)' }}>
+                                  className="btn-primary btn-sm">
                                   Approve
                                 </button>
                                 <button onClick={() => handleReject(r.id)}
-                                  style={{ padding: '6px 14px', borderRadius: 'var(--r-pill)', border: '1.5px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.06)', color: '#dc2626', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'var(--font)' }}>
+                                  className="btn-secondary btn-sm" style={{ color: 'var(--red)' }}>
                                   Reject
                                 </button>
                               </div>
@@ -148,17 +152,17 @@ export default function Regularisation() {
 
             {reviewed.length > 0 && (
               <section>
-                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: 12 }}>Reviewed</div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 12 }}>Reviewed</div>
                 <div style={{
                   borderRadius: 20, border: '1px solid rgba(255,255,255,0.6)',
-                  background: 'linear-gradient(135deg, rgba(255,255,255,0.6) 0%, rgba(255,255,255,0.4) 100%)',
-                  backdropFilter: 'blur(24px)', boxShadow: '0 10px 40px rgba(0,0,0,0.04)', overflow: 'hidden',
+                  background: '#fff',
+                  boxShadow: '0 10px 40px rgba(0,0,0,0.04)', overflow: 'hidden',
                 }}>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'var(--font)' }}>
                     <thead>
                       <tr>
                         {['Ticket', 'Employee', 'Est.', 'Tracked', 'New Est.', 'Reason', 'Status', 'Reviewed by'].map((h) => (
-                          <th key={h} style={{ padding: '14px 20px', fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', textAlign: 'left', borderBottom: '1px solid rgba(229,223,211,0.55)', whiteSpace: 'nowrap' }}>{h}</th>
+                          <th key={h} style={{ padding: '14px 20px', fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', textAlign: 'left', borderBottom: '1px solid rgba(204,204,204,0.55)', whiteSpace: 'nowrap' }}>{h}</th>
                         ))}
                       </tr>
                     </thead>
@@ -169,17 +173,17 @@ export default function Regularisation() {
                           <tr key={r.id} style={{ background: i % 2 === 0 ? 'transparent' : 'rgba(0,0,0,0.015)' }}>
                             <td style={{ padding: '14px 20px', fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>
                               {r.task_title}
-                              <div style={{ fontSize: 11, fontWeight: 400, color: 'var(--ink-muted)', marginTop: 2 }}>{r.project_name}</div>
+                              <div style={{ fontSize: 12, fontWeight: 400, color: 'var(--ink-muted)', marginTop: 2 }}>{r.project_name}</div>
                             </td>
                             <td style={{ padding: '14px 20px', fontSize: 13, color: 'var(--ink)' }}>{r.user_name}</td>
                             <td style={{ padding: '14px 20px', fontSize: 13, color: 'var(--ink)', fontVariantNumeric: 'tabular-nums' }}>{r.estimated_hours ? fmtHrs(r.estimated_hours) : '—'}</td>
-                            <td style={{ padding: '14px 20px', fontSize: 13, color: '#dc2626', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{fmtHrs(r.tracked_hours)}</td>
-                            <td style={{ padding: '14px 20px', fontSize: 13, color: '#15803d', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{r.new_est_hours ? fmtHrs(r.new_est_hours) : '—'}</td>
+                            <td style={{ padding: '14px 20px', fontSize: 13, color: '#c62828', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{fmtHrs(r.tracked_hours)}</td>
+                            <td style={{ padding: '14px 20px', fontSize: 13, color: '#1f7a4d', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{r.new_est_hours ? fmtHrs(r.new_est_hours) : '—'}</td>
                             <td style={{ padding: '14px 20px', fontSize: 12, color: 'var(--ink-muted)', maxWidth: 180 }}>
-                              {r.reason ? <span style={{ background: 'rgba(245,158,11,0.08)', color: '#92400e', padding: '2px 8px', borderRadius: 6, display: 'inline-block' }}>"{r.reason}"</span> : '—'}
+                              {r.reason ? <span style={{ background: 'rgba(255,221,0,0.08)', color: '#000', padding: '2px 8px', borderRadius: 8, display: 'inline-block' }}>"{r.reason}"</span> : '—'}
                             </td>
                             <td style={{ padding: '14px 20px' }}>
-                              <span style={{ fontSize: 11, fontWeight: 700, padding: '3px 10px', borderRadius: 'var(--r-pill)', background: st.bg, color: st.color, textTransform: 'capitalize' }}>{r.status}</span>
+                              <span style={{ fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 'var(--r-pill)', background: st.bg, color: st.color, textTransform: 'capitalize' }}>{r.status}</span>
                             </td>
                             <td style={{ padding: '14px 20px', fontSize: 12, color: 'var(--ink-muted)' }}>{r.reviewed_by_name || '—'}</td>
                           </tr>
@@ -196,56 +200,31 @@ export default function Regularisation() {
 
       {/* Approve modal */}
       {approveModal && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(0,0,0,0.4)', backdropFilter: 'blur(4px)' }}>
-          <div style={{ background: '#fff', borderRadius: 20, padding: 32, width: 440, boxShadow: '0 24px 64px rgba(0,0,0,0.18)', border: '1px solid rgba(255,255,255,0.8)' }}>
-            <h3 style={{ margin: '0 0 4px', fontSize: 17, fontWeight: 700, color: 'var(--ink)', fontFamily: 'var(--font)' }}>Approve Regularisation</h3>
-            <p style={{ margin: '0 0 20px', fontSize: 13, color: 'var(--ink-muted)' }}>
-              <strong style={{ color: 'var(--ink)' }}>{approveModal.user_name}</strong> · <em>{approveModal.task_title}</em>
-            </p>
-
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10, marginBottom: 20 }}>
-              {[
-                { label: 'Original est.', value: approveModal.estimated_hours ? fmtHrs(approveModal.estimated_hours) : '—', color: 'var(--ink)' },
-                { label: 'Tracked', value: fmtHrs(approveModal.tracked_hours), color: '#dc2626' },
-                { label: 'Buffer (20%)', value: approveModal.estimated_hours ? fmtHrs(approveModal.estimated_hours * 0.2) : '—', color: '#f59e0b' },
-              ].map(({ label, value, color }) => (
-                <div key={label} style={{ background: 'var(--bg-sand, #f8f5f0)', borderRadius: 12, padding: '12px 14px' }}>
-                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginBottom: 4 }}>{label}</div>
-                  <div style={{ fontSize: 16, fontWeight: 700, color, fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-                </div>
-              ))}
+        <Modal label="Approve regularisation" title={approveModal.task_title} note={`Requested by ${approveModal.user_name}`} dismissible={false} onClose={() => setApproveModal(null)}
+          footer={<>
+            <button className="btn-secondary" onClick={() => setApproveModal(null)}>Cancel</button>
+            <button className="btn-primary" disabled={submitting} onClick={handleApprove}>{submitting ? 'Approving…' : 'Approve and update'}</button>
+          </>}>
+            <div className="fact-row">
+              <div><small>Original estimate</small><b>{approveModal.estimated_hours ? fmtHrs(approveModal.estimated_hours) : '—'}</b></div>
+              <div><small>Tracked</small><b style={{ color: 'var(--red)' }}>{fmtHrs(approveModal.tracked_hours)}</b></div>
+              <div><small>Buffer (20%)</small><b>{approveModal.estimated_hours ? fmtHrs(approveModal.estimated_hours * 0.2) : '—'}</b></div>
             </div>
 
             {approveModal.reason && (
-              <div style={{ marginBottom: 16, padding: '10px 14px', background: 'rgba(245,158,11,0.08)', borderRadius: 10, fontSize: 12, color: '#92400e', borderLeft: '3px solid #f59e0b' }}>
-                <strong>Reason:</strong> {approveModal.reason}
-              </div>
+              <p className="modal-info"><strong>Reason:</strong> {approveModal.reason}</p>
             )}
 
-            <label style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink)', display: 'block', marginBottom: 6, fontFamily: 'var(--font)' }}>
-              New estimated hours
-            </label>
-            <input type="number" min="0.1" step="0.1" className="form-input" value={newEst}
+            <label className="form-label" htmlFor="new-est">New estimate in hours</label>
+            <input id="new-est" type="number" min="0.1" step="0.1" className="form-input" value={newEst}
               onChange={(e) => setNewEst(e.target.value)}
               placeholder="e.g. 1.5"
               autoFocus
             />
-            <p style={{ fontSize: 11, color: 'var(--ink-muted)', margin: '6px 0 0' }}>
+            <p className="modal-hint">
               Pre-filled with est. + 20% buffer{approveModal.estimated_hours ? ` (${fmtHrs(approveModal.estimated_hours * 1.2)})` : ''}. You can adjust up or down — overdue clears once tracked ≤ new est.
             </p>
-
-            <div style={{ display: 'flex', gap: 8, marginTop: 24, justifyContent: 'flex-end' }}>
-              <button onClick={() => setApproveModal(null)}
-                style={{ padding: '9px 20px', borderRadius: 'var(--r-pill)', border: '1px solid var(--border, #e5e5e5)', background: 'transparent', cursor: 'pointer', fontSize: 13, color: 'var(--ink-muted)', fontFamily: 'var(--font)', fontWeight: 500 }}>
-                Cancel
-              </button>
-              <button disabled={submitting} onClick={handleApprove}
-                style={{ padding: '9px 20px', borderRadius: 'var(--r-pill)', border: 'none', background: 'var(--ink)', color: '#fff', cursor: 'pointer', fontSize: 13, fontWeight: 700, fontFamily: 'var(--font)', opacity: submitting ? 0.6 : 1 }}>
-                {submitting ? 'Approving…' : 'Approve & Update'}
-              </button>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </Layout>
   );

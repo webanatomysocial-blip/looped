@@ -1,8 +1,8 @@
 .wa-explorer-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 8px;
-  padding: 8px 0;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px;
+  padding: 18px;
 }
 
 .wa-explorer-item {
@@ -11,7 +11,7 @@
   align-items: center;
   gap: 6px;
   padding: 12px 8px 10px;
-  border-radius: 8px;
+  border-radius: 16px;
   cursor: pointer;
   text-align: center;
   transition: background 0.12s;
@@ -20,17 +20,17 @@
 }
 
 .wa-explorer-item:hover {
-  background: var(--surface-2, rgba(0,0,0,0.04));
+  background: var(--bg);
 }
 
 .wa-explorer-item:active {
-  background: var(--brand-light, #dbeafe);
-  border-color: var(--brand, #3b82f6);
+  background: var(--brand-light, #eee);
+  border-color: var(--brand, #000);
 }
 
 .wa-explorer-label {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--ink);
   word-break: break-word;
   line-height: 1.3;
@@ -42,14 +42,14 @@
 }
 
 .wa-explorer-meta {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink-muted);
 }
 
 .wa-rename-input {
   font-size: 12px;
   padding: 2px 6px;
-  border: 1.5px solid var(--brand, #3b82f6);
+  border: 1px solid var(--brand, #000);
   border-radius: 4px;
   text-align: center;
   width: 90px;
@@ -73,6 +73,6 @@
   text-align: left;
   transition: background 0.1s;
 }
-.ctx-item:hover { background: var(--surface-2, rgba(0,0,0,0.04)); }
-.ctx-item.danger { color: #ef4444; }
-.ctx-item.danger:hover { background: #fef2f2; }
+.ctx-item:hover { background: var(--bg); }
+.ctx-item.danger { color: #c62828; }
+.ctx-item.danger:hover { background: #f8f8f8; }

@@ -1,3 +1,4 @@
+import { RollTime } from '../UI/Timer';
 import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import { ChevronDown, ChevronUp, CheckCheck, Play, Pause, Clock, Paperclip, Link2, ExternalLink } from 'lucide-react';
@@ -100,8 +101,8 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
 
           {canMarkCompleteApproval(user, a) && (
             <button
-              className="btn-secondary"
-              style={{ padding: '7px 12px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5 }}
+             
+              className="btn-secondary btn-sm"
               onClick={(e) => { e.stopPropagation(); markComplete(a); }}
             >
               <CheckCheck size={13} /> Mark Complete
@@ -115,8 +116,8 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
             if (!needsTimer) {
               return (
                 <button
-                  className="btn-primary"
-                  style={{ padding: '7px 14px', fontSize: 12 }}
+                 
+                  className="btn-primary btn-sm"
                   onClick={(e) => openReview(a, e)}
                 >
                   Review
@@ -128,19 +129,18 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
                 {hasTime && (
                   <span style={{ fontSize: 12, fontWeight: 700, color: t.running ? 'var(--green)' : 'var(--ink-muted)', minWidth: 44, fontVariantNumeric: 'tabular-nums' }}>
                     <Clock size={11} style={{ marginRight: 3, verticalAlign: 'middle' }} />
-                    {fmtSeconds(t.seconds)}
+                    <RollTime text={fmtSeconds(t.seconds)} running={t.running} />
                   </span>
                 )}
                 <button
-                  className="btn-secondary"
-                  style={{ padding: '7px 12px', fontSize: 12, display: 'flex', alignItems: 'center', gap: 5, color: t.running ? 'var(--orange)' : undefined }}
+                  className="btn-secondary btn-sm"
                   onClick={(e) => t.running ? pauseReviewTimer(a.task_id, e) : startReviewTimer(a.task_id, e, a.title)}
                 >
                   {t.running ? <><Pause size={12} /> Pause</> : <><Play size={12} /> {hasTime ? 'Resume' : 'Start Review'}</>}
                 </button>
                 <button
-                  className="btn-primary"
-                  style={{ padding: '7px 14px', fontSize: 12, opacity: hasTime ? 1 : 0.4, cursor: hasTime ? 'pointer' : 'not-allowed' }}
+                 
+                  className="btn-primary btn-sm"
                   onClick={(e) => { if (hasTime) openReview(a, e); }}
                   title={hasTime ? undefined : 'Start the timer before reviewing'}
                 >
@@ -159,7 +159,7 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
       {/* Compact: who's next, and the review form inline */}
       {compact && a.status !== 'approved' && a.status !== 'rejected' && !reviewingHere && !canReviewApproval(user, a) && (
         <div style={{ fontSize: 12, color: 'var(--ink-muted)', padding: '0 4px 8px' }}>
-          Waiting for <span style={{ textTransform: 'capitalize' }}>{getNextApproverRole(a) ?? 'the next reviewer'}</span>
+          Waiting for {getNextApproverRole(a) ?? 'the next reviewer'}
         </div>
       )}
       {reviewingHere && (
@@ -175,7 +175,7 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
           {/* Workflow info */}
           {isNewWorkflow(a) && (
             <div style={{ marginBottom: 16 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: 8 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 8 }}>
                 {a.workflow_type === 'custom' ? 'Approvers (Sequential)' : a.workflow_type === 'xlr8' ? `XLR8 Ticket · ${a.xlr8_ticket_type_name ?? 'Ticket'} Workflow` : `Approval Path · ${a.workflow_type?.replace(/_/g, ' ')} workflow`}
               </div>
 
@@ -196,8 +196,8 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
                             display: 'inline-flex', alignItems: 'center', gap: 6,
                             padding: '5px 12px 5px 6px',
                             borderRadius: 'var(--r-pill)',
-                            background: isDone ? 'rgba(76,175,125,0.12)' : isRejected ? 'rgba(232,66,74,0.10)' : isActive ? 'rgba(99,102,241,0.10)' : 'var(--bg-sand)',
-                            border: `1.5px solid ${isDone ? 'var(--green)' : isRejected ? 'var(--red)' : isActive ? 'var(--blue)' : 'var(--sand-border)'}`,
+                            background: isDone ? 'rgba(31,122,77,0.12)' : isRejected ? 'rgba(198,40,40,0.10)' : isActive ? 'rgba(0,0,0,0.10)' : 'var(--bg-sand)',
+                            border: `1px solid ${isDone ? 'var(--green)' : isRejected ? 'var(--red)' : isActive ? 'var(--blue)' : 'var(--sand-border)'}`,
                             fontSize: 12, fontWeight: 600,
                             color: isDone ? 'var(--green)' : isRejected ? 'var(--red)' : isActive ? 'var(--blue)' : 'var(--ink-muted)',
                           }}>
@@ -207,7 +207,7 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
                           </div>
                           {/* Show who acted on this step */}
                           {acted && (
-                            <div style={{ fontSize: 10, color: acted.action === 'approve' ? 'var(--green)' : 'var(--red)', paddingLeft: 4, display: 'flex', flexDirection: 'column', gap: 1 }}>
+                            <div style={{ fontSize: 11, color: acted.action === 'approve' ? 'var(--green)' : 'var(--red)', paddingLeft: 4, display: 'flex', flexDirection: 'column', gap: 1 }}>
                               <span style={{ fontWeight: 700 }}>
                                 {acted.action === 'approve' ? '✓ Approved' : '✗ Rejected'} by {acted.actor_name}
                               </span>
@@ -220,7 +220,7 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
                             </div>
                           )}
                           {isActive && !acted && (
-                            <div style={{ fontSize: 10, color: 'var(--ink-muted)', paddingLeft: 4 }}>Waiting for review…</div>
+                            <div style={{ fontSize: 11, color: 'var(--ink-muted)', paddingLeft: 4 }}>Waiting for review…</div>
                           )}
                         </div>
                         {i < (a.flow_chain?.length ?? 0) - 1 && (
@@ -241,19 +241,19 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
                     {/* Description */}
                     {td.description && (
                       <div style={{ marginBottom: 14 }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: 6 }}>Description</div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 6 }}>Description</div>
                         <div style={{ fontSize: 13, color: 'var(--ink)', lineHeight: 1.6, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{td.description}</div>
                       </div>
                     )}
                     {/* Stage Flow */}
                     <div style={{ marginBottom: 14 }}>
-                      <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: 6 }}>Stage Flow</div>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 6 }}>Stage Flow</div>
                       <XLR8StageFlow task={td} log={ticketLog} />
                     </div>
                     {/* Attachments */}
                     {deliverables.length > 0 && (
                       <div style={{ marginBottom: 14 }}>
-                        <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: 6 }}>Attachments</div>
+                        <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 6 }}>Attachments</div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                           {deliverables.map((d: any) => (
                             <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 10px', borderRadius: 8, background: 'var(--surface)', border: '1px solid var(--border)' }}>
@@ -285,14 +285,14 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
                       <div key={step.key} style={{ display: 'flex', alignItems: 'flex-start', gap: 6 }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 3, alignItems: 'flex-start' }}>
                           <div className={`timeline-chip ${dotState === 'done' ? 'timeline-chip--done' : dotState === 'active' ? 'timeline-chip--active' : dotState === 'rejected' ? 'timeline-chip--active' : 'timeline-chip--pending'}`}
-                            style={dotState === 'rejected' ? { background: 'rgba(232,66,74,0.1)', color: 'var(--red)' } : {}}>
+                            style={dotState === 'rejected' ? { background: 'rgba(198,40,40,0.1)', color: 'var(--red)' } : {}}>
                             <div className="timeline-chip-dot" style={{
                               background: dotState === 'done' ? 'var(--green)' : dotState === 'active' ? 'var(--yellow)' : dotState === 'rejected' ? 'var(--red)' : 'var(--sand-border)'
                             }} />
                             {step.label}
                           </div>
                           {acted && (
-                            <div style={{ fontSize: 10, paddingLeft: 4, display: 'flex', flexDirection: 'column', gap: 1, color: acted.action === 'approve' ? 'var(--green)' : 'var(--red)' }}>
+                            <div style={{ fontSize: 11, paddingLeft: 4, display: 'flex', flexDirection: 'column', gap: 1, color: acted.action === 'approve' ? 'var(--green)' : 'var(--red)' }}>
                               <span style={{ fontWeight: 700 }}>
                                 {acted.action === 'approve' ? '✓' : '✗'} {acted.actor_name}
                               </span>
@@ -335,7 +335,7 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
                     <div className="timeline-chip-dot" style={{ background: step.done ? 'var(--green)' : step.active ? 'var(--yellow)' : 'var(--sand-border)' }} />
                     {step.label}
                     {step.done && step.date && (
-                      <span style={{ opacity: 0.6, fontSize: 10 }}>{format(parseTs(step.date), 'dd-MM-yyyy')}</span>
+                      <span style={{ opacity: 0.6, fontSize: 11 }}>{format(parseTs(step.date), 'dd-MM-yyyy')}</span>
                     )}
                   </div>
                   {i < arr.length - 1 && <div className="timeline-line" />}
@@ -347,7 +347,7 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
           {/* Audit step history */}
           {(steps?.filter((s: any) => isNewWorkflow(a) ? s.action === 'reject' : true).length ?? 0) > 0 && (
             <div style={{ marginBottom: 14 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: 8 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 8 }}>
                 Decision History
               </div>
               {(isNewWorkflow(a) ? steps!.filter((s: any) => s.action === 'reject') : steps!).map((step: any) => (
@@ -384,7 +384,7 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
           {/* Task checklist */}
           {checklist.length > 0 && (
             <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'var(--ink-muted)', marginBottom: 8 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink-muted)', marginBottom: 8 }}>
                 Task Checklist
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -392,11 +392,11 @@ export default function ApprovalCard({ a, actions, expanded = false, onToggle, c
                   <div key={item.id} style={{
                     display: 'flex', alignItems: 'center', gap: 8,
                     padding: '7px 12px', borderRadius: 8,
-                    background: 'rgba(76,175,125,0.07)',
-                    border: '1.5px solid rgba(76,175,125,0.25)',
+                    background: 'rgba(31,122,77,0.07)',
+                    border: '1px solid rgba(31,122,77,0.25)',
                     fontSize: 13, color: 'var(--ink)',
                   }}>
-                    <span style={{ color: 'var(--green)', fontWeight: 800, fontSize: 14, lineHeight: 1 }}>✓</span>
+                    <span style={{ color: 'var(--green)', fontWeight: 700, fontSize: 14, lineHeight: 1 }}>✓</span>
                     <span style={{ flex: 1 }}>{item.text}</span>
                     <StageTag name={(item as any).stage_name} />
                   </div>

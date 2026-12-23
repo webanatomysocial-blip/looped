@@ -1,6 +1,7 @@
 // First-login password change. Shown whenever the server says the account must choose a new password.
 import { useState, FormEvent } from 'react';
 import api from '../services/api';
+import '../css/pages/Login.css';
 
 export default function ChangePassword() {
   const [current, setCurrent] = useState('');
@@ -27,16 +28,16 @@ export default function ChangePassword() {
   };
 
   return (
-    <div style={{ maxWidth: 420, margin: '80px auto', padding: 24 }}>
-      <h1 style={{ fontSize: 22, marginBottom: 8 }}>Choose a new password</h1>
-      <p style={{ marginBottom: 20, color: '#555' }}>For security, you must set a new password before you continue.</p>
+    <div className="login-page"><div className="login-card"><div className="card" style={{ padding: 28 }}>
+      <h1 style={{ fontSize: 24, letterSpacing: '-.035em', marginBottom: 8 }}>Choose a new password</h1>
+      <p style={{ marginBottom: 20, color: '#5a5a5a' }}>For security, you must set a new password before you continue.</p>
       <form onSubmit={submit} style={{ display: 'grid', gap: 12 }}>
         <input type="password" autoComplete="current-password" placeholder="Current password" value={current} onChange={(e) => setCurrent(e.target.value)} required className="form-input" />
         <input type="password" autoComplete="new-password" placeholder="New password (12+ characters)" value={next} onChange={(e) => setNext(e.target.value)} required className="form-input" />
         <input type="password" autoComplete="new-password" placeholder="Confirm new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required className="form-input" />
-        {error && <div role="alert" style={{ color: '#b00020' }}>{error}</div>}
+        {error && <div role="alert" style={{ color: '#c62828' }}>{error}</div>}
         <button type="submit" disabled={busy} className="login-submit">{busy ? 'Saving…' : 'Save new password'}</button>
       </form>
-    </div>
+    </div></div></div>
   );
 }

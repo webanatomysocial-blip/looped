@@ -1,3 +1,4 @@
+import PageIcon from '../components/Layout/PageIcon';
 import { useEffect, useState } from 'react';
 import { format, parseISO } from 'date-fns';
 import Layout from '../components/Layout/Layout';
@@ -21,7 +22,7 @@ interface ProjectDetail {
 
 const HEALTH_COLORS: Record<string, string> = {
   green: 'var(--green)',
-  amber: '#d97706',
+  amber: '#ffdd00',
   red:   'var(--red)',
 };
 
@@ -62,9 +63,12 @@ export default function ProjectReports() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div style={{ marginBottom: 24 }}>
+        <div className="page-head">
+          <PageIcon />
+          <div>
           <h2 className="page-title">Project Cost Reports</h2>
           <p className="page-subtitle">Per-project salary-based budget analytics</p>
+          </div>
         </div>
 
         <div className="filter-bar" style={{ marginBottom: 20 }}>
@@ -109,28 +113,28 @@ export default function ProjectReports() {
 
                 {/* Budget */}
                 <div style={{ flex: '0 0 120px', textAlign: 'right' }}>
-                  <p style={{ fontSize: 11, color: 'var(--ink-muted)', margin: 0 }}>Budget</p>
+                  <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: 0 }}>Budget</p>
                   <p style={{ fontWeight: 700, fontSize: 14, margin: 0 }}>{fmt(budget)}</p>
-                  {cutoff > 0 && <p style={{ fontSize: 11, color: 'var(--ink-muted)', margin: 0 }}>−{cutoff}% = {fmt(working)} working</p>}
+                  {cutoff > 0 && <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: 0 }}>−{cutoff}% = {fmt(working)} working</p>}
                 </div>
 
                 {/* Spent */}
                 <div style={{ flex: '0 0 100px', textAlign: 'right' }}>
-                  <p style={{ fontSize: 11, color: 'var(--ink-muted)', margin: 0 }}>Spent</p>
+                  <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: 0 }}>Spent</p>
                   <p style={{ fontWeight: 700, fontSize: 14, margin: 0, color: spent > 0 ? 'var(--ink)' : 'var(--ink-muted)' }}>{fmt(spent)}</p>
                 </div>
 
                 {/* Remaining */}
                 <div style={{ flex: '0 0 110px', textAlign: 'right' }}>
-                  <p style={{ fontSize: 11, color: 'var(--ink-muted)', margin: 0 }}>Remaining</p>
+                  <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: 0 }}>Remaining</p>
                   <p style={{ fontWeight: 700, fontSize: 14, margin: 0, color: HEALTH_COLORS[flag] }}>{fmt(remaining)}</p>
                 </div>
 
                 {/* Health badge + bar */}
                 <div style={{ flex: '0 0 160px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: HEALTH_COLORS[flag] }}>{HEALTH_LABELS[flag]}</span>
-                    <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{usedPct}%</span>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: HEALTH_COLORS[flag] }}>{HEALTH_LABELS[flag]}</span>
+                    <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{usedPct}%</span>
                   </div>
                   <div style={{ height: 6, borderRadius: 3, background: 'var(--border)', overflow: 'hidden' }}>
                     <div style={{ height: '100%', borderRadius: 3, width: `${Math.min(100, usedPct)}%`, background: HEALTH_COLORS[flag], transition: 'width 0.4s' }} />
@@ -139,7 +143,7 @@ export default function ProjectReports() {
 
                 {/* Hours */}
                 <div style={{ flex: '0 0 70px', textAlign: 'right' }}>
-                  <p style={{ fontSize: 11, color: 'var(--ink-muted)', margin: 0 }}>Hours</p>
+                  <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: 0 }}>Hours</p>
                   <p style={{ fontWeight: 600, fontSize: 14, margin: 0 }}>{(project.hours_logged ?? 0).toFixed(1)}h</p>
                 </div>
 
@@ -160,7 +164,7 @@ export default function ProjectReports() {
                       { label: 'Due',             value: project.due_date ? format(parseISO(project.due_date), 'dd-MM-yyyy') : '—' },
                     ].map(({ label, value, color }) => (
                       <div key={label} style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}>
-                        <p style={{ fontSize: 11, color: 'var(--ink-muted)', margin: 0 }}>{label}</p>
+                        <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: 0 }}>{label}</p>
                         <p style={{ fontSize: 16, fontWeight: 700, margin: '4px 0 0', color: color ?? 'var(--ink)' }}>{value}</p>
                       </div>
                     ))}
@@ -182,7 +186,7 @@ export default function ProjectReports() {
                           {detail.by_user.map((u: any) => (
                             <tr key={u.user_id} style={{ borderBottom: '1px solid var(--border)' }}>
                               <td style={{ padding: '8px 8px', display: 'flex', alignItems: 'center', gap: 8 }}>
-                                <div style={{ width: 26, height: 26, borderRadius: '50%', background: u.user_color, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>
+                                <div style={{ width: 26, height: 26, borderRadius: '50%', background: u.user_color, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
                                   {u.user_name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)}
                                 </div>
                                 {u.user_name}

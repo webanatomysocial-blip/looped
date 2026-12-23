@@ -1,3 +1,4 @@
+import PageIcon from '../components/Layout/PageIcon';
 import { isOverdue } from '../utils/taskStatus';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
@@ -103,7 +104,7 @@ export default function Reports() {
       .finally(() => setXlr8Loading(false));
   };
 
-  if (loading) return <Layout><div className="empty-state">Loading…</div></Layout>;
+  if (loading) return <Layout><div className="empty-state is-loading">Loading…</div></Layout>;
 
   const completionRate = summary
     ? Math.round((Number(summary.completed_tasks) / Math.max(Number(summary.total_tasks), 1)) * 100) : 0;
@@ -133,9 +134,12 @@ export default function Reports() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div style={{ marginBottom: 20 }}>
+        <div className="page-head">
+          <PageIcon />
+          <div>
           <h2 className="page-title">Reports</h2>
           <p className="page-subtitle">Overview of your agency's performance</p>
+          </div>
         </div>
 
         <div className="filter-bar" style={{ marginBottom: 24 }}>
@@ -168,7 +172,7 @@ export default function Reports() {
                 <div className="report-ring-wrap">
                   <div className="report-ring">
                     <svg width="110" height="110" style={{ transform: 'rotate(-90deg)' }}>
-                      <circle cx="55" cy="55" r="44" fill="none" stroke="#E8E0D0" strokeWidth="10" />
+                      <circle cx="55" cy="55" r="44" fill="none" stroke="#ccc" strokeWidth="10" />
                       <circle cx="55" cy="55" r="44" fill="none" stroke="var(--orange)" strokeWidth="10"
                         strokeLinecap="round"
                         strokeDasharray={`${circ * completionRate / 100} ${circ * (1 - completionRate / 100)}`} />
@@ -331,7 +335,7 @@ export default function Reports() {
                                 </div>
                               )}
                               {u.total_cost > 0 && (
-                                <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>₹{u.total_cost.toLocaleString('en-IN')} cost</span>
+                                <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>₹{u.total_cost.toLocaleString('en-IN')} cost</span>
                               )}
                             </div>
                           </div>
@@ -393,7 +397,7 @@ export default function Reports() {
                                   <td>{l.log_date}</td>
                                   <td>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                      <div className="report-tl-avatar" style={{ background: l.user_color, width: 22, height: 22, fontSize: 9 }}>
+                                      <div className="report-tl-avatar" style={{ background: l.user_color, width: 22, height: 22, fontSize: 11 }}>
                                         {l.user_name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)}
                                       </div>
                                       {l.user_name}
@@ -450,7 +454,7 @@ export default function Reports() {
                     <div className="rp-emp-header">
                       <MiniAvatar name={selectedUser.name} color={selectedUser.avatar_color} avatarUrl={selectedUser.avatar_url} size={48} fontSize={16} style={{ borderRadius: '50%' }} />
                       <div>
-                        <p style={{ fontSize: 18, fontWeight: 800, color: 'var(--ink)', marginBottom: 2 }}>{selectedUser.name}</p>
+                        <p style={{ fontSize: 18, fontWeight: 700, color: 'var(--ink)', marginBottom: 2 }}>{selectedUser.name}</p>
                         <p style={{ fontSize: 12, color: 'var(--ink-muted)', textTransform: 'capitalize' }}>{selectedUser.role}{selectedUser.pod ? ` · ${selectedUser.pod}` : ''}</p>
                       </div>
                     </div>
@@ -622,7 +626,7 @@ export default function Reports() {
                     <span className="rp-kpi__label">Monthly Bucket</span>
                   </div>
                   <div className="rp-kpi">
-                    <span className="rp-kpi__val" style={{ color: xlr8Report.warning ? 'var(--orange)' : 'var(--ink)' }}>{xlr8Report.hours_used} <small>hrs</small></span>
+                    <span className="rp-kpi__val" style={{ color: xlr8Report.warning ? 'var(--ink)' : 'var(--ink)' }}>{xlr8Report.hours_used} <small>hrs</small></span>
                     <span className="rp-kpi__label">Hours Used</span>
                   </div>
                   <div className="rp-kpi">
@@ -630,7 +634,7 @@ export default function Reports() {
                     <span className="rp-kpi__label">Remaining</span>
                   </div>
                   <div className="rp-kpi">
-                    <span className="rp-kpi__val" style={{ color: xlr8Report.usage_pct >= 100 ? 'var(--red)' : xlr8Report.warning ? 'var(--orange)' : 'var(--ink)' }}>
+                    <span className="rp-kpi__val" style={{ color: xlr8Report.usage_pct >= 100 ? 'var(--red)' : xlr8Report.warning ? 'var(--ink)' : 'var(--ink)' }}>
                       {xlr8Report.usage_pct}%
                     </span>
                     <span className="rp-kpi__label">Usage</span>
@@ -717,7 +721,7 @@ export default function Reports() {
                               <td>{l.log_date}</td>
                               <td>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                                  <div className="report-tl-avatar" style={{ background: l.user_color, width: 22, height: 22, fontSize: 9 }}>
+                                  <div className="report-tl-avatar" style={{ background: l.user_color, width: 22, height: 22, fontSize: 11 }}>
                                     {l.user_name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)}
                                   </div>
                                   {l.user_name}

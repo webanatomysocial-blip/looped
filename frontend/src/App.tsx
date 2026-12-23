@@ -4,6 +4,9 @@ import { canSeeSeo, canSeeAds } from './utils/pageAccess';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { SocketProvider } from './contexts/SocketContext';
+import { PageLoader } from './components/Brand/Knot';
+import { startMotion } from './components/Brand/motion';
+import { DialogHost } from './components/UI/dialogs';
 
 const Login = lazy(() => import('./pages/Login'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
@@ -75,12 +78,12 @@ function PrivateRoute({ children, roles, guard }: { children: React.ReactNode; r
       refreshUser().catch(() => {}).finally(() => setRecheckedFor(location.pathname));
     }
   }, [denied, location.pathname, recheckedFor]);
-  if (loading) return <div className="min-h-screen flex items-center justify-center text-gray-400">Loading...</div>;
+  if (loading) return <PageLoader />;
   // Back to this page after logging in (e.g. an interview link from WhatsApp)
   if (!user) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search + location.hash)}`} replace />;
   if ((user as any).must_change_password) return <Navigate to="/change-password" replace />;
   if (denied) {
-    if (recheckedFor !== location.pathname) return <div className="min-h-screen flex items-center justify-center text-gray-400">Loading...</div>;
+    if (recheckedFor !== location.pathname) return <PageLoader />;
     return <Navigate to="/dashboard" replace />;
   }
   return <>{children}</>;
@@ -98,7 +101,7 @@ function AppRoutes() {
   }, [!!user]);
   return (
     // Each page is its own file, downloaded when first opened
-    <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-gray-400">Loading...</div>}>
+    <Suspense fallback={<PageLoader />}>
     <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/reset-password" element={<ResetPassword />} />
@@ -366,10 +369,12 @@ function AppRoutes() {
 }
 
 export default function App() {
+  useEffect(startMotion, []);
   return (
     <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <AuthProvider>
         <SocketProvider>
+          <DialogHost />
           <AppRoutes />
         </SocketProvider>
       </AuthProvider>

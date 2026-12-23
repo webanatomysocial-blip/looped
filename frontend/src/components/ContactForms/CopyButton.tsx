@@ -10,7 +10,7 @@ export default function CopyButton({ text }: { text: string }) {
   }
 
   return (
-    <button type="button" className="btn-secondary" style={{ fontSize: 12, padding: '6px 14px' }} onClick={handleCopy}>
+    <button type="button" className="btn-secondary btn-sm" onClick={handleCopy}>
       {copied ? 'Copied!' : 'Copy'}
     </button>
   );

@@ -23,12 +23,12 @@
 .ch-hrs { text-align: right; font-variant-numeric: tabular-nums; }
 .ch-tickets { padding: 4px 20px 16px 54px; background: var(--bg-sand-lt); }
 .ch-tickets table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.ch-tickets th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-muted); font-weight: 700; padding: 10px 8px 6px; }
+.ch-tickets th { text-align: left; font-size: 12px;   color: var(--ink-muted); font-weight: 700; padding: 10px 8px 6px; }
 .ch-tickets td { padding: 8px; border-top: 1px solid var(--sand-border); vertical-align: top; }
 .ch-tickets .r { text-align: right; white-space: nowrap; }
 .ch-tickets tfoot td { font-weight: 700; }
 .ch-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--ink); cursor: pointer; text-align: left; } .ch-link:hover { text-decoration: underline; }
-.ch-live { margin-left: 8px; font-size: 11px; font-weight: 600; color: #1f8f55; background: rgba(76,175,125,.12); padding: 1px 7px; border-radius: 99px; }
+.ch-live { margin-left: 8px; font-size: 12px; font-weight: 600; color: #1f7a4d; background: rgba(31,122,77,.12); padding: 1px 7px; border-radius: 99px; }
 .ch-status { text-transform: capitalize; color: var(--ink-soft); white-space: nowrap; }
 .ch-people { color: var(--ink-muted); }
 @media (max-width: 800px) { .ch-kpis { grid-template-columns: repeat(2, 1fr); } .ch-proj__row { grid-template-columns: 20px 1fr 80px; } .ch-bar { display: none; } .ch-tickets { padding-left: 20px; } }

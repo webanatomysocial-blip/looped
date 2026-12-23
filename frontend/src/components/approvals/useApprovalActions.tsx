@@ -1,6 +1,8 @@
+import { confirmBox } from '../UI/dialogs';
 import { BackChoice, NEW_BACK } from '../UI/BackKindChoice';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import Modal from '../UI/Modal';
 import { Paperclip, Link2, ExternalLink } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { approvalsApi, tasksApi, xlr8Api } from '../../services/api';
@@ -84,7 +86,7 @@ export function useApprovalActions({ onChanged, inlineReview = false }: { onChan
   };
 
   const markComplete = async (a: Approval) => {
-    if (!confirm(`Mark "${a.title}" as completed?`)) return;
+    if (!(await confirmBox(`Mark "${a.title}" as completed?`))) return;
     try { await approvalsApi.markComplete(a.id); onChanged(); }
     catch (err: any) { alert(err.response?.data?.error || 'Error'); }
   };
@@ -154,15 +156,11 @@ export function useApprovalActions({ onChanged, inlineReview = false }: { onChan
 
       {/* Assign next stage worker modal */}
       {assignStage && (
-        <div className="modal-overlay" style={{ zIndex: 1200 }} onClick={(e) => { if (e.target === e.currentTarget) setAssignStage(null); }}>
-          <div className="modal" style={{ width: '100%', maxWidth: 400 }}>
-            <div className="modal-header">
-              <h3 className="modal-title">Assign {assignStage.stageName}</h3>
-              <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>Stage approved — pick who does the {assignStage.stageName} work</p>
-            </div>
-            <div style={{ padding: '16px 24px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <Modal size="sm" title={`Assign ${assignStage.stageName}`} note={`Stage approved. Pick who does the ${assignStage.stageName} work.`} onClose={() => setAssignStage(null)}
+          footer={<button className="btn-secondary" onClick={() => setAssignStage(null)}>Skip for now</button>}>
+            <div className="pick-list">
               {assignStage.eligible.map((e: any) => (
-                <button key={e.id} className="btn-ghost" style={{ justifyContent: 'flex-start', gap: 10 }}
+                <button key={e.id} className="pick"
                   onClick={async () => {
                     await xlr8Api.assignTicket(assignStage.taskId, e.id);
                     setAssignStage(null);
@@ -176,34 +174,24 @@ export function useApprovalActions({ onChanged, inlineReview = false }: { onChan
                 <p style={{ fontSize: 13, color: 'var(--ink-muted)' }}>No {assignStage.stageName} employees found in your pod.</p>
               )}
             </div>
-            <div className="modal-actions">
-              <button className="btn-ghost" onClick={() => setAssignStage(null)}>Skip for now</button>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {linksPopup && createPortal(
-        <div style={{ position: 'fixed', inset: 0, zIndex: 5000, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: '12vh' }}>
-          <div style={{ position: 'absolute', inset: 0, background: 'rgba(26,26,26,0.4)' }} onClick={() => setLinksPopup(null)} />
-          <div role="dialog" aria-label="Submitted attachments" style={{ position: 'relative', background: 'var(--surface, #fff)', borderRadius: 14, width: '92%', maxWidth: 440, padding: '18px 20px', boxShadow: '0 20px 60px rgba(0,0,0,0.2)' }}>
-            <div style={{ fontSize: 11, fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--ink-muted)' }}>Submitted attachments</div>
-            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--ink)', margin: '2px 0 12px' }}>{linksPopup.title}</div>
+        <Modal label="Submitted attachments" title={linksPopup.title} onClose={() => setLinksPopup(null)}
+          footer={<><span className="modal-actions__note">Your review timer is running.</span><button className="btn-primary" onClick={() => setLinksPopup(null)}>Close</button></>}>
             {linksPopup.items === null && <p style={{ fontSize: 13, color: 'var(--ink-muted)', margin: 0 }}>Loading attachments…</p>}
             {linksPopup.items?.length === 0 && <p style={{ fontSize: 13, color: 'var(--ink-muted)', margin: 0 }}>Nothing was attached to this work. Check the description and stage flow instead.</p>}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: '50vh', overflowY: 'auto' }}>
+            <div className="pick-list">
               {(linksPopup.items ?? []).map((d: any) => (
-                <a key={d.id} href={d.url} target="_blank" rel="noopener noreferrer" style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 12px', borderRadius: 8, border: '1px solid var(--border)', color: 'var(--ink)', textDecoration: 'none', fontSize: 13 }}>
+                <a key={d.id} href={d.url} target="_blank" rel="noopener noreferrer" className="pick">
                   {d.type === 'file' ? <Paperclip size={13} color="var(--ink-muted)" /> : <Link2 size={13} color="var(--ink-muted)" />}
                   <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.name || d.url}</span>
                   <ExternalLink size={12} color="var(--ink-muted)" />
                 </a>
               ))}
             </div>
-            <p style={{ fontSize: 11, color: 'var(--ink-muted)', margin: '10px 0 0' }}>Your review timer is running.</p>
-            <button className="btn-primary" style={{ marginTop: 12, width: '100%' ,textAlign:"center"}} onClick={() => setLinksPopup(null)}>Close</button>
-          </div>
-        </div>,
+        </Modal>,
         document.body,
       )}
     </>

@@ -1,3 +1,5 @@
+import PageIcon from '../../components/Layout/PageIcon';
+import { confirmBox } from '../../components/UI/dialogs';
 import { useEffect, useRef, useState } from 'react';
 import Layout from '../../components/Layout/Layout';
 import { xlr8Api, categoriesApi } from '../../services/api';
@@ -65,7 +67,7 @@ export default function TicketTypes() {
   };
 
   const deleteCategory = async (id: number, name: string) => {
-    if (!confirm(`Delete category "${name}"?`)) return;
+    if (!(await confirmBox(`Delete category "${name}"?`))) return;
     await categoriesApi.delete(id);
     reloadCategories();
   };
@@ -111,7 +113,7 @@ export default function TicketTypes() {
   };
 
   const del = async (id: number) => {
-    if (!confirm('Delete this ticket type?')) return;
+    if (!(await confirmBox('Delete this ticket type?'))) return;
     await xlr8Api.deleteTicketType(id); load();
   };
 
@@ -120,8 +122,9 @@ export default function TicketTypes() {
     return (
       <Layout>
         <div className="page-wrap">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-            <button className="btn-ghost" style={{ padding: '6px 10px' }} onClick={() => setView('list')}>
+          <div className="page-head page-head--back">
+            <PageIcon />
+            <button className="btn-ghost" aria-label="Back" style={{ padding: '6px 10px' }} onClick={() => setView('list')}>
               <RiArrowLeftLine />
             </button>
             <div>
@@ -137,20 +140,20 @@ export default function TicketTypes() {
                 <div
                   key={tpl.name}
                   onClick={() => pickTemplate(tpl)}
-                  style={{ border: '1.5px solid var(--sand-border)', borderRadius: 12, padding: '16px', cursor: 'pointer', background: 'var(--surface)', transition: 'border-color 0.15s, box-shadow 0.15s' }}
-                  onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = '#000000ff'; (e.currentTarget as HTMLElement).style.boxShadow = '0 0 0 3px rgba(37,99,235,0.08)'; }}
+                  style={{ border: '1px solid var(--sand-border)', borderRadius: 12, padding: '16px', cursor: 'pointer', background: 'var(--surface)', transition: 'border-color 0.15s, box-shadow 0.15s' }}
+                  onMouseEnter={e => { (e.currentTarget as HTMLElement).style.borderColor = '#000000ff'; (e.currentTarget as HTMLElement).style.boxShadow = '0 0 0 3px rgba(0,0,0,0.08)'; }}
                   onMouseLeave={e => { (e.currentTarget as HTMLElement).style.borderColor = 'var(--sand-border)'; (e.currentTarget as HTMLElement).style.boxShadow = 'none'; }}
                 >
                   <div style={{ fontSize: 28, marginBottom: 8, color: 'var( #000000ff)' }}><tpl.icon /></div>
                   <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)', marginBottom: 8 }}>{tpl.name}</div>
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
                     {stages.map((s, i) => (
-                      <span key={i} style={{ background: 'var(--surface-raised, #f4f4f4)', borderRadius: 4, padding: '2px 7px', fontSize: 11, fontWeight: 600, color: 'var(--ink-muted)' }}>
+                      <span key={i} style={{ background: 'var(--surface-raised, #f2f2f2)', borderRadius: 8, padding: '2px 7px', fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)' }}>
                         {i + 1}. {s.category_name}
                       </span>
                     ))}
                     {stages.length === 0 && tpl.stages.map((s, i) => (
-                      <span key={i} style={{ background: 'var(--surface-raised, #f4f4f4)', borderRadius: 4, padding: '2px 7px', fontSize: 11, fontWeight: 600, color: 'var(--ink-muted)' }}>
+                      <span key={i} style={{ background: 'var(--surface-raised, #f2f2f2)', borderRadius: 8, padding: '2px 7px', fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)' }}>
                         {i + 1}. {s}
                       </span>
                     ))}
@@ -160,7 +163,7 @@ export default function TicketTypes() {
             })}
           </div>
 
-          <button className="btn-ghost" style={{ fontSize: 13 }} onClick={() => {
+          <button className="btn-secondary" onClick={() => {
             setForm({ name: '', stages: [], final_approval: { ...DEFAULT_FA }, checklist: [] });
             setEditing(null);
             setView('form');
@@ -177,8 +180,9 @@ export default function TicketTypes() {
     return (
       <Layout>
         <div className="page-wrap" style={{ maxWidth: 560 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
-            <button className="btn-ghost" style={{ padding: '6px 10px' }} onClick={close}><RiArrowLeftLine /></button>
+          <div className="page-head page-head--back">
+            <PageIcon />
+            <button className="btn-ghost" aria-label="Back" style={{ padding: '6px 10px' }} onClick={close}><RiArrowLeftLine /></button>
             <h2 className="page-title">{editing ? 'Edit Ticket Type' : 'New Ticket Type'}</h2>
           </div>
 
@@ -196,11 +200,11 @@ export default function TicketTypes() {
             <p style={{ fontSize: 12, color: 'var(--ink-muted)', margin: '-8px 0 0' }}>Use <b>Checklist</b> on a stage to give only that stage's person their own list.</p>
 
             {form.checklist.some(i => i.text?.trim()) && (
-              <div style={{ border: '1px solid #fcd34d', background: '#fffbeb', borderRadius: 8, padding: '10px 12px', fontSize: 12 }}>
+              <div style={{ border: '1px solid #ffdd00', background: '#f2f2f2', borderRadius: 8, padding: '10px 12px', fontSize: 12 }}>
                 <b>Old shared checklist</b> — every stage's person gets these items:
                 <ul style={{ margin: '6px 0 8px', paddingLeft: 18 }}>{form.checklist.filter(i => i.text?.trim()).map((i, k) => <li key={k}>{i.text}</li>)}</ul>
                 Move each item into the stage it belongs to, then
-                <button type="button" className="btn-ghost" style={{ fontSize: 12, padding: '2px 8px', marginLeft: 6, color: 'var(--red)' }}
+                <button type="button" style={{ marginLeft: 6, color: 'var(--red)', textDecoration: 'underline' }}
                   onClick={() => setForm(f => ({ ...f, checklist: [] }))}>remove the shared list</button>
               </div>
             )}
@@ -241,7 +245,8 @@ export default function TicketTypes() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24 }}>
+        <div className="page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title">Ticket Types</h2>
             <p className="page-subtitle">XLR8 ticket workflows — click a type to edit its stages</p>
@@ -262,7 +267,7 @@ export default function TicketTypes() {
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
                     {t.stages.map((s, i) => (
                       <span key={i} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-                        <span className="badge" style={{ background: 'var(--surface-2)', color: 'var(--ink)', fontSize: 11 }}>
+                        <span className="badge" style={{ background: 'var(--surface-2)', color: 'var(--ink)', fontSize: 12 }}>
                           {i + 1}. {s.type === 'admin' ? 'Admin Review' : s.category_name}
                         </span>
                         {i < t.stages.length - 1 && <span style={{ color: 'var(--ink-muted)', fontSize: 12 }}>→</span>}
@@ -270,7 +275,7 @@ export default function TicketTypes() {
                     ))}
                     {t.stages.length === 0 && <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>No stages</span>}
                     <span style={{ color: 'var(--ink-muted)', fontSize: 12 }}>→</span>
-                    <span className="badge" style={{ background: 'var(--surface-2)', color: 'var(--ink-muted)', fontSize: 11 }}>
+                    <span className="badge" style={{ background: 'var(--surface-2)', color: 'var(--ink-muted)', fontSize: 12 }}>
                       {t.final_approval?.adminRequired ? 'Admin' : ''}
                       {t.final_approval?.clientOptional ? ' → Client' : ''}
                       {!t.final_approval?.adminRequired && !t.final_approval?.clientOptional ? 'Done' : ''}
@@ -302,8 +307,8 @@ export default function TicketTypes() {
                     <input className="form-input" style={{ flex: 1, marginBottom: 0 }} value={editingCat.name} autoFocus
                       onChange={e => setEditingCat({ ...editingCat, name: e.target.value })}
                       onKeyDown={e => { if (e.key === 'Enter') saveCatEdit(); if (e.key === 'Escape') setEditingCat(null); }} />
-                    <button className="btn-primary" style={{ padding: '4px 12px', fontSize: 12 }} onClick={saveCatEdit}>Save</button>
-                    <button className="btn-ghost" style={{ padding: '4px 10px', fontSize: 12 }} onClick={() => setEditingCat(null)}>Cancel</button>
+                    <button className="btn-primary btn-sm" onClick={saveCatEdit}>Save</button>
+                    <button className="btn-secondary btn-sm" onClick={() => setEditingCat(null)}>Cancel</button>
                   </>
                 ) : (
                   <>
@@ -319,7 +324,7 @@ export default function TicketTypes() {
             <input className="form-input" style={{ flex: 1, marginBottom: 0 }} placeholder="New category name (e.g. Manager)" value={newCatName}
               onChange={e => setNewCatName(e.target.value)}
               onKeyDown={e => { if (e.key === 'Enter') addCategory(); }} />
-            <button className="btn-primary" style={{ padding: '8px 16px', fontSize: 13 }} onClick={addCategory} disabled={!newCatName.trim()}>
+            <button className="btn-primary" onClick={addCategory} disabled={!newCatName.trim()}>
               <RiAddLine style={{ marginRight: 4 }} />Add
             </button>
           </div>

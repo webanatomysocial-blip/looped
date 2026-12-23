@@ -1,22 +1,29 @@
 // Public careers pages: open jobs, a job with its application form, and the candidate's tracking page.
 // No Loop login: candidates reach their own application only through the private link they get when applying.
 // The flow: apply → the short video interview straight away → our review → final interview → shortlisted.
-import { useEffect, useMemo, useState } from 'react';
+import { confirmBox } from '../components/UI/dialogs';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { careersApi } from '../services/api';
+import { Banknote, Briefcase, Building2, Check, FileText, GraduationCap, ListChecks, Sparkles, Upload, User, Video } from 'lucide-react';
+import Knot from '../components/Brand/Knot';
+import wa from '../assets/WA.png';
+import { calm, gsap } from '../components/Brand/motion';
 import '../css/pages/Recruitment.css';
 import { msg } from './CareerInterview';
 
-export function CareersShell({ children, wide }: { children: React.ReactNode; wide?: boolean }) {
+export function CareersShell({ children, wide, hero }: { children: React.ReactNode; wide?: boolean; hero?: React.ReactNode }) {
   return (
     <div className="careers">
-      <header className="careers-bar">
-        <div className="careers-bar__in">
-          <Link to="/careers" className="careers-brand"><img src="/fav.png" alt="" /><span>Loooped <b>Careers</b></span></Link>
+      <header className={`careers-top${hero ? '' : ' careers-top--plain'}`}>
+        <div className="careers-top__in">
+          <Link to="/careers" className="careers-brand"><Knot size={38} colors={['#fff', '#ffdd00', '#878787']} /><span>Loooped <b>Careers</b></span></Link>
+          {hero && <img className="careers-wa" src={wa} alt="Web Anatomy" />}
+          {hero}
         </div>
       </header>
       <main className={`careers-main ${wide ? 'careers-main--wide' : ''}`}>{children}</main>
-      <footer className="careers-foot">© Loooped · Your details are used only for this recruitment process.</footer>
+      <footer className="careers-foot">© Loooped by WebAnatomy.</footer>
     </div>
   );
 }
@@ -54,19 +61,24 @@ const HOW = [['1', 'Apply', 'A short form and your resume.'], ['2', 'Video inter
 export default function Careers() {
   const [jobs, setJobs] = useState<any[] | null>(null);
   const [q, setQ] = useState(''); const [dept, setDept] = useState(''); const [type, setType] = useState('');
+  const hero = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (calm()) return;
+    const ctx = gsap.context(() => { gsap.from('h1, p, .careers-how > div', { y: 26, opacity: 0, duration: 0.6, stagger: 0.08, ease: 'power3.out', clearProps: 'transform,opacity' }); }, hero);
+    return () => ctx.revert();
+  }, []);
   useEffect(() => { careersApi.jobs().then((r) => setJobs(r.data)).catch(() => setJobs([])); }, []);
   const depts = useMemo(() => [...new Set((jobs ?? []).map((j) => j.department).filter(Boolean))].sort(), [jobs]);
   const types = useMemo(() => [...new Set((jobs ?? []).map((j) => j.employment_type).filter(Boolean))].sort(), [jobs]);
   const shown = (jobs ?? []).filter((j) => (!dept || j.department === dept) && (!type || j.employment_type === type)
     && (!q || `${j.title} ${j.department ?? ''} ${j.location ?? ''} ${j.skills ?? ''}`.toLowerCase().includes(q.toLowerCase())));
   return (
-    <CareersShell wide>
-      <section className="careers-hero">
-        <h1>Join our team</h1>
+    <CareersShell wide hero={
+      <section className="careers-hero" ref={hero}>
+        <h1>Join our <em>team.</em></h1>
         <p>Find a role that fits you and apply in a few minutes.</p>
         <div className="careers-how">{HOW.map(([n, t, d]) => <div key={n}><i>{n}</i><b>{t}</b><span>{d}</span></div>)}</div>
-      </section>
-      <LostLink />
+      </section>}>
       <div className="careers-search">
         <input className="form-input" placeholder="Search by role, skill or location" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search jobs" />
         <select className="form-input" value={dept} onChange={(e) => setDept(e.target.value)} aria-label="Department"><option value="">All departments</option>{depts.map((d) => <option key={d}>{d}</option>)}</select>
@@ -85,6 +97,7 @@ export default function Careers() {
           ))}
         </div>
       </>)}
+      <LostLink />
     </CareersShell>
   );
 }
@@ -121,56 +134,93 @@ export function CareerJob() {
   };
   if (missing) return <CareersProblem text="This job is no longer open." />;
   if (!job) return <CareersShell><div className="rec-empty">Loading…</div></CareersShell>;
-  const block = (title: string, text?: string) => text ? <section className="careers-block"><h3>{title}</h3><p className="careers-text">{text}</p></section> : null;
+  // Several lines read as a list with ticks; a single line stays a sentence
+  const block = (Icon: typeof User, title: string, text?: string) => {
+    const lines = String(text ?? '').split('\n').map((l) => l.replace(/^\s*[-•*]\s+/, '').trim()).filter(Boolean);
+    return lines.length > 0 && <section className="rec-card careers-part">
+      <h3><i><Icon size={20} /></i>{title}</h3>
+      {lines.length > 1 ? <ul>{lines.map((l, i) => <li key={i}><Check size={16} aria-hidden />{l}</li>)}</ul> : <p>{lines[0]}</p>}
+    </section>;
+  };
   return (
-    <CareersShell wide>
-      <Link to="/careers" className="careers-back">← All jobs</Link>
+    <CareersShell wide hero={
+      <section className="careers-hero careers-hero--job">
+        <Link to="/careers" className="careers-back">← All jobs</Link>
+        <h1>{job.title}</h1>
+        <Pills j={job} />
+        <p className="careers-sub">{job.vacancies} opening{job.vacancies > 1 ? 's' : ''}{job.deadline ? ` · Apply by ${job.deadline}` : ''}</p>
+      </section>}>
       <div className="careers-job-page">
-        <article className="rec-card careers-detail">
-          <h1>{job.title}</h1>
-          <Pills j={job} />
-          <p className="careers-sub">{job.vacancies} opening{job.vacancies > 1 ? 's' : ''}{job.deadline ? ` · Apply by ${job.deadline}` : ''}</p>
-          {block('About the role', job.description)}{block('Responsibilities', job.responsibilities)}{block('Qualifications', job.qualifications)}{block('Skills', job.skills)}
-          <section className="careers-block">
+        <div className="careers-about">
+          {block(Briefcase, 'About the role', job.description)}{block(ListChecks, 'Responsibilities', job.responsibilities)}{block(GraduationCap, 'Qualifications', job.qualifications)}{block(Sparkles, 'Skills', job.skills)}
+          <section className="careers-next">
             <h3>How it works</h3>
             <ol className="careers-steps2">
               {HOW.map(([n, t, d]) => <li key={n}><i>{n}</i><div><b>{t}</b><span>{d}</span></div></li>)}
             </ol>
           </section>
-        </article>
+        </div>
         <form className="rec-card careers-form" onSubmit={submit}>
-          <h2>Apply for this job</h2>
-          <p className="careers-note">After you submit, a short <b>video interview</b> starts right away. Keep your camera and microphone ready; each question has a short time limit.</p>
-          <div className="careers-fields">
-            <div className="rec-field"><label>Full name *</label><input className="form-input" required maxLength={120} value={f.name} onChange={set('name')} autoComplete="name" /></div>
-            <div className="rec-field"><label>Email *</label><input className="form-input" type="email" required maxLength={190} value={f.email} onChange={set('email')} autoComplete="email" /></div>
-            <div className="rec-field"><label>Phone *</label><input className="form-input" type="tel" required maxLength={20} value={f.phone} onChange={set('phone')} autoComplete="tel" /></div>
-            <div className="rec-field"><label>Relevant experience (years) *</label><input className="form-input" type="number" min="0" max="60" step="0.5" required value={f.experience_years} onChange={set('experience_years')} /></div>
-            <div className="rec-field"><label>Current CTC *</label><input className="form-input" required maxLength={60} placeholder="e.g. 4.5 LPA" value={f.current_ctc} onChange={set('current_ctc')} /></div>
-            <div className="rec-field"><label>Expected CTC *</label><input className="form-input" required maxLength={60} placeholder="e.g. 6 LPA" value={f.expected_ctc} onChange={set('expected_ctc')} /></div>
-            <div className="rec-field"><label>Preferred interview mode *</label><select className="form-input" required value={f.interview_mode} onChange={set('interview_mode')}><option value="">Choose…</option><option value="walkin">Walk-in (at our office)</option><option value="online">Online (video call)</option></select></div>
-            <div className="rec-field"><label>Current location</label><input className="form-input" maxLength={120} value={f.location} onChange={set('location')} /></div>
-            <div className="rec-field"><label>Highest qualification</label><input className="form-input" maxLength={200} value={f.education} onChange={set('education')} /></div>
-            <div className="rec-field"><label>Current / previous company</label><input className="form-input" maxLength={160} value={f.company} onChange={set('company')} /></div>
-            <div className="rec-field rec-field--full"><label>Relevant skills</label><textarea className="form-input" rows={3} maxLength={2000} value={f.skills} onChange={set('skills')} /></div>
-            <div className="rec-field rec-field--full">
-              <label>Resume * <span className="rec-muted">PDF, DOC or DOCX · up to 5 MB</span></label>
-              <label className={`careers-file ${file ? 'careers-file--on' : ''}`}>
-                <input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-                <span>{file ? file.name : 'Choose a file…'}</span>
-              </label>
+          <header>
+            <h2>Apply for this job</h2>
+            <p><Video size={20} aria-hidden /><span>After you submit, a short <b>video interview</b> starts right away. Keep your camera and microphone ready; each question has a short time limit.</span></p>
+          </header>
+          <fieldset>
+            <legend><User size={17} aria-hidden />About you</legend>
+            <div className="careers-fields">
+              <div className="rec-field"><label>Full name *</label><input className="form-input" required maxLength={120} value={f.name} onChange={set('name')} autoComplete="name" /></div>
+              <div className="rec-field"><label>Email *</label><input className="form-input" type="email" required maxLength={190} value={f.email} onChange={set('email')} autoComplete="email" /></div>
+              <div className="rec-field"><label>Phone *</label><input className="form-input" type="tel" required maxLength={20} value={f.phone} onChange={set('phone')} autoComplete="tel" /></div>
+              <div className="rec-field"><label>Current location</label><input className="form-input" maxLength={120} value={f.location} onChange={set('location')} /></div>
             </div>
-            {job.needs_portfolio && <div className="rec-field rec-field--full">
-              <label>Show your portfolio * <span className="rec-muted">a link (Behance, Dribbble, Drive…) or a PDF up to 10 MB</span></label>
-              <input className="form-input" type="url" maxLength={500} placeholder="https://" value={portfolioUrl} onChange={(e) => setPortfolioUrl(e.target.value)} aria-label="Portfolio link" />
-              <label className={`careers-file ${portfolio ? 'careers-file--on' : ''}`} style={{ marginTop: 8 }}>
-                <input type="file" accept=".pdf" onChange={(e) => setPortfolio(e.target.files?.[0] ?? null)} />
-                <span>{portfolio ? portfolio.name : 'Or upload a PDF…'}</span>
-              </label>
-            </div>}
-            {/* left empty by people; filled by bots */}
-            <input id="rec-hp" name="website" tabIndex={-1} autoComplete="off" style={{ position: 'absolute', left: -9999, width: 1, height: 1 }} aria-hidden="true" />
-          </div>
+          </fieldset>
+          <fieldset>
+            <legend><Building2 size={17} aria-hidden />Your experience</legend>
+            <div className="careers-fields">
+              <div className="rec-field"><label>Relevant experience (years) *</label><input className="form-input" type="number" min="0" max="60" step="0.5" required value={f.experience_years} onChange={set('experience_years')} /></div>
+              <div className="rec-field"><label>Current / previous company</label><input className="form-input" maxLength={160} value={f.company} onChange={set('company')} /></div>
+              <div className="rec-field rec-field--full"><label>Highest qualification</label><input className="form-input" maxLength={200} value={f.education} onChange={set('education')} /></div>
+              <div className="rec-field rec-field--full"><label>Relevant skills</label><textarea className="form-input" rows={3} maxLength={2000} value={f.skills} onChange={set('skills')} /></div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend><Banknote size={17} aria-hidden />Salary and interview</legend>
+            <div className="careers-fields">
+              <div className="rec-field"><label>Current CTC *</label><input className="form-input" required maxLength={60} placeholder="e.g. 4.5 LPA" value={f.current_ctc} onChange={set('current_ctc')} /></div>
+              <div className="rec-field"><label>Expected CTC *</label><input className="form-input" required maxLength={60} placeholder="e.g. 6 LPA" value={f.expected_ctc} onChange={set('expected_ctc')} /></div>
+              <div className="rec-field rec-field--full" role="radiogroup" aria-label="Preferred interview mode"><label>Preferred interview mode *</label>
+                <div className="careers-modes">
+                  {[['walkin', 'Walk-in', 'At our office'], ['online', 'Online', 'Video call']].map(([v, t, d]) => (
+                    <label key={v}><input type="radio" name="interview_mode" required value={v} checked={f.interview_mode === v} onChange={set('interview_mode')} /><b>{t}</b><span>{d}</span></label>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend><FileText size={17} aria-hidden />{job.needs_portfolio ? 'Resume and portfolio' : 'Resume'}</legend>
+            <div className="careers-fields">
+              <div className="rec-field rec-field--full">
+                <label>Resume * <span className="rec-muted">PDF, DOC or DOCX · up to 5 MB</span></label>
+                <label className={`careers-file ${file ? 'careers-file--on' : ''}`}>
+                  <input type="file" accept=".pdf,.doc,.docx" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+                  <i>{file ? <Check size={20} /> : <Upload size={20} />}</i>
+                  <span>{file ? file.name : 'Choose your resume'}</span>
+                </label>
+              </div>
+              {job.needs_portfolio && <div className="rec-field rec-field--full">
+                <label>Show your portfolio * <span className="rec-muted">a link (Behance, Dribbble, Drive…) or a PDF up to 10 MB</span></label>
+                <input className="form-input" type="url" maxLength={500} placeholder="https://" value={portfolioUrl} onChange={(e) => setPortfolioUrl(e.target.value)} aria-label="Portfolio link" />
+                <label className={`careers-file ${portfolio ? 'careers-file--on' : ''}`} style={{ marginTop: 8 }}>
+                  <input type="file" accept=".pdf" onChange={(e) => setPortfolio(e.target.files?.[0] ?? null)} />
+                  <i>{portfolio ? <Check size={20} /> : <Upload size={20} />}</i>
+                  <span>{portfolio ? portfolio.name : 'Or upload a PDF'}</span>
+                </label>
+              </div>}
+              {/* left empty by people; filled by bots */}
+              <input id="rec-hp" name="website" tabIndex={-1} autoComplete="off" style={{ position: 'absolute', left: -9999, width: 1, height: 1 }} aria-hidden="true" />
+            </div>
+          </fieldset>
           {error && <p className="rec-error" role="alert">{error}</p>}
           <button className="btn-primary careers-submit" disabled={busy}>{busy ? 'Submitting…' : 'Submit & start the video interview'}</button>
           <p className="rec-muted" style={{ margin: 0, fontSize: 12 }}>Your details are used only for this recruitment process.</p>
@@ -198,7 +248,7 @@ export function CareerTrack() {
     try { const r = await careersApi.interviewLink(token!); nav(`/careers/interview/${r.data.token}`, { state: { track: token, ref: a?.ref } }); } catch (e) { alert(err(e)); }
   };
   const withdraw = async () => {
-    if (!confirm('Withdraw your application?\n\nPlease note: after withdrawing, you cannot apply for this role again for the next 3 months. This cannot be undone.\n\nFor any issue, contact webanatomysocial@gmail.com.')) return;
+    if (!(await confirmBox('Withdraw your application?\n\nPlease note: after withdrawing, you cannot apply for this role again for the next 3 months. This cannot be undone.\n\nFor any issue, contact webanatomysocial@gmail.com.'))) return;
     try { setA((await careersApi.withdraw(token!)).data); } catch (e) { alert(err(e)); }
   };
   if (error) return <CareersProblem text={error} />;
@@ -294,8 +344,8 @@ function LostLink() {
     try { setDone((await careersApi.resendInterviewLink(email)).data.message); } catch (x) { alert(err(x)); } finally { setBusy(false); }
   };
   return (
-    <details className="rec-card" style={{ margin: '16px 0', padding: '12px 16px' }}>
-      <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Already applied? Lost your video interview link?</summary>
+    <details className="rec-card careers-lost">
+      <summary>Already applied? Lost your video interview link?</summary>
       {done ? <p className="careers-text">{done}</p> : (
         <form onSubmit={submit} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
           <input className="form-input" type="email" required placeholder="The email you applied with" value={email} onChange={(e) => setEmail(e.target.value)} style={{ flex: '1 1 240px' }} aria-label="Email you applied with" />

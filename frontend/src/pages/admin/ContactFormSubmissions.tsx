@@ -1,6 +1,8 @@
+import PageIcon from '../../components/Layout/PageIcon';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import Layout from '../../components/Layout/Layout';
+import Modal from '../../components/UI/Modal';
 import Breadcrumb from '../../components/ContactForms/Breadcrumb';
 import { contactFormsApi } from '../../services/api';
 import '../../css/pages/ContactForms.css';
@@ -120,11 +122,12 @@ export default function ContactFormSubmissions() {
           { label: 'Submissions' },
         ]} />
 
-        <div className="cf-header">
+        <div className="cf-header page-head">
+          <PageIcon />
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <h1>Submissions</h1>
             {unreadCount > 0 && (
-              <span style={{ background: 'var(--red)', color: '#fff', borderRadius: 99, fontSize: 11, fontWeight: 700, padding: '2px 8px' }}>
+              <span style={{ background: 'var(--red)', color: '#fff', borderRadius: 99, fontSize: 12, fontWeight: 700, padding: '2px 8px' }}>
                 {unreadCount} new
               </span>
             )}
@@ -160,7 +163,7 @@ export default function ContactFormSubmissions() {
         </div>
 
         {loading ? (
-          <p className="cf-empty">Loading…</p>
+          <p className="cf-empty is-loading">Loading…</p>
         ) : filtered.length === 0 ? (
           <p className="cf-empty">No submissions match these filters.</p>
         ) : (
@@ -195,8 +198,8 @@ export default function ContactFormSubmissions() {
                       <td style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(s.created_at)}</td>
                       <td onClick={(e) => e.stopPropagation()}>
                         <button
-                          className="btn-ghost"
-                          style={{ fontSize: 11, padding: '3px 8px' }}
+                         
+                          className="btn-secondary btn-sm"
                           onClick={() => markRead(s, !s.read)}
                         >
                           {s.read ? 'Mark unread' : 'Mark read'}
@@ -221,27 +224,21 @@ export default function ContactFormSubmissions() {
 
       {/* Submission detail modal */}
       {detail && (
-        <div className="modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setDetail(null); }}>
-          <div className="modal" style={{ width: '100%', maxWidth: 560, maxHeight: '85vh', display: 'flex', flexDirection: 'column' }}>
-            <div className="modal-header" style={{ flexShrink: 0 }}>
-              <div>
-                <h3 className="modal-title">{detail.form_name}</h3>
-                <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
-                  {fmtDateTime(detail.created_at)}
-                </p>
-              </div>
-              <button className="modal-close" onClick={() => setDetail(null)}>✕</button>
-            </div>
-            <div style={{ overflowY: 'auto', padding: '16px 24px', flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <Modal title={detail.form_name} note={fmtDateTime(detail.created_at)} onClose={() => setDetail(null)}
+          footer={<>
+            <button className="btn-secondary" onClick={() => markRead(detail, !detail.read)}>{detail.read ? 'Mark as unread' : 'Mark as read'}</button>
+            <button className="btn-primary" onClick={() => setDetail(null)}>Close</button>
+          </>}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
               {Object.entries(detail.data).map(([key, value]) => (
                 <div key={key}>
-                  <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ink-muted)', marginBottom: 3 }}>{key}</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 3 }}>{key}</div>
                   <div style={{ fontSize: 14, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{value || <em style={{ color: 'var(--ink-muted)' }}>—</em>}</div>
                 </div>
               ))}
               {detail.files?.length > 0 && (
                 <div>
-                  <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--ink-muted)', marginBottom: 6 }}>Attachments</div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ink-muted)', marginBottom: 6 }}>Attachments</div>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                     {detail.files.map((f) => (
                       <a
@@ -258,14 +255,7 @@ export default function ContactFormSubmissions() {
                 </div>
               )}
             </div>
-            <div style={{ padding: '12px 24px', borderTop: '1px solid var(--border)', display: 'flex', gap: 8, flexShrink: 0 }}>
-              <button className="btn-secondary" onClick={() => markRead(detail, !detail.read)}>
-                {detail.read ? 'Mark as Unread' : 'Mark as Read'}
-              </button>
-              <button className="btn-ghost" onClick={() => setDetail(null)}>Close</button>
-            </div>
-          </div>
-        </div>
+        </Modal>
       )}
     </Layout>
   );

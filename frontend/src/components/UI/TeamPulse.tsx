@@ -58,8 +58,8 @@ export default function TeamPulse() {
     <section className="tp card">
       <header className="tp-head">
         <div><h3>Team pulse</h3><span>{data?.people ? `${rows.length} ${rows.length === 1 ? 'person' : 'people'}` : ''}</span></div>
-        <div className="tp-per" role="group" aria-label="Period">
-          {(Object.keys(PERIODS) as Per[]).map((k) => <button key={k} type="button" className={per === k ? 'on' : ''} aria-pressed={per === k} onClick={() => setPer(k)}>{PERIODS[k]}</button>)}
+        <div className="filter-bar" role="group" aria-label="Period">
+          {(Object.keys(PERIODS) as Per[]).map((k) => <button key={k} type="button" className={`filter-tab${per === k ? ' active' : ''}`} aria-pressed={per === k} onClick={() => setPer(k)}>{PERIODS[k]}</button>)}
         </div>
       </header>
       {err ? <p className="tp-msg tp-err" role="alert">{err}</p> : !data ? <p className="tp-msg">Loading…</p> : <>

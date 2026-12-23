@@ -1,6 +1,7 @@
 // Recruitment dashboard for admins and managers: overview, job openings, applications (review, interview, evaluation,
 // scheduling), the common HR question bank and settings. What each person may approve is decided by the server;
 // the buttons shown follow its answer ("can").
+import PageIcon from '../components/Layout/PageIcon';
 import { fmtDateTime } from '../utils/date';
 import { fmtDay } from './Careers';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -167,7 +168,7 @@ export function Recording({ parts }: { parts: { segment: number; url: string; au
       {cur.audio_url && <audio key={cur.audio_url} ref={sound} src={cur.audio_url} preload="auto" />}
       {parts.length > 1 && <div className="rec-actions" style={{ marginTop: 6 }}>
         <span className="rec-muted">Part {i + 1} of {parts.length} · plays on by itself</span>
-        {parts.map((p, n) => <button key={p.segment} className={`rec-tab ${n === i ? 'rec-tab--on' : ''}`} style={{ padding: '3px 10px' }} onClick={() => { auto.current = true; setI(n); }}>{n + 1}</button>)}
+        {parts.map((p, n) => <button key={p.segment} className={`filter-tab${n === i ? ' active' : ''}`} style={{ padding: '3px 10px' }} onClick={() => { auto.current = true; setI(n); }}>{n + 1}</button>)}
       </div>}
     </div>
   );
@@ -232,12 +233,13 @@ export default function Recruitment() {
   const tabs: [Tab, string][] = [['applications', 'Candidates'], ['openings', 'Openings'], ['questions', 'Question Bank'], ...(user?.role === 'admin' ? [['settings', 'Settings'] as [Tab, string]] : [])];
   return (
     <Layout>
-      <div className="rec-page">
-        <div className="rec-head">
-          <div><h1>Recruitment</h1><p>Openings, applications, interviews and hiring decisions</p></div>
+      <div className="page-wrap rec-page">
+        <div className="page-head">
+          <PageIcon />
+          <div><h1 className="page-title">Recruitment</h1><p className="page-subtitle">Openings, applications, interviews and hiring decisions</p></div>
           <a className="btn-secondary" href="/careers" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none' }}>Open careers page ↗</a>
         </div>
-        <div className="rec-tabs">{tabs.map(([k, l]) => <button key={k} className={`rec-tab ${tab === k ? 'rec-tab--on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</div>
+        <div className="filter-bar rec-tabs">{tabs.map(([k, l]) => <button key={k} className={`filter-tab${tab === k ? ' active' : ''}`} onClick={() => setTab(k)}>{l}</button>)}</div>
         {tab === 'openings' && <Openings jobs={jobs} departments={departments} reload={loadRefs} />}
         {tab === 'applications' && <Applications jobs={jobs} departments={departments} queue={queue} setQueue={setQueue} />}
         {tab === 'questions' && <Questions departments={departments} />}
@@ -381,8 +383,8 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
         const n = countOf(k, st);
         if (k === 'new' && !n && queue !== 'new') return null;
         return (
-          <button key={k} role="tab" aria-selected={queue === k} className={`rec-stage ${queue === k ? 'rec-stage--on' : ''} ${k === 'action' && n ? 'rec-stage--due' : ''}`} onClick={() => setQueue(k)}>
-            {label}{n !== null && <b>{n}</b>}
+          <button key={k} role="tab" aria-selected={queue === k} className={`rec-stage ${queue === k ? 'rec-stage--on' : ''}`} onClick={() => setQueue(k)}>
+            <b>{n ?? '–'}</b><span>{label}</span>
           </button>
         );
       })}
@@ -417,7 +419,7 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
       return (
         <div className="rec-todo-card">
           <div className="rec-todo-tabs" role="tablist">
-            {shown.map((g) => <button key={g.key} role="tab" aria-selected={g.key === cur.key} className={`rec-todo-tab ${g.key === cur.key ? 'rec-todo-tab--on' : ''}`} onClick={() => setTodo(g.key)}>{g.label}<b>{g.rows.length}</b></button>)}
+            {shown.map((g) => <button key={g.key} role="tab" aria-selected={g.key === cur.key} className={`filter-tab${g.key === cur.key ? ' active' : ''}`} onClick={() => setTodo(g.key)}>{g.label}<span className="filter-tab__count">{g.rows.length}</span></button>)}
           </div>
           {cur.rows.map((r) => {
             const Icon = cur.icon; const n = nextStep(r, isAdmin);
@@ -428,7 +430,7 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
                   <div className="rec-todo-name">{r.name}</div>
                   <div className="rec-todo-sub"><span>{r.job_title}{roleClosed(r)}</span><span>{r.ref}</span><span>{Number(r.experience_years)} yrs</span><span>Applied {fmtDay(r.created_at)}</span>{n.tone === 'muted' && <span>{n.text}</span>}</div>
                 </div>
-                <button className="rec-todo-btn" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{cur.button}</button>
+                <button className="btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); setOpen(r.id); }}>{cur.button}</button>
               </div>
             );
           })}
@@ -645,7 +647,7 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
   // Opens where the work is: the video while it is reviewed, the final interview once it is approved
   const askedReschedule = (a.reschedule_requests ?? []).some((r: any) => r.status === 'pending') || (a.interview_issues ?? []).some((i: any) => i.open);
   const view = tab || (askedReschedule || ['prelim_approved', 'final_scheduled', 'final_completed'].includes(a.status) ? 'final' : a.interview?.status === 'submitted' && !['selected', 'rejected', 'withdrawn'].includes(a.status) ? 'interview' : 'profile');
-  const nextLabel = ['final_completed', 'final_scheduled'].includes(a.status) ? 'Shortlist candidate (final decision)' : user?.role === 'admin' ? (['applied', 'under_review', 'interview_review'].includes(a.status) ? 'Approve (admin decision)' : 'Approve') : 'Approve (recommend)';
+  const nextLabel = ['final_completed', 'final_scheduled'].includes(a.status) ? 'Shortlist candidate (final decision)' : user?.role === 'admin' ? (['applied', 'under_review', 'interview_review'].includes(a.status) ? 'Approve' : 'Approve') : 'Approve';
   return (
     <Drawer title={a.name} label={`${a.ref} · ${a.job?.title ?? ''}`} onClose={onClose}>
       <div className="drawer-body" style={{ overflowY: 'auto' }}>
@@ -682,8 +684,8 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
         {askedReschedule && view !== 'final' && (
           <div className="rec-resched"><b>{(a.interview_issues ?? []).some((i: any) => i.open) ? 'An interviewer reported a problem with the interview.' : 'The candidate asked to reschedule.'}</b> <button className="btn-primary" style={{ marginLeft: 8 }} onClick={() => setTab('final')}>Review it</button></div>
         )}
-        <div className="rec-tabs rec-dtabs">
-          {([['profile', 'Profile'], ['interview', 'Video interview'], ['final', 'Final interview'], ['history', 'History']] as const).map(([k, l]) => <button key={k} className={`rec-tab ${view === k ? 'rec-tab--on' : ''}`} onClick={() => setTab(k)}>{l}</button>)}
+        <div className="filter-bar rec-tabs rec-dtabs">
+          {([['profile', 'Profile'], ['interview', 'Video interview'], ['final', 'Final interview'], ['history', 'History']] as const).map(([k, l]) => <button key={k} className={`filter-tab${view === k ? ' active' : ''}`} onClick={() => setTab(k)}>{l}</button>)}
         </div>
         {view === 'profile' && <>
 
@@ -764,7 +766,7 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
                 <b>{i.label}</b> — reported by {i.user_name}{i.note ? <div style={{ fontSize: 13, marginTop: 2 }}>“{i.note}”</div> : null}
                 <div style={{ fontSize: 12, marginTop: 6, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span className="rec-muted">Change the time, cancel the interview, make the final decision, or:</span>
-                  <button className="btn-secondary" style={{ fontSize: 12, padding: '3px 10px' }} disabled={busy} onClick={async () => { setBusy(true); try { await api.resolveIssue(id, i.id); await load(); } catch (e) { notify(err(e), 'bad'); } finally { setBusy(false); } }}>Mark as handled</button>
+                  <button className="btn-secondary btn-sm" disabled={busy} onClick={async () => { setBusy(true); try { await api.resolveIssue(id, i.id); await load(); } catch (e) { notify(err(e), 'bad'); } finally { setBusy(false); } }}>Mark as handled</button>
                 </div>
               </div>
             ))}
@@ -979,7 +981,7 @@ function Questions({ departments }: { departments: any[] }) {
     for (const [id, el] of rowEls.current) {
       const dy = (before.current.get(id) ?? 0) - el.getBoundingClientRect().top;
       if (dy && !still) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
-      if (id === movedId.current) el.animate([{ backgroundColor: 'rgba(99,102,241,.18)' }, { backgroundColor: 'transparent' }], { duration: still ? 600 : 1200, easing: 'ease-out' });
+      if (id === movedId.current) el.animate([{ backgroundColor: 'rgba(0,0,0,.18)' }, { backgroundColor: 'transparent' }], { duration: still ? 600 : 1200, easing: 'ease-out' });
     }
     before.current = new Map();
   }, [orderKey]);
@@ -994,9 +996,9 @@ function Questions({ departments }: { departments: any[] }) {
   const roleName = roleId == null ? 'All roles' : departments.find((d) => d.id === roleId)?.name ?? 'Role';
   const showDiff = (qs ?? []).some((x: any) => x.difficulty);   // the Difficulty column only when some question has one
   return (<>
-    <div className="rec-tabs">
-      <button className={`rec-tab ${role === 'all' ? 'rec-tab--on' : ''}`} onClick={() => setRole('all')}>All roles <span className="rec-count">{count(null)}</span></button>
-      {departments.map((d) => <button key={d.id} className={`rec-tab ${role === String(d.id) ? 'rec-tab--on' : ''}`} onClick={() => setRole(String(d.id))}>{d.name} <span className="rec-count">{count(d.id)}</span></button>)}
+    <div className="filter-bar rec-tabs">
+      <button className={`filter-tab${role === 'all' ? ' active' : ''}`} onClick={() => setRole('all')}>All roles <span className="filter-tab__count">{count(null)}</span></button>
+      {departments.map((d) => <button key={d.id} className={`filter-tab${role === String(d.id) ? ' active' : ''}`} onClick={() => setRole(String(d.id))}>{d.name} <span className="filter-tab__count">{count(d.id)}</span></button>)}
     </div>
     <div className="rec-filters" style={{ justifyContent: 'space-between' }}>
       <span className="rec-muted">{roleId == null

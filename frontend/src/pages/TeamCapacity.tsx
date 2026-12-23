@@ -1,3 +1,5 @@
+import PageIcon from '../components/Layout/PageIcon';
+import { RollTime } from '../components/UI/Timer';
 import { useEffect, useState, useCallback } from 'react';
 import TaskViewDrawer from '../components/UI/TaskViewDrawer';
 import { RefreshCw } from 'lucide-react';
@@ -48,7 +50,7 @@ const fmtDur = (sec: number) => { const h = Math.floor(sec / 3600), m = Math.flo
 const hrs = (sec: number) => (sec < 3600 ? `${Math.round(sec / 60)}m` : `${(sec / 3600).toFixed(1)}h`);
 
 const roleColor = (role: string) =>
-  role === 'manager' ? '#7c3aed' : role === 'admin' ? 'var(--orange)' : 'var(--blue)';
+  role === 'manager' ? '#5a5a5a' : role === 'admin' ? 'var(--orange)' : 'var(--blue)';
 
 export default function TeamCapacityPage() {
   const { user } = useAuth();
@@ -163,12 +165,12 @@ export default function TeamCapacityPage() {
                                 {member.role}
                               </span>
                               {member.pod && (
-                                <span className="tc-role-chip" style={{ background: member.pod === 'pod1' ? '#e0f2fe' : '#fce7f3', color: member.pod === 'pod1' ? '#0369a1' : '#9d174d' }}>
+                                <span className="tc-role-chip" style={{ background: member.pod === 'pod1' ? '#eee' : '#f2f2f2', color: member.pod === 'pod1' ? '#000' : '#c62828' }}>
                                   {member.pod === 'pod1' ? 'Pod 1' : 'Pod 2'}
                                 </span>
                               )}
                             </div>
-                            <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 1 }}>
+                            <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 1 }}>
                               {member.tasks.length} ticket{member.tasks.length !== 1 ? 's' : ''} assigned
                             </div>
                           </div>
@@ -193,7 +195,7 @@ export default function TeamCapacityPage() {
                           </div>
                           <div className="tc-bar-labels">
                             <span>0</span>
-                            <span style={{ color: pct >= 100 ? 'var(--red, #e53e3e)' : pct >= 80 ? 'var(--orange)' : 'var(--ink-muted)', fontWeight: pct >= 80 ? 700 : 400 }}>
+                            <span style={{ color: pct >= 100 ? 'var(--red, #c62828)' : pct >= 80 ? 'var(--ink)' : 'var(--ink-muted)', fontWeight: pct >= 80 ? 700 : 400 }}>
                               {pct.toFixed(0)}%{pct >= 100 && ' OT'}
                             </span>
                             <span>7h</span>
@@ -234,7 +236,7 @@ export default function TeamCapacityPage() {
                                 </div>
                                 <div style={{ flex: 1 }}>
                                   <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--ink)' }}>{task.title}</div>
-                                  <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 1 }}>{task.project_name}</div>
+                                  <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 1 }}>{task.project_name}</div>
                                   {estSec > 0 && (
                                     <div className="cap-bar-track" style={{ height: 4, marginTop: 6, maxWidth: 200 }}>
                                       <div className={`cap-bar-fill cap-bar-fill--${tp >= 100 ? 'over' : tp >= 80 ? 'warn' : 'ok'}`} style={{ width: `${tp}%` }} />
@@ -242,8 +244,8 @@ export default function TeamCapacityPage() {
                                   )}
                                 </div>
                                 <div className="tc-task-meta">
-                                  <div style={{ fontWeight: 700, color: 'var(--ink)', fontSize: 12 }}>{fmtSeconds(task.tracked_seconds_today)}</div>
-                                  {displayEstHours && <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{Math.floor(displayEstHours)}h {Math.round((displayEstHours % 1) * 60)}m est.</div>}
+                                  <div style={{ fontWeight: 700, color: 'var(--ink)', fontSize: 12 }}><RollTime text={fmtSeconds(task.tracked_seconds_today)} running={task.timer_running} /></div>
+                                  {displayEstHours && <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{Math.floor(displayEstHours)}h {Math.round((displayEstHours % 1) * 60)}m est.</div>}
                                   <div className={`tc-task-status tc-task-status--${task.acceptance_status}`}>
                                     {task.acceptance_status}
                                   </div>
@@ -278,19 +280,19 @@ export default function TeamCapacityPage() {
                         </div>
                         {kind === 'escalations' && t.reason && <div className="tc-item__sub">{t.reason}</div>}
                         {kind === 'new_changes' && <div className="tc-item__sub">New changes{t.by ? ` asked for by ${t.by}` : ''}{t.at ? ` on ${fmtDate(new Date(t.at))}` : ''}{t.reason ? ` — “${t.reason}”` : ''}</div>}
-                        {kind === 'reworks' && <div className="tc-item__sub" style={{ color: '#b45309' }}>Sent back{t.by ? ` by ${t.by}` : ''}{t.at ? ` on ${fmtDate(new Date(t.at))}` : ''}{t.reason ? ` — “${t.reason}”` : ''}</div>}
+                        {kind === 'reworks' && <div className="tc-item__sub" style={{ color: '#000' }}>Sent back{t.by ? ` by ${t.by}` : ''}{t.at ? ` on ${fmtDate(new Date(t.at))}` : ''}{t.reason ? ` — “${t.reason}”` : ''}</div>}
                       </div>
                       <div className="tc-item__side">
                         {kind === 'escalations' && <span className="tc-pill tc-pill--esc">{t.kind === 'overtime' ? `Over plan by ${fmtDur(t.over_seconds || 0)}` : t.label}</span>}
                         {kind === 'pending' && <span className={`tc-pill ${t.accepted ? 'tc-pill--pend' : 'tc-pill--rw'}`}>{t.accepted ? 'Accepted' : 'Not accepted'}</span>}
-                        {(kind === 'assigned' || kind === 'reworks') && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>{t.status.replace(/_/g, ' ')}</span>}
+                        {(kind === 'assigned' || kind === 'reworks') && <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>{t.status.replace(/_/g, ' ')}</span>}
                       </div>
                     </div>
                   ));
   };
   // What each box on the person's overview opens
   const detailFor = (box: string) => {
-    if (!sel) return <p className="tc-empty">Loading…</p>;
+    if (!sel) return <p className="tc-empty is-loading">Loading…</p>;
     switch (box) {
       case 'Tickets closed': return listView('assigned', sel.completed);
       case 'Tickets opened': return <>{sub(`Still open (${sel.pending.length})`)}{listView('pending', sel.pending)}{sub(`All tickets in the period (${sel.assigned.length})`)}{listView('assigned', sel.assigned)}</>;
@@ -308,7 +310,8 @@ export default function TeamCapacityPage() {
       <div className="page-wrap">
 
         {/* Page header */}
-        <div className="tc-page-header">
+        <div className="tc-page-header page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title">Team Capacity</h2>
             <p className="page-subtitle">
@@ -334,7 +337,6 @@ export default function TeamCapacityPage() {
                 ))}
               </div>
             )}
-            {isAdmin && <span aria-hidden style={{ width: 1, height: 22, background: 'var(--sand-border)' }} />}
             <select className="form-input" aria-label="Period" style={{ width: 150, fontSize: 13, padding: '7px 10px' }} value={period} onChange={(e) => setPeriod(e.target.value as Period)}>
               {PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
             </select>
@@ -386,8 +388,8 @@ export default function TeamCapacityPage() {
         {!customInvalid && <TeamAnalytics from={range[0]} to={range[1]} pod={isAdmin && podTab !== 'all' ? podTab : undefined}
           person={selectedId} onPerson={(id) => { pickPerson(id); if (id != null) window.scrollTo({ top: 0, behavior: 'smooth' }); }} detail={detailFor} />}
 
-        {statsError && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>{statsError}</p>}
-        {customInvalid && <p role="alert" style={{ fontSize: 13, color: '#dc2626' }}>Pick a start date and an end date on or after it.</p>}
+        {statsError && <p role="alert" style={{ fontSize: 13, color: '#c62828' }}>{statsError}</p>}
+        {customInvalid && <p role="alert" style={{ fontSize: 13, color: '#c62828' }}>Pick a start date and an end date on or after it.</p>}
         {viewTask && <TaskViewDrawer taskId={viewTask} onClose={() => setViewTask(null)} />}
       </div>
     </Layout>

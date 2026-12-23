@@ -1,3 +1,4 @@
+import PageIcon from '../components/Layout/PageIcon';
 import { useEffect, useState, useCallback } from 'react';
 import Layout from '../components/Layout/Layout';
 import { projectsApi, timeLogsApi } from '../services/api';
@@ -44,7 +45,8 @@ export default function XLR8Page() {
   return (
     <Layout>
       <div className="page-wrap">
-        <div style={{ marginBottom: 24, display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
+        <div className="page-head">
+          <PageIcon />
           <div>
             <h2 className="page-title">XLR8 Bucket Usage</h2>
             <p className="page-subtitle">Monthly hours bucket and team breakdown</p>
@@ -94,7 +96,7 @@ export default function XLR8Page() {
                 <span className="rp-kpi__label">Monthly Bucket</span>
               </div>
               <div className="rp-kpi">
-                <span className="rp-kpi__val" style={{ color: report.warning ? 'var(--orange)' : 'var(--ink)' }}>{report.hours_used} <small>hrs</small></span>
+                <span className="rp-kpi__val" style={{ color: report.warning ? 'var(--ink)' : 'var(--ink)' }}>{report.hours_used} <small>hrs</small></span>
                 <span className="rp-kpi__label">Hours Used</span>
               </div>
               <div className="rp-kpi">
@@ -102,7 +104,7 @@ export default function XLR8Page() {
                 <span className="rp-kpi__label">Remaining</span>
               </div>
               <div className="rp-kpi">
-                <span className="rp-kpi__val" style={{ color: report.usage_pct >= 100 ? 'var(--red)' : report.warning ? 'var(--orange)' : 'var(--ink)' }}>
+                <span className="rp-kpi__val" style={{ color: report.usage_pct >= 100 ? 'var(--red)' : report.warning ? 'var(--ink)' : 'var(--ink)' }}>
                   {report.usage_pct}%
                 </span>
                 <span className="rp-kpi__label">Usage</span>
@@ -181,7 +183,7 @@ export default function XLR8Page() {
                           <td>{l.log_date}</td>
                           <td>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <div className="report-tl-avatar" style={{ background: l.user_color, width: 22, height: 22, fontSize: 9 }}>
+                              <div className="report-tl-avatar" style={{ background: l.user_color, width: 22, height: 22, fontSize: 11 }}>
                                 {l.user_name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2)}
                               </div>
                               {l.user_name}

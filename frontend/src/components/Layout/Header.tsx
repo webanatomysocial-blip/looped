@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { notificationsApi, tasksApi, projectsApi, usersApi } from '../../services/api';
 import IdCardModal from '../UI/IdCardModal';
 import EmployeeProfileModal from '../UI/EmployeeProfileModal';
+import { tone } from '../UI/Avatar';
 import '../../css/Layout/Header.css';
 import { fmtDate } from '../../utils/date';
 
@@ -13,11 +14,6 @@ interface HeaderProps {
   action?: { label: string; onClick: () => void };
   /** @deprecated – greeting is always shown now; prop kept for compat */
   greeting?: boolean;
-}
-
-function formatDate() {
-  const d = new Date();
-  return `${d.toLocaleDateString('en-US', { weekday: 'long' })}, ${fmtDate(d)}`;
 }
 
 
@@ -136,23 +132,13 @@ export default function Header({ action }: HeaderProps) {
   if (!user) return null;
 
   const initials = user.name.split(' ').map((n: string) => n[0]).join('').toUpperCase().slice(0, 2);
-  const firstName = user.name.split(' ')[0];
 
   return (
     <>
     <header className="app-header">
-      <div className="app-header__left">
-        <h1 className="app-header__greeting">Welcome, {firstName}</h1>
-        <div className="app-header__meta">
-          <span className="app-header__date">{formatDate()}</span>
-          <span className="app-header__badge">{user.role.charAt(0).toUpperCase() + user.role.slice(1)}</span>
-        </div>
-      </div>
-
-      <div className="app-header__right">
-        <div className="app-header__search-wrap" ref={searchRef} style={{ position: 'relative' }}>
+        <div className="app-header__search-wrap" ref={searchRef}>
           <div className="app-header__search">
-            <Search size={14} />
+            <Search size={18} />
             <input
               className="app-header__search-input"
               placeholder="Search tickets or client…"
@@ -166,7 +152,7 @@ export default function Header({ action }: HeaderProps) {
               {results.map((item, i) => (
                 <div key={i} className="app-header__search-item" onClick={() => goTo(item)}>
                   {/* People: the tag is their role (admin/manager/employee), so no separate role label */}
-                  <span className="app-header__search-type" style={item.type === 'employee' ? { background: '#1e3a2e', color: '#4ade80' } : undefined}>{item.type === 'employee' ? (item.sub || 'person') : item.type}</span>
+                  <span className="app-header__search-type" style={item.type === 'employee' ? { background: '#1f7a4d', color: '#1f7a4d' } : undefined}>{item.type === 'employee' ? (item.sub || 'person') : item.type}</span>
                   <span className="app-header__search-title">{item.title}</span>
                   {item.sub && item.type !== 'employee' && <span className="app-header__search-sub">{item.sub}</span>}
                 </div>
@@ -180,7 +166,9 @@ export default function Header({ action }: HeaderProps) {
           )}
         </div>
 
-
+      <div className="app-header__right">
+        <span className="app-header__date">{new Date().toLocaleDateString('en-US', { weekday: 'long' })}, {fmtDate(new Date())}</span>
+        <span className="app-header__role">{user.role}</span>
         {action && (
           <button className="btn-primary" onClick={action.onClick}>
             <Plus size={14} />
@@ -193,23 +181,23 @@ export default function Header({ action }: HeaderProps) {
           onClick={() => navigate('/notifications')}
           title="Notifications"
         >
-          <Bell size={16} />
+          <Bell size={20} />
           {unread > 0 && (
             <span className="app-header__badge-dot">{unread > 9 ? '9+' : unread}</span>
           )}
         </button>
 
         <button
-          className="app-header__icon-btn"
+          className="app-header__icon-btn app-header__settings"
           onClick={() => navigate('/settings')}
           title="Settings"
         >
-          <Settings size={16} />
+          <Settings size={20} />
         </button>
 
         <div
           className="app-header__avatar"
-          style={{ backgroundColor: user.avatar_url ? 'transparent' : user.avatar_color, cursor: 'pointer' }}
+          style={{ ...(user.avatar_url ? {} : tone(user.name)), cursor: 'pointer' }}
           title={user.name}
           onClick={() => user.avatar_url ? setShowAvatarModal(true) : navigate('/settings')}
         >

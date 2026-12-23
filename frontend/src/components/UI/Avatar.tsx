@@ -1,5 +1,8 @@
 import '../../css/UI/Avatar.css';
 
+const TONES = [['#000', '#ffdd00'], ['#ffdd00', '#000'], ['#333', '#fff'], ['#ccc', '#000'], ['#5a5a5a', '#fff']];
+export const tone = (name = '') => { const [background, color] = TONES[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length]; return { background, color }; };
+
 interface AvatarProps {
   name: string;
   color?: string;
@@ -8,12 +11,12 @@ interface AvatarProps {
   avatarUrl?: string | null;
 }
 
-export default function Avatar({ name, color = '#6366f1', size = 'md', title, avatarUrl }: AvatarProps) {
+export default function Avatar({ name, size = 'md', title, avatarUrl }: AvatarProps) {
   const initials = name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
   return (
     <div
       className={`avatar avatar--${size}`}
-      style={{ backgroundColor: avatarUrl ? 'transparent' : color }}
+      style={avatarUrl ? undefined : tone(name)}
       title={title ?? name}
     >
       {avatarUrl
@@ -24,7 +27,7 @@ export default function Avatar({ name, color = '#6366f1', size = 'md', title, av
 }
 
 /** Inline mini avatar — drops into any flex row, replaces raw span/div circles */
-export function MiniAvatar({ name, color, avatarUrl, size = 22, fontSize = 9, style = {} }: {
+export function MiniAvatar({ name, avatarUrl, size = 22, fontSize = 9, style = {} }: {
   name: string;
   color?: string;
   avatarUrl?: string | null;
@@ -36,9 +39,8 @@ export function MiniAvatar({ name, color, avatarUrl, size = 22, fontSize = 9, st
   return (
     <span style={{
       width: size, height: size, borderRadius: '50%',
-      background: avatarUrl ? 'transparent' : (color || '#888'),
       display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-      fontSize, fontWeight: 800, color: '#fff', flexShrink: 0, overflow: 'hidden',
+      fontSize, fontWeight: 700, ...(avatarUrl ? {} : tone(name)), flexShrink: 0, overflow: 'hidden',
       ...style,
     }} title={name}>
       {avatarUrl

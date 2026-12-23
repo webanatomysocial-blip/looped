@@ -134,7 +134,7 @@ export default function ReviewForm({ reviewModal, setReviewModal, action, setAct
             </button>
           );
           if (st === 'pending_manager') return (
-            <button key="skip-admin" className="drawer-cancel" style={{ color: 'var(--orange)', borderColor: 'var(--orange)' }}
+            <button key="skip-admin" className="drawer-cancel" style={{ color: 'var(--ink)', borderColor: 'var(--orange)' }}
               disabled={submitting} onClick={() => submitReview('skip_admin')}>
               Skip Admin
             </button>

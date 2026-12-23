@@ -3,22 +3,22 @@
   align-items: center;
   padding: 4px 10px;
   border-radius: var(--r-pill);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
-.badge--active            { background: rgba(245,196,24,0.18); color: #8a6d00; }
-.badge--in_review         { background: rgba(244,115,38,0.15); color: #b54a00; }
+.badge--active            { background: rgba(255,221,0,0.18); color: #000; }
+.badge--in_review         { background: rgba(255,221,0,0.15); color: #000; }
 .badge--on_hold           { background: var(--bg-sand);        color: var(--ink-muted); }
-.badge--completed         { background: rgba(76,175,125,0.18); color: #257a50; }
-.badge--draft             { background: rgba(148,163,184,0.18); color: #64748b; }
+.badge--completed         { background: rgba(31,122,77,0.18); color: #1f7a4d; }
+.badge--draft             { background: rgba(0,0,0,0.18); color: #5a5a5a; }
 .badge--todo              { background: var(--bg-sand);        color: var(--ink-muted); }
-.badge--in_progress       { background: rgba(244,115,38,0.15); color: #b54a00; }
-.badge--overdue           { background: rgba(232,66,74,0.14);  color: #b52028; }
-.badge--stage_done        { background: rgba(76,175,125,0.12); color: #2e7d55; }
-.badge--pending_approval  { background: rgba(234,179,8,0.15);  color: #854d0e; }
-.badge--pending_manager   { background: rgba(74,144,226,0.14); color: #1a5fa0; }
-.badge--pending_admin     { background: rgba(155,89,182,0.14); color: #6a3090; }
-.badge--pending_client    { background: rgba(244,115,38,0.15); color: #b54a00; }
-.badge--approved          { background: rgba(76,175,125,0.18); color: #257a50; }
-.badge--changes_requested { background: rgba(232,66,74,0.14);  color: #b52028; }
+.badge--in_progress       { background: rgba(255,221,0,0.15); color: #000; }
+.badge--overdue           { background: rgba(198,40,40,0.14);  color: #c62828; }
+.badge--stage_done        { background: rgba(31,122,77,0.12); color: #1f7a4d; }
+.badge--pending_approval  { background: rgba(255,221,0,0.15);  color: #000; }
+.badge--pending_manager   { background: rgba(0,0,0,0.14); color: #000; }
+.badge--pending_admin     { background: rgba(0,0,0,0.14); color: #5a5a5a; }
+.badge--pending_client    { background: rgba(255,221,0,0.15); color: #000; }
+.badge--approved          { background: rgba(31,122,77,0.18); color: #1f7a4d; }
+.badge--changes_requested { background: rgba(198,40,40,0.14);  color: #c62828; }

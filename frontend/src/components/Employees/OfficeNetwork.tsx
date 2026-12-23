@@ -29,7 +29,7 @@ export default function OfficeNetwork() {
   return (
     <div>
       <p>
-        Status: <strong style={{ color: s.status === 'healthy' ? '#15803d' : '#b45309' }}>{s.status === 'healthy' ? 'Healthy' : 'Stale'}</strong>
+        Status: <strong style={{ color: s.status === 'healthy' ? '#1f7a4d' : '#000' }}>{s.status === 'healthy' ? 'Healthy' : 'Stale'}</strong>
         {' · '}Office IP: <strong>{s.current_ip ?? 'not set'}</strong>
         {s.last_sync_at && <> · Last sync {fmtDateTime(s.last_sync_at)}{s.last_sync_by ? ` by ${s.last_sync_by}` : ''}</>}
       </p>

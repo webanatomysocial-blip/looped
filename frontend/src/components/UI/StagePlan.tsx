@@ -42,9 +42,9 @@ export function planStatus(p: PlanRow, current: boolean, now = Date.now()): { la
   return null;
 }
 export const TONE = {
-  good: { color: '#15803d', background: 'rgba(34,197,94,0.12)' },
-  warn: { color: '#b45309', background: 'rgba(245,158,11,0.14)' },
-  bad: { color: '#b91c1c', background: 'rgba(239,68,68,0.12)' },
+  good: { color: '#1f7a4d', background: 'rgba(31,122,77,0.12)' },
+  warn: { color: '#000', background: 'rgba(255,221,0,0.14)' },
+  bad: { color: '#c62828', background: 'rgba(198,40,40,0.12)' },
 };
 
 // Ticket form: the plan for the stages as filled in so far, recalculated as people, hours, deadline or priority change
@@ -64,19 +64,19 @@ export function StagePlanPreview({ body }: { body: Record<string, unknown> | nul
   }, [key]);
   if (!body || !plan?.stages?.length) return null;
   return (
-    <div className="stage-plan" aria-live="polite" style={{ border: `1.5px solid ${plan.fits ? 'rgba(59,130,246,0.3)' : 'rgba(239,68,68,0.35)'}`, background: plan.fits ? 'rgba(59,130,246,0.05)' : 'rgba(239,68,68,0.05)', borderRadius: 10, padding: '10px 12px', fontSize: 12, opacity: busy ? 0.6 : 1 }}>
+    <div className="stage-plan" aria-live="polite" style={{ border: `1px solid ${plan.fits ? 'rgba(0,0,0,0.3)' : 'rgba(198,40,40,0.35)'}`, background: plan.fits ? 'rgba(0,0,0,0.05)' : 'rgba(198,40,40,0.05)', borderRadius: 12, padding: '10px 12px', fontSize: 12, opacity: busy ? 0.6 : 1 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 6 }}>
         <CalendarClock size={14} /> Stage plan: follow these times to avoid delays
       </div>
       {!plan.fits && (
-        <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', color: '#b91c1c', fontWeight: 600, marginBottom: 8 }}>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start', color: '#c62828', fontWeight: 600, marginBottom: 8 }}>
           <AlertTriangle size={13} style={{ flexShrink: 0, marginTop: 1 }} />
           <span>With everyone's current work this can finish at {when(plan.finish_ms)}, {workDur(plan.short_min)} of working time after the deadline. Move the deadline, reduce hours, pick someone free sooner, or mark it urgent.</span>
         </div>
       )}
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
-          <tr style={{ textAlign: 'left', color: 'var(--ink-muted)', fontSize: 11 }}>
+          <tr style={{ textAlign: 'left', color: 'var(--ink-muted)', fontSize: 12 }}>
             <th style={{ fontWeight: 600, padding: '2px 6px 4px 0' }}>Stage</th>
             <th style={{ fontWeight: 600, padding: '2px 6px 4px' }}>Start any time between</th>
             <th style={{ fontWeight: 600, padding: '2px 0 4px 6px' }}>Finish by</th>
@@ -84,21 +84,21 @@ export function StagePlanPreview({ body }: { body: Record<string, unknown> | nul
         </thead>
         <tbody>
           {plan.stages.map((s: any) => (
-            <tr key={s.stage_idx} style={{ borderTop: '1px solid var(--sand-border, #e5e7eb)' }}>
+            <tr key={s.stage_idx} style={{ borderTop: '1px solid var(--sand-border, #eee)' }}>
               <td style={{ padding: '5px 6px 5px 0', verticalAlign: 'top' }}>
                 <div style={{ fontWeight: 600 }}>{s.stage_idx + 1}. {s.name}</div>
-                <div style={{ color: 'var(--ink-muted)', fontSize: 11 }}>{s.user_name || 'Not assigned yet'} · {workDur(Number(s.hours) * 60)}</div>
+                <div style={{ color: 'var(--ink-muted)', fontSize: 12 }}>{s.user_name || 'Not assigned yet'} · {workDur(Number(s.hours) * 60)}</div>
               </td>
               <td style={{ padding: '5px 6px', verticalAlign: 'top' }}>
                 {when(s.start_ms)} – {when(s.latest_start_ms ?? s.start_ms)}
-                {s.queued_min > 0 && <div style={{ color: 'var(--ink-muted)', fontSize: 11 }}>after their current work</div>}
+                {s.queued_min > 0 && <div style={{ color: 'var(--ink-muted)', fontSize: 12 }}>after their current work</div>}
               </td>
               <td style={{ padding: '5px 0 5px 6px', verticalAlign: 'top', fontWeight: 600 }}>{when(s.due_ms)}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      <div style={{ color: 'var(--ink-muted)', fontSize: 11, marginTop: 6 }}>
+      <div style={{ color: 'var(--ink-muted)', fontSize: 12, marginTop: 6 }}>
         Worked out from each person's free working hours (9 am–6 pm, Mon–Fri), their tickets already planned, their open work and approved leave. Each person can start any time in their window; starting later than it makes the next stages late. Everyone gets their times on WhatsApp and in Loop.
       </div>
     </div>
@@ -132,7 +132,7 @@ export function MyStagePlan({ onOpen, limit = 3 }: { onOpen?: (taskId: number) =
           return (
             <div key={`${r.task_id}-${r.stage_idx}`}>
             <button type="button" onClick={() => onOpen?.(Number(r.task_id))}
-              style={{ width: '100%', textAlign: 'left', background: 'var(--surface)', border: '1px solid var(--sand-border, #e5e7eb)', borderRadius: 8, padding: '8px 10px', cursor: onOpen ? 'pointer' : 'default', display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
+              className="pick pick--split">
               <span style={{ minWidth: 0 }}>
                 <span style={{ display: 'block', fontWeight: 600, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.title}</span>
                 <span style={{ display: 'block', fontSize: 12, color: 'var(--ink-muted)' }}>
@@ -142,14 +142,14 @@ export function MyStagePlan({ onOpen, limit = 3 }: { onOpen?: (taskId: number) =
               <span style={{ textAlign: 'right', flexShrink: 0, fontSize: 12 }}>
                 <span style={{ display: 'block', color: 'var(--ink-muted)' }}>Finish by</span>
                 <span style={{ display: 'block', fontWeight: 700 }}>{when(Number(r.due_ms))}</span>
-                {st && <span style={{ display: 'inline-block', marginTop: 2, fontSize: 10, fontWeight: 700, borderRadius: 99, padding: '1px 6px', ...TONE[st.tone] }}>{st.label}</span>}
+                {st && <span style={{ display: 'inline-block', marginTop: 2, fontSize: 11, fontWeight: 700, borderRadius: 99, padding: '1px 6px', ...TONE[st.tone] }}>{st.label}</span>}
               </span>
             </button>
             {r.take_now && (
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 12, padding: '6px 10px', background: 'rgba(99,102,241,0.07)', borderRadius: '0 0 8px 8px', marginTop: -2 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontSize: 12, padding: '6px 10px', background: 'rgba(0,0,0,0.07)', borderRadius: '0 0 8px 8px', marginTop: -2 }}>
                 <span>The previous stage was finished after 6 pm. It comes to you at 9 am, or you can take it up now.</span>
                 <button type="button" disabled={taking === Number(r.task_id)} onClick={() => takeNow(Number(r.task_id))}
-                  style={{ flexShrink: 0, padding: '5px 12px', borderRadius: 7, border: 'none', background: '#4f46e5', color: '#fff', fontWeight: 600, fontSize: 12, cursor: 'pointer' }}>Take it now</button>
+                  className="btn-primary btn-sm" style={{ flexShrink: 0 }}>Take it now</button>
               </div>
             )}
             </div>
@@ -167,9 +167,9 @@ export function DelaySummary({ s }: { s: any }) {
   if (!s || !(s.late_min > 0 || s.causes?.length)) return null;
   const reached = (s.rows ?? []).filter((r: any) => r.state !== 'not_reached');
   return (
-    <div style={{ marginTop: 12, border: '1.5px solid rgba(239,68,68,0.3)', background: 'rgba(239,68,68,0.04)', borderRadius: 10, padding: '10px 12px', fontSize: 12 }}>
+    <div style={{ marginTop: 12, border: '1px solid rgba(198,40,40,0.3)', background: 'rgba(198,40,40,0.04)', borderRadius: 12, padding: '10px 12px', fontSize: 12 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, marginBottom: 6 }}>
-        <AlertTriangle size={14} color="#b91c1c" />
+        <AlertTriangle size={14} color="#c62828" />
         {s.late_min > 0 ? `Ticket is ${workDur(s.late_min)} of working time past its deadline` : 'Some stages ran past their finish-by time'}
       </div>
       {s.causes?.length > 0 && (
@@ -179,7 +179,7 @@ export function DelaySummary({ s }: { s: any }) {
       )}
       <table style={{ width: '100%', borderCollapse: 'collapse' }}>
         <thead>
-          <tr style={{ textAlign: 'left', color: 'var(--ink-muted)', fontSize: 11 }}>
+          <tr style={{ textAlign: 'left', color: 'var(--ink-muted)', fontSize: 12 }}>
             <th style={{ fontWeight: 600, padding: '2px 6px 4px 0' }}>Stage</th>
             <th style={{ fontWeight: 600, padding: '2px 6px 4px' }}>Got it</th>
             <th style={{ fontWeight: 600, padding: '2px 6px 4px' }}>Finished</th>
@@ -188,11 +188,11 @@ export function DelaySummary({ s }: { s: any }) {
         </thead>
         <tbody>
           {reached.map((r: any) => (
-            <tr key={r.stage_idx} style={{ borderTop: '1px solid var(--sand-border, #e5e7eb)' }}>
+            <tr key={r.stage_idx} style={{ borderTop: '1px solid var(--sand-border, #eee)' }}>
               <td style={{ padding: '4px 6px 4px 0' }}>{r.stage_idx + 1}. {r.name}{r.user_name ? ` · ${r.user_name}` : ''}</td>
               <td style={{ padding: '4px 6px' }}>{r.received_late_min > 0 ? `${workDur(r.received_late_min)} late` : 'On time'}</td>
               <td style={{ padding: '4px 6px' }}>{r.state === 'working' ? (r.late_min > 0 ? `Still working, ${workDur(r.late_min)} past finish-by` : 'Still working, on time') : r.late_min > 0 ? `${workDur(r.late_min)} late` : 'On time'}</td>
-              <td style={{ padding: '4px 0 4px 6px', fontWeight: 700, color: r.own_min > 0 ? '#b91c1c' : r.own_min < 0 ? '#15803d' : 'var(--ink-muted)' }}>
+              <td style={{ padding: '4px 0 4px 6px', fontWeight: 700, color: r.own_min > 0 ? '#c62828' : r.own_min < 0 ? '#1f7a4d' : 'var(--ink-muted)' }}>
                 {r.own_min > 0 ? `+${workDur(r.own_min)}` : r.own_min < 0 ? `made up ${workDur(-r.own_min)}` : '—'}
               </td>
             </tr>
@@ -204,7 +204,7 @@ export function DelaySummary({ s }: { s: any }) {
           Sent back for changes {s.sent_back.length} time{s.sent_back.length > 1 ? 's' : ''}: {s.sent_back.map((b: any) => `${b.actor_name || 'someone'}${b.comment ? ` ("${b.comment.slice(0, 60)}")` : ''}`).join('; ')}
         </div>
       )}
-      <div style={{ marginTop: 6, color: 'var(--ink-muted)', fontSize: 11 }}>Working time only. A stage is not counted for the delay it received from the stage before it.</div>
+      <div style={{ marginTop: 6, color: 'var(--ink-muted)', fontSize: 12 }}>Working time only. A stage is not counted for the delay it received from the stage before it.</div>
     </div>
   );
 }

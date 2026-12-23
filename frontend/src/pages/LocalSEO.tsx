@@ -29,12 +29,12 @@ interface Config {
 }
 
 function posColor(pos: number | null): string {
-  if (pos === null) return '#9ca3af';
-  if (pos === 1) return '#f59e0b';
-  if (pos <= 3) return '#16a34a';
-  if (pos <= 10) return '#2563eb';
-  if (pos <= 20) return '#ea580c';
-  return '#dc2626';
+  if (pos === null) return '#878787';
+  if (pos === 1) return '#ffdd00';
+  if (pos <= 3) return '#1f7a4d';
+  if (pos <= 10) return '#000';
+  if (pos <= 20) return '#ffdd00';
+  return '#c62828';
 }
 
 function makeIcon(pos: number | null) {
@@ -118,9 +118,9 @@ export default function LocalSEO() {
       const m = L.marker([p.lat, p.lng], { icon: makeIcon(p.position) })
         .bindPopup(`<div style="font-size:13px;min-width:150px">
           <strong>${p.position ? '#' + p.position : 'Not found'}</strong><br/>
-          <span style="color:#6b7280;font-size:11px">${p.location}</span>
+          <span style="color:#5a5a5a;font-size:11px">${p.location}</span>
           ${p.title ? `<br/><span style="font-size:11px">${p.title}</span>` : ''}
-          ${p.url ? `<br/><a href="${p.url}" target="_blank" style="font-size:11px;color:#6366f1">View page</a>` : ''}
+          ${p.url ? `<br/><a href="${p.url}" target="_blank" style="font-size:11px;color:#000">View page</a>` : ''}
         </div>`)
         .addTo(leafletMap.current!);
       markers.current.push(m);
@@ -326,8 +326,8 @@ export default function LocalSEO() {
               <div className="lseo-stats-avg">
                 <span className="lseo-stats-avg-num">{avgRank}</span>
                 <svg width="48" height="48" viewBox="0 0 48 48">
-                  <circle cx="24" cy="24" r="20" fill="none" stroke="#e5e7eb" strokeWidth="4"/>
-                  <circle cx="24" cy="24" r="20" fill="none" stroke="#16a34a" strokeWidth="4"
+                  <circle cx="24" cy="24" r="20" fill="none" stroke="#eee" strokeWidth="4"/>
+                  <circle cx="24" cy="24" r="20" fill="none" stroke="#1f7a4d" strokeWidth="4"
                     strokeDasharray={`${Math.max(0, (1 - out / Math.max(total, 1)) * 125.7)} 125.7`}
                     strokeLinecap="round" transform="rotate(-90 24 24)"/>
                 </svg>
@@ -341,7 +341,7 @@ export default function LocalSEO() {
               </div>
               <div className="lseo-stats-keyword">{activeKeyword}</div>
               {checkedAt && (
-                <div style={{ fontSize: 10, color: 'var(--ink-muted)', marginTop: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
+                <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 4, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 4 }}>
                   {fmtDateTime(checkedAt)}
                   <button className="lseo-recheck-btn" onClick={recheck} disabled={checking} title="Re-check">
                     <RiRefreshLine size={12} style={{ animation: checking ? 'spin 1s linear infinite' : 'none' }} />
@@ -378,7 +378,7 @@ export default function LocalSEO() {
           </div>
 
           <div className="lseo-bottom-btns">
-            {checkError && <div style={{ fontSize: 11, color: '#ef4444' }}>{checkError}</div>}
+            {checkError && <div style={{ fontSize: 12, color: '#c62828' }}>{checkError}</div>}
             <button className="lseo-csv-btn" onClick={downloadCsv} disabled={!points.length}>
               <RiDownloadLine size={13} /> Download CSV
             </button>
@@ -399,9 +399,9 @@ export default function LocalSEO() {
               <div className="lseo-settings-field">
                 <label>Business Address</label>
                 <input placeholder="123 Main St, Hyderabad, India" value={config.address} onChange={(e) => setConfig({ ...config, address: e.target.value })} />
-                {geocoding && <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>Locating…</span>}
-                {geocodeError && <span style={{ fontSize: 11, color: '#ef4444' }}>{geocodeError}</span>}
-                {center && !geocoding && <span style={{ fontSize: 11, color: '#16a34a' }}>✓ {center.lat.toFixed(4)}, {center.lng.toFixed(4)}</span>}
+                {geocoding && <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>Locating…</span>}
+                {geocodeError && <span style={{ fontSize: 12, color: '#c62828' }}>{geocodeError}</span>}
+                {center && !geocoding && <span style={{ fontSize: 12, color: '#1f7a4d' }}>✓ {center.lat.toFixed(4)}, {center.lng.toFixed(4)}</span>}
               </div>
               <div className="lseo-settings-row">
                 <div className="lseo-settings-field">
@@ -427,12 +427,12 @@ export default function LocalSEO() {
                     onChange={(e) => setSerperKey(e.target.value)}
                     style={{ flex: 1 }}
                   />
-                  <button type="button" style={{ background: 'none', border: '1px solid var(--sand-border)', borderRadius: 6, padding: '0 8px', cursor: 'pointer', color: 'var(--ink-muted)' }} onClick={() => setShowSerperKey(!showSerperKey)}>
+                  <button type="button" className="btn-secondary btn-sm" onClick={() => setShowSerperKey(!showSerperKey)}>
                     {showSerperKey ? <EyeOff size={14} /> : <Eye size={14} />}
                   </button>
                 </div>
               </div>
-              <button className="btn-primary" style={{ width: '100%', justifyContent: 'center' }} onClick={saveConfig} disabled={savingConfig}>
+              <button className="btn-primary" style={{ width: '100%' }} onClick={saveConfig} disabled={savingConfig}>
                 {savingConfig ? 'Saving…' : 'Save Settings'}
               </button>
             </div>
@@ -455,12 +455,12 @@ export default function LocalSEO() {
 
           <div className="lseo-map-legend">
             {[
-              { color: '#f59e0b', label: '#1' },
-              { color: '#16a34a', label: 'Top 3' },
-              { color: '#2563eb', label: 'Top 10' },
-              { color: '#ea580c', label: 'Top 20' },
-              { color: '#dc2626', label: '21+' },
-              { color: '#9ca3af', label: 'Not found' },
+              { color: '#000', label: '#1' },
+              { color: '#1f7a4d', label: 'Top 3' },
+              { color: '#000', label: 'Top 10' },
+              { color: '#000', label: 'Top 20' },
+              { color: '#c62828', label: '21+' },
+              { color: '#5a5a5a', label: 'Not found' },
             ].map((item) => (
               <div key={item.label} className="lseo-legend-item">
                 <span className="lseo-legend-dot" style={{ background: item.color }} />

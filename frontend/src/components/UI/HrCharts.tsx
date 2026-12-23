@@ -60,7 +60,7 @@ export function Donut({ parts, center, sub }: { parts: { label: string; value: n
   return (
     <div className="hrc-donut">
       <svg viewBox="0 0 140 140" width="140" height="140" role="img" aria-label={parts.map((p) => `${p.label} ${p.value}`).join(', ')}>
-        <circle cx="70" cy="70" r={r} fill="none" stroke="var(--border, #e5e7eb)" strokeWidth="16" />
+        <circle cx="70" cy="70" r={r} fill="none" stroke="var(--border, #eee)" strokeWidth="16" />
         {total > 0 && parts.filter((p) => p.value > 0).map((p) => {
           const len = (p.value / total) * c;
           const el = <circle key={p.label} cx="70" cy="70" r={r} fill="none" stroke={p.color} strokeWidth="16" strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-off} transform="rotate(-90 70 70)"><title>{`${p.label}: ${p.value}`}</title></circle>;

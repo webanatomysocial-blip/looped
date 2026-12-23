@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { categoriesApi } from '../../services/api';
 import StageEditor, { Stage, Category } from './StageEditor';
+import Modal from './Modal';
 
 interface FinalApproval { adminRequired: boolean; adminSkippable: boolean; clientOptional: boolean }
 export interface CustomStages { name: string; stages: Stage[]; final_approval: FinalApproval }
@@ -28,17 +29,12 @@ export default function CustomStagesModal({ existing, needsApproval, onClose, on
   };
 
   return (
-    <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal" role="dialog" aria-label="Customise stages" style={{ width: '100%', maxWidth: 560, maxHeight: '88vh', display: 'flex', flexDirection: 'column' }}>
-        <div className="modal-header">
-          <div>
-            <h3 className="modal-title">{existing ? 'Edit custom stages' : 'Customise stages'}</h3>
-            <p style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
-              These stages apply to this ticket only. They aren't saved as a template.
-            </p>
-          </div>
-        </div>
-        <div style={{ padding: '16px 24px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+    <Modal title={existing ? 'Edit custom stages' : 'Customise stages'} size="lg" note="These stages apply to this ticket only. They aren't saved as a template." dismissible={false} onClose={onClose}
+      footer={<>
+        <button type="button" className="btn-secondary" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn-primary" onClick={save}>Use these stages</button>
+      </>}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
             <label className="form-label" htmlFor="custom-stages-name">Name</label>
             <input id="custom-stages-name" className="form-input" value={name} onChange={e => setName(e.target.value)} placeholder="e.g. Landing page + extra QA" autoFocus />
@@ -63,17 +59,12 @@ export default function CustomStagesModal({ existing, needsApproval, onClose, on
             </div>
           </div>
           {needsApproval && (
-            <div style={{ fontSize: 12, color: '#92400e', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.35)', borderRadius: 8, padding: '8px 12px' }}>
+            <div style={{ fontSize: 12, color: '#000', background: 'rgba(255,221,0,0.1)', border: '1px solid rgba(255,221,0,0.35)', borderRadius: 8, padding: '8px 12px' }}>
               Tickets with custom stages go to your pod manager first. They can approve it, edit it, or send it back to you.
             </div>
           )}
           {error && <p role="alert" style={{ fontSize: 12, color: 'var(--red)', margin: 0 }}>{error}</p>}
         </div>
-        <div className="modal-actions">
-          <button type="button" className="btn-ghost" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn-primary" onClick={save}>Use these stages</button>
-        </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

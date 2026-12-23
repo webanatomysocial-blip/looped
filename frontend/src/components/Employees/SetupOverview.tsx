@@ -40,8 +40,8 @@ export default function SetupOverview({ onOpenHr }: { onOpenHr: (u: Row) => void
     catch (e: any) { notify(e?.response?.data?.error || 'Could not verify', 'bad'); }
   };
 
-  if (err) return <p className="hr-empty" style={{ color: 'var(--red)' }}>{err}</p>;
-  if (!rows) return <p className="hr-empty">Loading…</p>;
+  if (err) return <p className="hr-empty is-loading" style={{ color: 'var(--red)' }}>{err}</p>;
+  if (!rows) return <p className="hr-empty is-loading">Loading…</p>;
   const counts = { all: rows.length, complete: rows.filter((r) => r.complete).length, incomplete: rows.filter((r) => !r.complete).length, verify: rows.filter((r) => waiting(r) > 0).length };
 
   return (
