@@ -76,7 +76,7 @@ const Status = ({ state, loading, error }: { state: any; loading: boolean; error
 // ── Shared dashboard pieces ──
 const num = (n: number | null | undefined) => (n ?? 0).toLocaleString('en-IN');
 const compact = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 10_000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-IN'));
-const FEATURE_LABEL: Record<string, string> = { group_question: 'Group productivity questions', intent_classification: 'Intent classification', clarification: 'Clarification', other: 'Other assistant operations' };
+const FEATURE_LABEL: Record<string, string> = { group_question: 'Group productivity questions', interview_evaluation: 'Interview evaluations', intent_classification: 'Intent classification', clarification: 'Clarification', other: 'Other assistant operations' };
 const LINK_LABEL: Record<string, string> = { linked: 'Linked', pending: 'Pending', failed: 'Failed', mapping_required: 'Identity mapping required' };
 const WA_LABEL: Record<string, string> = { connected: 'Connected', connecting: 'Connecting', disconnected: 'Disconnected', stopped: 'Stopped', pairing: 'Pairing required' };
 

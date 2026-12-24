@@ -1,6 +1,7 @@
 // The recorded preliminary interview. Consent first; then the camera and microphone record continuously, in short
 // chunks uploaded in order (retried until they arrive). One question at a time with a timer. Activity such as leaving
 // the tab or exiting fullscreen is logged for the reviewers: it is an indicator, never an automatic decision.
+import ConsentText from '../components/ConsentText';
 import { RiWhatsappLine } from 'react-icons/ri';
 import { useEffect, useRef, useState } from 'react';
 import { Mic, Video, Maximize } from 'lucide-react';
@@ -93,6 +94,7 @@ export default function CareerInterview() {
   const [selfSmall, setSelfSmall] = useState(false);
   const [starting, setStarting] = useState(false);   // the first start can take a few seconds (questions from the resume)   // the corner self-view, shrunk by the candidate
   const [consent, setConsent] = useState(false);
+  const [ai, setAi] = useState({ ai_resume: false, ai_evaluation: false });   // optional: never ticked in advance
   const [stream, setStream] = useState<MediaStream | null>(null); const [deviceError, setDeviceError] = useState('');
   const [phase, setPhase] = useState<'intro' | 'live' | 'finishing' | 'done'>('intro');
   const [left, setLeft] = useState(0); const [pending, setPending] = useState(0); const [offline, setOffline] = useState(!navigator.onLine);
@@ -282,7 +284,7 @@ export default function CareerInterview() {
     if (!camOk(use)) { setError('Your camera is not working right now. Close other apps using the camera, allow camera access, then try again.'); return; }
     setStarting(true);
     try {
-      const r = st.state === 'not_started' ? await careersApi.start(token!, st.consent_version) : await careersApi.interview(token!);
+      const r = st.state === 'not_started' ? await careersApi.start(token!, st.consent_version, ai) : await careersApi.interview(token!);
       setSt(r.data); position.current = r.data.position;
       if (st.state === 'in_progress') note('page_reload', 'resumed after leaving the page');
       note('device_info', `${pickMime() || 'browser default'} · ${navigator.userAgent}`.slice(0, 300));
@@ -417,8 +419,11 @@ export default function CareerInterview() {
         {st.state === 'not_started' && (
           <div className="rec-section">
             <h3>Recording consent</h3>
-            <p className="careers-text">{st.consent_text}</p>
-            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14 }}><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> I have read this and I agree to the recording of my interview.</label>
+            <ConsentText text={st.consent_text} />
+            <label style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14 }}><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> {st.consent_label}</label>
+            {st.consent_choices && ([['ai_resume', st.consent_choices.resume], ['ai_evaluation', st.consent_choices.evaluation]] as const).map(([k, label]) => (
+              <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontSize: 14, marginTop: 8 }}><input type="checkbox" checked={ai[k]} onChange={(e) => setAi({ ...ai, [k]: e.target.checked })} /> {label}</label>
+            ))}
           </div>
         )}
         {error && <p className="rec-error">{error}</p>}

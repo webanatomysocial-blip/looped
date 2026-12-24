@@ -3,6 +3,7 @@
 import PageIcon from '../components/Layout/PageIcon';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FinalVideo, QuestionTrack, Recording, Transcript } from './Recruitment';
+import AiEvaluation from '../components/Recruitment/AiEvaluation';
 import { notify } from '../components/UI/dialogs';
 import Layout from '../components/Layout/Layout';
 import '../css/admin/UserManagement.css';
@@ -20,6 +21,7 @@ const RATING = ['', 'Poor', 'Below average', 'Average', 'Good', 'Excellent'];
 
 // Video interviews this person was asked to evaluate: watch, then a 1–5 rating and a comment (pinned to the moment)
 function VideoReview({ r, onDone }: { r: any; onDone: () => void }) {
+  const role = useAuth().user?.role;
   const [open, setOpen] = useState(false);
   const [media, setMedia] = useState<any>(null);
   const [now, setNow] = useState(0);
@@ -60,6 +62,8 @@ function VideoReview({ r, onDone }: { r: any; onDone: () => void }) {
           {media?.final && <label className="rec-muted"><input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} /> about the moment I'm watching</label>}
           <button className="btn-primary" disabled={busy || !overall || !comments.trim()} onClick={submit}>{busy ? 'Sending…' : 'Send evaluation'}</button>
         </div>
+        {/* After the person's own rating, and only for the roles the server lets read it */}
+        {(role === 'admin' || role === 'manager') && r.interview_id && r.recording_available && r.interview_status === 'submitted' && <AiEvaluation interviewId={r.interview_id} admin={role === 'admin'} transcript={media?.transcript} questions={r.questions} seek={media?.final ? seek : null} />}
       </div>}
     </div>
   );

@@ -528,3 +528,32 @@
   .careers-form > header { padding: 22px 20px; } .careers-form fieldset { margin: 0 20px; padding: 20px 0; }
   .careers-form > .careers-submit { width: calc(100% - 40px); margin: 0 20px; }
 }
+
+/* AI evaluation of the interview (components/Recruitment/AiEvaluation.tsx) */
+.ai-eval { display: flex; flex-direction: column; gap: 12px; padding: 16px 0; border-top: 1px solid rgba(204,204,204,0.55); font-size: 13px; line-height: 1.5; color: var(--ink); }
+.ai-eval p { margin: 0; }
+.ai-head { display: flex; align-items: center; gap: 10px; }
+.ai-head h3, .ai-h { margin: 0; font-size: 15px; font-weight: 700; }
+.ai-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; align-items: center; }
+.ai-radar { width: 100%; max-width: 440px; height: auto; justify-self: center; }
+.ai-radar-grid { fill: none; stroke: #dcdcdc; stroke-width: 1; }
+.ai-radar-area { fill: rgba(255,221,0,0.35); stroke: var(--brand); stroke-width: 2; stroke-linejoin: round; }
+.ai-radar-line { stroke: var(--brand); stroke-width: 2; }
+.ai-radar-dot { fill: var(--brand); stroke: #fff; stroke-width: 2; }
+.ai-radar-label { font-size: 12px; fill: var(--ink-muted); }
+.ai-radar-value { font-size: 13px; font-weight: 700; fill: var(--ink); }
+.ai-scores > details { border-bottom: 1px solid rgba(204,204,204,0.55); padding: 9px 0; }
+.ai-scores summary, .ai-q summary { cursor: pointer; display: flex; align-items: center; gap: 10px; list-style: none; }
+.ai-scores summary::-webkit-details-marker, .ai-q summary::-webkit-details-marker { display: none; }
+.ai-scores summary::before, .ai-q summary::before { content: '›'; font-size: 16px; line-height: 1; transition: transform .15s; }
+.ai-scores details[open] > summary::before, .ai-q[open] > summary::before { transform: rotate(90deg); }
+.ai-scores summary b { margin-left: auto; }
+.ai-scores details > p { margin: 6px 0; }
+.ai-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; }
+.ai-box { background: var(--bg-sand); border-radius: var(--r-lg); padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere; }
+.ai-box h4 { margin: 0; font-size: 13px; font-weight: 700; }
+.ai-box ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.ai-quote { margin-top: 4px; color: var(--ink-soft); }
+.ai-q { border: 1px solid var(--sand-border); border-radius: var(--r-lg); padding: 12px 14px; }
+.ai-q-n { font-weight: 700; } .ai-q-text { flex: 1; min-width: 0; }
+.ai-q-body { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }

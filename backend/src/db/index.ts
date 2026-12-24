@@ -59,7 +59,6 @@ export async function initDB(): Promise<void> {
   await (await import('../services/escalations')).ensureEscalationSchema(db);
   await (await import('../services/interviewFeedback')).ensureFeedbackSchema(db);
   await (await import('../services/videoEvaluators')).ensureVideoEvaluatorSchema(db);
-  await (await import('../services/transcription')).ensureTranscriptSchema(db);
   await (await import('../services/stagePlan')).ensureStagePlanSchema(db);
   await ensureUsageSchema(db);
   await ensureEmployeePhoneSchema(db);
@@ -68,6 +67,8 @@ export async function initDB(): Promise<void> {
   await (await import('../assistant/whatsapp/dbAuthState')).ensureWaAuthSchema(db);
   await ensureConversationSchema(db);
   await (await import('../services/recruitment')).ensureRecruitmentSchema(db);
+  await (await import('../services/transcription')).ensureTranscriptSchema(db);   // after rec_interviews, which it refers to
+  await (await import('../services/interviewEvaluation')).ensureEvaluationSchema(db);
   await ensureQueueSchema(db);
   await (await import('../hr/schema')).ensureHrSchema(db);
   await (await import('../hr/attendance')).repairLateDays(db).then((n) => { if (n) console.log(`attendance: ${n} day(s) wrongly marked late re-decided`); }).catch((e) => console.error('repairLateDays', e?.message));

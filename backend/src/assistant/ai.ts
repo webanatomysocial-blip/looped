@@ -77,6 +77,7 @@ export class OpenAIProvider implements AIProvider {
   async complete(req: AICompletionRequest): Promise<AICompletion> {
     const j = await postJson(this.o.fetchFn ?? fetch, 'https://api.openai.com/v1/chat/completions', { Authorization: `Bearer ${this.o.apiKey}` }, {
       model: this.o.model,
+      store: false,   // never keep the conversation in the OpenAI account
       max_completion_tokens: req.maxOutputTokens ?? this.o.maxOutputTokens,
       messages: [{ role: 'system', content: req.system }, { role: 'user', content: req.user }],
       ...(req.jsonOnly ? { response_format: { type: 'json_object' } } : {}),
@@ -144,7 +145,7 @@ export interface IntentResult { intent: Intent; confidence: number; entities: En
 export interface IntentClassifier { classify(text: string): Promise<IntentResult> }
 export interface EntityExtractor { extract(text: string, intent: Intent): Promise<Entities> }
 
-function extractJson(text: string): unknown {
+export function extractJson(text: string): unknown {
   const trimmed = text.trim().replace(/^```(?:json)?\s*/i, '').replace(/```$/, '').trim();
   try { return JSON.parse(trimmed); } catch { throw new AIError('invalid_response', 'AI response was not valid JSON'); }
 }

@@ -8,6 +8,9 @@ import { authenticate, requireRoles, AuthRequest } from '../middleware/auth';
 import { sendServiceError, ServiceError } from '../services/access';
 import * as R from '../services/recruitment';
 import * as T from '../services/transcription';
+import * as E from '../services/interviewEvaluation';
+import { approveConsent, consentStatus } from '../services/interviewConsent';
+import { listRubrics, saveRubric } from '../services/interviewRubrics';
 
 const router = Router();
 const run = (fn: (req: AuthRequest, res: Response) => Promise<unknown>, status = 200) => async (req: AuthRequest, res: Response) => {
@@ -244,6 +247,15 @@ router.post('/interviews/:id/transcript/retry', requireRoles('admin'), run(async
   await T.enqueue(getDB(), iv.id);
   return { status: 'pending' };
 }));
+
+// AI evaluation of the transcript: an aid for reviewers, never a decision. Admins and managers read it; admins start it (it costs money)
+router.get('/interviews/:id/ai-evaluation', run(async (req) => E.evaluationFor(getDB(), num(req.params.id))));
+router.post('/interviews/:id/ai-evaluation', requireRoles('admin'), run(async (req) => E.requestEvaluation(getDB(), actor(req), num(req.params.id)), 202));
+// The consent notice candidates accept: admins read the drafts and approve the version that is shown
+router.get('/consent', requireRoles('admin'), run(async () => consentStatus(getDB())));
+router.put('/consent', requireRoles('admin'), run(async (req) => approveConsent(getDB(), actor(req), req.body?.version)));
+router.get('/ai-rubrics', run(async () => listRubrics(getDB())));
+router.put('/ai-rubrics/:role', requireRoles('admin'), run(async (req) => saveRubric(getDB(), req.user!.id, req.params.role === 'default' ? null : num(req.params.role), req.body)));
 
 // Interview integrity: admins decide (checked again in the service)
 router.post('/interviews/:id/integrity', requireRoles('admin'), run(async (req) => R.reviewIntegrity(getDB(), actor(req), num(req.params.id), req.body ?? {})));

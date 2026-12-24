@@ -315,6 +315,8 @@ initDB()
     require('./services/recruitment').resumeProcessing(getDB()).catch(() => console.error('[recruitment] recording processing could not resume'));
     // Interview transcripts (whisper.cpp, on this server): queued jobs, claimed with a lease so instances never collide
     require('./services/transcription').startTranscriptionWorker(getDB(), require('./services/recruitment').recordingDir);
+    // AI evaluation of finished transcripts: does nothing unless INTERVIEW_AI=on
+    require('./services/interviewEvaluation').startEvaluationWorker(getDB());
     scheduleWaitingReviewers(getDB()).catch((err) => console.error('[scheduler] Waiting reviews error:', err));
     httpServer.listen(PORT, () => console.log(`Agency API running on port ${PORT}`));
     httpServer.setTimeout(120000);

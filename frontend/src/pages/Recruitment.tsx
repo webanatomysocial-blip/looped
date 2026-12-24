@@ -1,6 +1,8 @@
 // Recruitment dashboard for admins and managers: overview, job openings, applications (review, interview, evaluation,
 // scheduling), the common HR question bank and settings. What each person may approve is decided by the server;
 // the buttons shown follow its answer ("can").
+import AiEvaluation, { mmss } from '../components/Recruitment/AiEvaluation';
+import ConsentText from '../components/ConsentText';
 import PageIcon from '../components/Layout/PageIcon';
 import { fmtDateTime } from '../utils/date';
 import { fmtDay } from './Careers';
@@ -57,7 +59,6 @@ export function FinalVideo({ url, refresh, video, onTime }: { url: string; refre
   const retried = useRef(false);
   return <video key={url} ref={video} className="rec-video" controls preload="metadata" src={url} onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime)} onError={() => { if (!retried.current) { retried.current = true; refresh(); } }} />;
 }
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 // The question on screen at this moment of the recording, and every question as a jump point
 export function QuestionTrack({ questions, now, seek }: { questions: any[]; now: number; seek: (s: number) => void }) {
   const timed = questions.filter((q) => q.video_at !== null && q.video_at !== undefined);
@@ -746,6 +747,7 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
             {media && !iv.recording_deleted_at && (media.final
               ? <><FinalVideo url={media.final} refresh={() => loadMedia(iv.id)} video={video} onTime={setNow} /><QuestionTrack questions={iv.questions ?? []} now={now} seek={seek} /><Transcript t={(media as any).transcript} questions={iv.questions ?? []} seek={seek} retry={user?.role === 'admin' ? async () => { await api.retryTranscript(iv.id); loadMedia(iv.id); } : undefined} /></>
               : media.parts.length > 0 && iv.processing_status !== 'processing' && <><p className="rec-muted">Not a verified recording: the uploaded parts as received.</p><Recording parts={media.parts} /></>)}
+            {iv.status === 'submitted' && !iv.recording_deleted_at && <AiEvaluation interviewId={iv.id} admin={user?.role === 'admin'} transcript={(media as any)?.transcript} questions={iv.questions ?? []} seek={media?.final ? seek : null} />}
             <EvaluationNotes list={a.evaluations} videoNow={media?.final ? Math.floor(now) : null} seek={seek} save={saveEval} />
             {(iv.incidents?.length > 0 || iv.status === 'paused' || iv.integrity_status) && <IntegrityReview iv={iv} admin={user?.role === 'admin'} done={refresh} />}
             {iv.monitoring && <Monitoring m={iv.monitoring} who={`${a.ref} ${a.name}`} verification={iv.processing_status} />}
@@ -1075,7 +1077,7 @@ function Settings() {
   const field = (k: string, label: string, hint: string, min: number, max: number) => (
     <div className="rec-field"><label>{label}</label><input className="form-input" type="number" min={min} max={max} value={s[k]} onChange={(e) => setS({ ...s, [k]: e.target.value })} /><span className="rec-muted">{hint}</span></div>
   );
-  return (
+  return (<>
     <div className="rec-card rec-card--pad" style={{ maxWidth: 680 }}>
       <h3 className="rec-set-h">Video interview</h3>
       <div className="rec-grid2">
@@ -1094,6 +1096,34 @@ function Settings() {
         <div className="rec-field"><label>Serious incidents</label><select className="form-input" value={String(s.pause_on_serious)} onChange={(e) => setS({ ...s, pause_on_serious: Number(e.target.value) })}><option value="1">Pause the interview at once for review</option><option value="0">Warn only, flag for review</option></select><span className="rec-muted">E.g. the interview open on two devices at the same time</span></div>
       </div>
       <div className="rec-actions" style={{ marginTop: 14 }}><button className="btn-primary" onClick={save}>Save settings</button>{saved && <span className="rec-muted">Saved</span>}</div>
+    </div>
+    <ConsentNotice />
+  </>);
+}
+
+/** What candidates agree to before the interview. A new wording is shown to them only after an admin approves it here. */
+function ConsentNotice() {
+  const [c, setC] = useState<any>(null);
+  useEffect(() => { api.consent().then((r) => setC(r.data)).catch(() => {}); }, []);
+  const approve = async (version: string) => {
+    if (!window.confirm(`Show notice ${version} to every candidate who starts an interview from now on?`)) return;
+    try { setC((await api.approveConsent(version)).data); notify('Consent notice updated'); } catch (e) { notify(err(e), 'bad'); }
+  };
+  if (!c) return null;
+  return (
+    <div className="rec-card rec-card--pad" style={{ maxWidth: 680, marginTop: 14 }}>
+      <h3 className="rec-set-h">Candidate consent notice</h3>
+      <p className="rec-muted">Interviews already started keep the notice the candidate accepted. Approving a notice does not switch AI evaluation on.</p>
+      {c.approval && <p className="rec-muted">{c.approval.version} approved by {c.approval.by} on {new Date(c.approval.at).toLocaleString()}</p>}
+      {c.notices.map((n: any) => (
+        <div key={n.version} style={{ marginTop: 14 }}>
+          <b>Notice {n.version}{n.ai ? ' (asks about AI)' : ''}{n.version === c.current ? ': in use' : ''}</b>
+          <ConsentText text={n.text} />
+          <p className="rec-muted">Required checkbox: {n.label}</p>
+          {n.choices && Object.values<string>(n.choices).map((l) => <p key={l} className="rec-muted">Checkbox: {l}</p>)}
+          {n.version !== c.current && <button className="btn-secondary" onClick={() => approve(n.version)}>Approve and use {n.version}</button>}
+        </div>
+      ))}
     </div>
   );
 }

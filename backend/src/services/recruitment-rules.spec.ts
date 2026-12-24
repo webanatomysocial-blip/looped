@@ -7,6 +7,7 @@ import path from 'path';
 process.env.SQLITE_FILE = ':memory:';
 process.env.RECRUITMENT_STORAGE_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'rec-rules-'));
 process.env.RECRUITMENT_EMAILS = 'off';
+process.env.RESUME_AI_QUESTIONS = 'on';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { initDB, getDB } from '../db';
@@ -214,10 +215,12 @@ test('a candidate who confirmed WhatsApp and writes to the bot is pointed to ema
 });
 
 test('interview questions: 2 from the bank + 2–3 from the resume; any problem falls back to the full question bank', async () => {
+  const { approveConsent } = await import('./interviewConsent'); const boss = { id: 1, role: 'admin', name: 'Boss' } as R.Actor;
+  await approveConsent(getDB(), boss, 'v2');
   const bank = (await R.roleQuestions(getDB(), null)).length;
   const start = async (email: string, phone: string, ask: R.ResumeAsker) => {
     const { ref } = await apply(jobB, email, phone);
-    const iv = await R.startInterview(getDB(), await at(ref, 'prelim_pending', { interview_expires_at: new Date(Date.now() + 86_400_000) }), { accepted: true, version: 'v1' }, Math.random, ask);
+    const iv = await R.startInterview(getDB(), await at(ref, 'prelim_pending', { interview_expires_at: new Date(Date.now() + 86_400_000) }), { accepted: true, version: 'v2', ai_resume: true }, Math.random, ask);
     const qs = await getDB()('rec_interview_questions').where({ interview_id: iv.id }).orderBy('position');
     const ev = await getDB()('rec_events').where({ interview_id: iv.id, type: 'interview_started' }).first();
     return { qs, detail: String(ev.detail) };
@@ -239,7 +242,8 @@ test('interview questions: 2 from the bank + 2–3 from the resume; any problem 
   }
   // No AI configured (the default asker in tests): the full bank, never an error for the candidate
   const { ref } = await apply(jobB, 'ai-none@x.test', '9666666680');
-  const iv = await R.startInterview(getDB(), await at(ref, 'prelim_pending', { interview_expires_at: new Date(Date.now() + 86_400_000) }), { accepted: true, version: 'v1' });
+  const iv = await R.startInterview(getDB(), await at(ref, 'prelim_pending', { interview_expires_at: new Date(Date.now() + 86_400_000) }), { accepted: true, version: 'v2', ai_resume: true });
+  await approveConsent(getDB(), boss, 'v1');
   assert.equal(Number((await getDB()('rec_interview_questions').where({ interview_id: iv.id }).count({ n: '*' }).first() as any).n), bank);
 });
 

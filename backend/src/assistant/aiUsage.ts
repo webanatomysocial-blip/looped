@@ -4,7 +4,7 @@
 import { Knex } from 'knex';
 import type { AIProvider, AICompletionRequest, AICompletion } from './ai';
 
-export const USAGE_FEATURES = ['group_question', 'intent_classification', 'clarification', 'other'] as const;
+export const USAGE_FEATURES = ['group_question', 'intent_classification', 'clarification', 'interview_evaluation', 'other'] as const;
 export type UsageFeature = typeof USAGE_FEATURES[number];
 const TZ_OFFSET_MS = 5.5 * 3_600_000; // Asia/Kolkata, no daylight saving
 const DAY_MS = 86_400_000;

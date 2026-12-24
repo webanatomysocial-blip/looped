@@ -123,6 +123,9 @@ export async function ensureRecruitmentSchema(db: Knex): Promise<void> {
     ['verification', (t: Knex.AlterTableBuilder) => t.text('verification').nullable()],                  // JSON: manifest, measurements, problems
     ['verified_at', (t: Knex.AlterTableBuilder) => t.timestamp('verified_at').nullable()],
     ['final_file', (t: Knex.AlterTableBuilder) => t.string('final_file', 200).nullable()],
+    // The candidate's optional AI choices; empty when the notice they accepted did not ask
+    ['ai_resume_consent', (t: Knex.AlterTableBuilder) => t.boolean('ai_resume_consent').nullable()],
+    ['ai_evaluation_consent', (t: Knex.AlterTableBuilder) => t.boolean('ai_evaluation_consent').nullable()],
   ] as const) if (!(await db.schema.hasColumn('rec_interviews', col))) await db.schema.alterTable('rec_interviews', add);
   // WhatsApp number the candidate confirmed after the video interview (for the welcome message and updates)
   for (const [col, add] of [
@@ -583,11 +586,6 @@ export async function byInterviewToken(db: Knex, token: string) {
 }
 const linkOpen = (a: any) => a.status === 'prelim_pending' && a.interview_expires_at && new Date(a.interview_expires_at).getTime() > Date.now();
 
-export const CONSENT_TEXT = 'This interview is recorded (video and audio) from the moment you start until you submit. The recording, your answers and '
-  + 'interview activity (such as leaving the interview tab or exiting fullscreen) are stored securely and are seen only by our recruitment team '
-  + 'for evaluating your application. They are deleted after the retention period. Activity indicators are reviewed by people and are never used '
-  + 'to reject a candidate automatically.';
-
 // The number as WhatsApp needs it: India numbers given without a country code get 91. Null when it can't be a phone number.
 export function whatsappJid(input: unknown): { digits: string; jid: string } | null {
   let d = String(input ?? '').replace(/\D/g, '');
@@ -629,6 +627,7 @@ export async function confirmWhatsApp(db: Knex, a: any, input: unknown, now = ne
 
 export async function interviewState(db: Knex, a: any) {
   const s = await getSettings(db);
+  const notice = (await import('./interviewConsent')).noticeFor(s.consent_version);
   const job = await db('rec_jobs').where({ id: a.job_id }).first('title');
   const iv = await db('rec_interviews').where({ application_id: a.id }).first();
   const total = iv ? Number((await db('rec_interview_questions').where({ interview_id: iv.id }).count({ n: '*' }).first() as any).n)
@@ -646,7 +645,7 @@ export async function interviewState(db: Knex, a: any) {
     paused_message: iv?.status === 'paused' ? PAUSED_MESSAGE : null, warnings: { count: Number(iv?.warnings ?? 0), max: s.max_warnings },
     question_count: total, seconds_per_question: iv?.seconds_per_question ?? s.seconds_per_question,
     estimated_minutes: Math.ceil((total * (iv?.seconds_per_question ?? s.seconds_per_question)) / 60) + 2,
-    consent_text: CONSENT_TEXT, consent_version: s.consent_version, expires_at: a.interview_expires_at,
+    consent_text: notice.text, consent_label: notice.label, consent_choices: notice.choices ?? null, consent_version: s.consent_version, expires_at: a.interview_expires_at,
     // After the interview: the number to confirm (prefilled from the application) and whether it is confirmed
     phone: a.phone ?? '', whatsapp_confirmed: !!a.whatsapp_confirmed_at, whatsapp: a.whatsapp ?? null,
     position: iv?.current_position ?? 0, current, segments: iv ? JSON.parse(iv.segments || '[]').length : 0,
@@ -667,14 +666,15 @@ export async function shuffleOn(db: Knex, roleId: number | null): Promise<boolea
 const shuffled = <T,>(xs: T[], rand: () => number) => { const a = [...xs]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
 // Picks the questions once, at the start, and stores them: a refresh or a second visit resumes the same interview
-export type ResumeAsker = (file: string, mime: string, name: string, job: string) => Promise<string[]>;
+export type ResumeAsker = (file: string, mime: string, name: string, job: string, candidate?: string, provider?: string | null) => Promise<string[]>;
 export const BANK_QUESTIONS_WITH_RESUME = 2;   // with resume questions: this many from the bank, then 2–3 about the resume
-export async function startInterview(db: Knex, a: any, consent: { accepted: boolean; version: string }, rand: () => number = Math.random, askResume?: ResumeAsker) {
+export async function startInterview(db: Knex, a: any, consent: { accepted: boolean; version: string; ai_resume?: boolean; ai_evaluation?: boolean }, rand: () => number = Math.random, askResume?: ResumeAsker) {
   const existing = await db('rec_interviews').where({ application_id: a.id }).first();
   if (existing) return existing;
   if (!linkOpen(a)) throw new ServiceError(410, 'This interview link has expired or is no longer available.');
   const s = await getSettings(db);
   if (!consent.accepted || consent.version !== s.consent_version) throw new ServiceError(400, 'Please read and accept the recording consent to start');
+  const { noticeFor, approvedNoticeNames } = await import('./interviewConsent'); const notice = noticeFor(s.consent_version);
   // Every active question for this role: the ones for all roles first, then the role's own, in the order they were added
   const job = await db('rec_jobs').where({ id: a.job_id }).first('role_id', 'title');
   const all = await roleQuestions(db, job?.role_id ?? null);
@@ -689,12 +689,14 @@ export async function startInterview(db: Knex, a: any, consent: { accepted: bool
   // candidate gets the full question bank as before; the reason is kept in the interview log for reviewers.
   let questions: { question_id: number | null; category: string; text: string }[] = picked.map((q: any) => ({ question_id: q.id, category: q.category, text: q.text }));
   let how = 'full question bank';
-  if (picked.length >= BANK_QUESTIONS_WITH_RESUME) {
+  // The resume goes to the AI only if RESUME_AI_QUESTIONS=on, this notice asked about it, an admin approved the notice
+  // and the candidate said yes; otherwise the question bank. INTERVIEW_AI_CONSENT=off does not skip any of this
+  const { resumeAIOn, askFromResume, RESUME_CATEGORY } = await import('./resumeQuestions');
+  if (picked.length >= BANK_QUESTIONS_WITH_RESUME && resumeAIOn() && notice.choices && notice.ai && consent.ai_resume === true && (await approvedNoticeNames(db, notice.ai))) {
     try {
-      const ask = askResume ?? (await import('./resumeQuestions')).askFromResume;
-      const fromResume = await ask(a.resume_file ? path.join(resumeDir(), a.resume_file) : '', a.resume_mime || '', a.resume_name || '', job?.title || 'this role');
+      const ask = askResume ?? askFromResume;
+      const fromResume = await ask(a.resume_file ? path.join(resumeDir(), a.resume_file) : '', a.resume_mime || '', a.resume_name || '', job?.title || 'this role', a.name, notice.ai);
       if (fromResume.length < 2) throw new Error('fewer than 2 resume questions');
-      const { RESUME_CATEGORY } = await import('./resumeQuestions');
       questions = [...questions.slice(0, BANK_QUESTIONS_WITH_RESUME), ...fromResume.slice(0, 3).map((text) => ({ question_id: null, category: RESUME_CATEGORY, text }))];
       how = `${BANK_QUESTIONS_WITH_RESUME} from the question bank + ${Math.min(3, fromResume.length)} from the resume`;
     } catch (e: any) { how = `full question bank (resume questions unavailable: ${String(e?.message ?? 'error').slice(0, 120)})`; }
@@ -704,7 +706,8 @@ export async function startInterview(db: Knex, a: any, consent: { accepted: bool
   if (raced) return raced;
   const now = new Date();
   try {
-    const [id] = await db('rec_interviews').insert({ application_id: a.id, status: 'in_progress', consent_at: now, consent_version: s.consent_version, seconds_per_question: s.seconds_per_question, current_position: 0, started_at: now, segments: '[]' });
+    const [id] = await db('rec_interviews').insert({ application_id: a.id, status: 'in_progress', consent_at: now, consent_version: s.consent_version,
+      ai_resume_consent: notice.choices ? consent.ai_resume === true : null, ai_evaluation_consent: notice.choices ? consent.ai_evaluation === true : null, seconds_per_question: s.seconds_per_question, current_position: 0, started_at: now, segments: '[]' });
     await db('rec_interview_questions').insert(questions.map((q, i) => ({ interview_id: id, position: i, ...q })));
     await db('rec_events').insert({ interview_id: id, type: 'interview_started', detail: `consent ${s.consent_version} · questions: ${how}`.slice(0, 255), at: now });
     await log(db, { application_id: a.id, action: 'interview_started', actor: null });
@@ -1245,6 +1248,7 @@ export async function purgeOldRecordings(db: Knex, now = new Date()): Promise<nu
     fs.rmSync(path.join(storageDir(), 'recordings', String(r.id)), { recursive: true, force: true });
     await db('rec_interviews').where({ id: r.id }).update({ recording_deleted_at: now });
     await (await import('./transcription')).removeTranscript(db, r.id);
+    await (await import('./interviewEvaluation')).removeEvaluations(db, r.id);
   }
   return old.length;
 }
@@ -1262,6 +1266,7 @@ export async function deleteCandidate(db: Knex, appId: number, actor: Actor | nu
     if (iv) await trx('rec_interviews').where({ id: iv.id }).whereNull('recording_deleted_at').update({ recording_deleted_at: new Date(), final_file: null, processing_status: null });
   });
   if (iv) await (await import('./transcription')).removeTranscript(db, iv.id);
+  if (iv) await (await import('./interviewEvaluation')).removeEvaluations(db, iv.id);
   await log(db, { application_id: appId, action: 'data_deleted', actor, comment: 'Resume and interview recordings deleted' });
   const files = [path.join(resumeDir(), a.resume_file), ...(a.portfolio_file ? [path.join(resumeDir(), a.portfolio_file)] : []), ...(iv ? [path.join(storageDir(), 'recordings', String(iv.id))] : [])];
   for (const f of files) {
@@ -1281,6 +1286,7 @@ export async function deleteRecording(db: Knex, actor: Actor, interviewId: numbe
   const freed = sizeOf(dir);
   await db('rec_interviews').where({ id: iv.id }).update({ recording_deleted_at: new Date(), final_file: null, processing_status: null });
   await (await import('./transcription')).removeTranscript(db, iv.id);
+  await (await import('./interviewEvaluation')).removeEvaluations(db, iv.id);
   await log(db, { application_id: iv.application_id, action: 'recording_deleted', actor, comment: `${Math.round(freed / 1024)} KB` });
   fs.rmSync(dir, { recursive: true, force: true });
   return { freed_bytes: freed };
