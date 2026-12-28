@@ -77,6 +77,10 @@ function WorkSendBack({ task, onDone }: { task: any; onDone: () => void }) {
 
 // Whose turn it is at a review stage: the stage's own reviewer (manager or designated employee), another manager or
 // an admin at a manager review; an admin at an admin review. The server checks the same rules on every action.
+export function reviewTurn(task: any, me: any) {
+  return (task?.xlr8_status === 'pending_manager' && (task.xlr8_assignee_id ? task.xlr8_assignee_id === me.id || me.role === 'admin' : ['admin', 'manager'].includes(me.role)))
+    || (task?.xlr8_status === 'pending_admin' && me.role === 'admin');
+}
 function ReviewPanel({ task, me, onDone }: { task: any; me: any; onDone: () => void }) {
   const [busy, setBusy] = useState(false); const [back, setBack] = useState<{ idx: number; name: string; assignee: string | null }[] | null>(null);
   const [comment, setComment] = useState(''); const [target, setTarget] = useState<number | null>(null); const [kind, setKind] = useState<BackKind>(NEW_BACK);

@@ -1,8 +1,9 @@
 import { ask } from '../components/UI/dialogs';
+import { reviewTurn } from '../components/UI/TaskViewDrawer';
 import { Lock, Paperclip, Link2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { assigneeChip } from '../components/UI/assigneeChip';
-import { useParams } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import axios from 'axios';
 import AttachmentMeta from '../components/UI/AttachmentMeta';
 import { fmtVersion, ticketVersion } from '../utils/ticketVersion';
@@ -292,6 +293,9 @@ function AcceptBar({ taskId }: { taskId: number }) {
   if (!full) return box(<><span style={{ fontSize: 13, color: '#333' }}>Signed in as {me.name}.</span>{dash}</>);   // not theirs to see
   const mine = (full.stage_assignees ?? full.assignees ?? []).filter((a: any) => a.user_id === me.id && !Number(a.skipped) && (a.acceptance_status === 'pending' || a.acceptance_status == null));
   const open = ['employee', 'manager'].includes(me.role) && !['pending_approval', 'draft', 'completed', 'cancelled'].includes(full.status) && mine.length > 0;
+  // This link is only for accepting or declining at the start; reviews are done in Loop, so say where
+  if (full.ticket_type_id && reviewTurn(full, me)) return box(<><span style={{ fontSize: 13, color: '#333' }}>Signed in as {me.name}. This ticket is waiting for your review. Review it in Loop, not from this link.</span>
+    <Link to="/tasks" state={{ openTaskId: taskId }} style={{ fontSize: 13, fontWeight: 600, color: '#000', textDecoration: 'underline' }}>Review in Tickets</Link></>);
   if (!open) return box(<><span style={{ fontSize: 13, color: '#333' }}>{msg || `Signed in as ${me.name}. Nothing for you to accept here.`}</span>{dash}</>);
   const ticket = !!full.ticket_type_id;
   const holder = ticket && full.xlr8_status === 'pending_assignee' && full.xlr8_assignee_id === me.id;
