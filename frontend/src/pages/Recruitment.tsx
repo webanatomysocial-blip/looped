@@ -56,8 +56,8 @@ function Verification({ v }: { v: any }) {
 }
 // The verified recording: one file with sound and video together. A link that ran out is renewed on the spot.
 export function FinalVideo({ url, refresh, video, onTime }: { url: string; refresh: () => void; video?: React.RefObject<HTMLVideoElement>; onTime?: (s: number) => void }) {
-  const retried = useRef(false);
-  return <video key={url} ref={video} className="rec-video" controls preload="metadata" src={url} onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime)} onError={() => { if (!retried.current) { retried.current = true; refresh(); } }} />;
+  const retried = useRef(false); const [bad, setBad] = useState(false);
+  return <>{bad && <p className="rec-error">This browser could not play the video. Open it in Chrome, or use Download video.</p>}<video key={url} ref={video} className="rec-video" controls preload="metadata" src={url} onTimeUpdate={(e) => onTime?.(e.currentTarget.currentTime)} onError={() => { if (!retried.current) { retried.current = true; refresh(); } else setBad(true); }} /></>;
 }
 // The question on screen at this moment of the recording, and every question as a jump point
 export function QuestionTrack({ questions, now, seek }: { questions: any[]; now: number; seek: (s: number) => void }) {
@@ -266,7 +266,7 @@ function Filters({ jobs, departments, f, setF, extra }: { jobs: any[]; departmen
 const EMPTY_JOB = { title: '', category_id: '', description: '', responsibilities: '', qualifications: '', skills: '', experience: '', employment_type: 'Full-time', location: '', vacancies: 1, deadline: '', status: 'draft' };
 function Openings({ jobs, departments, reload }: { jobs: any[]; departments: any[]; reload: () => void }) {
   const [edit, setEdit] = useState<any>(null);
-  const setStatus = async (j: any, status: string) => { try { await api.updateJob(j.id, { status }); reload(); } catch (e) { notify(err(e), 'bad'); } };
+  const setStatus = async (j: any, status: string) => { if ((await ask({ title: `${status === 'published' ? 'Publish' : 'Close'} "${j.title}"?`, text: status === 'published' ? 'It goes live on the careers page.' : 'No new applications are taken.', confirm: status === 'published' ? 'Publish' : 'Close' })) === null) return; try { await api.updateJob(j.id, { status }); reload(); } catch (e) { notify(err(e), 'bad'); } };
   const remove = async (j: any) => { if ((await ask({ title: `Delete "${j.title}"?`, text: 'The opening is removed. This cannot be undone.', confirm: 'Delete', danger: true })) === null) return; try { await api.deleteJob(j.id); reload(); } catch (e) { notify(err(e), 'bad'); } };
   return (<>
     <div className="rec-actions" style={{ marginBottom: 14 }}><button className="btn-primary" onClick={() => setEdit({ ...EMPTY_JOB })}>New opening</button></div>
@@ -364,7 +364,7 @@ function Applications({ jobs, departments, queue, setQueue }: { jobs: any[]; dep
   // Removes the applicants' files (resume, recording); their records, history and scores stay. Not undoable.
   const removePicked = async () => {
     const n = picked.size;
-    if ((await ask({ title: `Delete ${n} applicant${n > 1 ? 's' : ''}?`, text: `Their resume and interview recording (${mb(pickedBytes)}) are deleted for good. The applicant record, history and scores stay. Type DELETE to confirm.`, input: { placeholder: 'DELETE', match: 'DELETE' }, confirm: 'Delete', danger: true })) === null) return;
+    if ((await ask({ title: `Delete ${n} applicant${n > 1 ? 's' : ''}?`, text: `Their resume and interview recording (${mb(pickedBytes)}) are deleted for good. The applicant record, history and scores stay.`, confirm: 'Delete', danger: true })) === null) return;
     setDeleting(true);
     try {
       const r = await api.deleteCandidates([...picked]);
@@ -600,7 +600,10 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
     const r = await api.application(id); setA(r.data);
     if (r.data.interview && !r.data.interview.recording_deleted_at) await loadMedia(r.data.interview.id);
   };
-  const loadMedia = (ivId: number) => api.recordingLinks(ivId).then((x) => setMedia(x.data)).catch(() => setMedia(null));
+  // A failed link request keeps what was shown and says so (it used to hide the video without a word); tried twice
+  const [mediaErr, setMediaErr] = useState('');
+  const loadMedia = (ivId: number, again = true): Promise<void> => api.recordingLinks(ivId).then((x) => { setMedia(x.data); setMediaErr(''); })
+    .catch((e) => (again ? new Promise<void>((ok) => setTimeout(ok, 1500)).then(() => loadMedia(ivId, false)) : setMediaErr(err(e))));
   useEffect(() => { load().catch((e) => notify(err(e), 'bad')); }, [id]);
   // While the recording is being built, check again every few seconds: no manual refresh needed
   const processing = a?.interview?.processing_status === 'processing';
@@ -618,6 +621,8 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
   const refresh = async () => { await load(); onChanged(); };
   const decide = async (action: 'approve' | 'reject' | 'reopen') => {
     if (action === 'reject' && !comment.trim()) { notify('Please add a reason for rejecting', 'bad'); return; }
+    const words = { approve: [`${nextLabel}: ${a?.name}?`, 'The candidate moves to the next step.', nextLabel], reject: [`Reject ${a?.name}?`, 'The candidate is told they were not selected.', 'Reject'], reopen: [`Reopen ${a?.name}?`, 'The application goes back to review.', 'Reopen'] }[action];
+    if ((await ask({ title: words[0], text: words[1], confirm: words[2], danger: action === 'reject' })) === null) return;
     setBusy(true);
     try { await api.decide(id, action, comment || undefined); setComment(''); await refresh(); } catch (e) { notify(err(e), 'bad'); } finally { setBusy(false); }
   };
@@ -625,12 +630,13 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
   // Deletes the recording's files for good; the application, answers' timings and history stay
   const deleteVideo = async () => {
     if (!a?.interview) return;
-    if ((await ask({ title: 'Delete this interview video?', text: 'It is deleted for good and cannot be recovered. The application and its history stay. Type DELETE to confirm.', input: { placeholder: 'DELETE', match: 'DELETE' }, confirm: 'Delete video', danger: true })) === null) return;
+    if ((await ask({ title: 'Delete this interview video?', text: 'It is deleted for good and cannot be recovered. The application and its history stay.', confirm: 'Delete video', danger: true })) === null) return;
     setBusy(true);
     try { const r = await api.deleteRecording(a.interview.id); notify(`Video deleted${r.data.freed_bytes ? `, ${(r.data.freed_bytes / 1048576).toFixed(1)} MB freed` : ''}.`, 'good'); setMedia(null); await refresh(); }
     catch (e) { notify(err(e), 'bad'); } finally { setBusy(false); }
   };
   const linkAction = async (mode: 'new' | 'extend') => {
+    if ((await ask({ title: mode === 'new' ? 'Send a new interview link?' : 'Extend the current link?', text: mode === 'new' ? 'The old link stops working.' : undefined, confirm: mode === 'new' ? 'Send link' : 'Extend' })) === null) return;
     setBusy(true);
     try { const r = await api.interviewLink(id, mode); setNewLink(r.data.link ?? ''); await refresh(); } catch (e) { notify(err(e), 'bad'); } finally { setBusy(false); }
   };
@@ -738,6 +744,7 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
               <div><span>Consent</span><b>{dt(iv.consent_at)} · {iv.consent_version}</b></div>
             </div>
             {iv.verification && <Verification v={iv.verification} />}
+            {mediaErr && !iv.recording_deleted_at && <p className="rec-error" role="alert">Could not load the video: {mediaErr} <button className="btn-secondary btn-sm" onClick={() => loadMedia(iv.id)}>Try again</button></p>}
             {media && !iv.recording_deleted_at && (media.final || media.parts.length > 0) && (
               <div className="rec-actions" style={{ margin: '4px 0 8px' }}>
                 {media.final && <a className="btn-secondary" href={`${media.final}&download=1`} download style={{ textDecoration: 'none' }}>Download video</a>}
@@ -768,7 +775,7 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
                 <b>{i.label}</b> — reported by {i.user_name}{i.note ? <div style={{ fontSize: 13, marginTop: 2 }}>“{i.note}”</div> : null}
                 <div style={{ fontSize: 12, marginTop: 6, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span className="rec-muted">Change the time, cancel the interview, make the final decision, or:</span>
-                  <button className="btn-secondary btn-sm" disabled={busy} onClick={async () => { setBusy(true); try { await api.resolveIssue(id, i.id); await load(); } catch (e) { notify(err(e), 'bad'); } finally { setBusy(false); } }}>Mark as handled</button>
+                  <button className="btn-secondary btn-sm" disabled={busy} onClick={async () => { if ((await ask({ title: 'Mark this problem as resolved?', confirm: 'Resolve' })) === null) return; setBusy(true); try { await api.resolveIssue(id, i.id); await load(); } catch (e) { notify(err(e), 'bad'); } finally { setBusy(false); } }}>Mark as handled</button>
                 </div>
               </div>
             ))}
@@ -815,7 +822,7 @@ function ApplicationDrawer({ id, onClose, onChanged }: { id: number; onClose: ()
               {current && <>
                 <button className="btn-secondary" onClick={() => setSched({ ...current, interviewer_ids: current.interviewers.map((p: any) => p.id), sid: current.id })}>Change time</button>
                 <button className="rec-btn-danger" onClick={async () => { const reason = await ask({ title: 'Cancel the final interview?', text: 'The candidate is told it is cancelled.', input: { placeholder: 'Reason for cancelling', required: true }, confirm: 'Cancel interview', danger: true }); if (!reason) return; try { await api.cancelSchedule(id, current.id, reason); await refresh(); } catch (e) { notify(err(e), 'bad'); } }}>Cancel interview</button>
-                <button className="btn-secondary" onClick={async () => { try { await api.finalCompleted(id); await refresh(); } catch (e) { notify(err(e), 'bad'); } }}>Mark interview completed</button>
+                <button className="btn-secondary" onClick={async () => { if ((await ask({ title: 'Mark the final interview as completed?', confirm: 'Mark completed' })) === null) return; try { await api.finalCompleted(id); await refresh(); } catch (e) { notify(err(e), 'bad'); } }}>Mark interview completed</button>
               </>}
             </div>
               {a.schedules.filter((x: any) => x.status === 'cancelled').length > 0 && (
@@ -993,7 +1000,7 @@ function Questions({ departments }: { departments: any[] }) {
   const general = qs.filter((q) => q.department_id == null && q.active).length;
   const count = (id: number | null) => qs.filter((q) => (id == null ? q.department_id == null : Number(q.department_id) === id) && q.active).length;
   const save = async () => { try { if (edit.id) await api.updateQuestion(edit.id, edit); else await api.addQuestion(edit); notify(edit.id ? 'Question saved' : 'Question added', 'good'); setEdit(null); load(); } catch (e) { notify(err(e), 'bad'); } };
-  const toggle = async (q: any) => { try { await api.updateQuestion(q.id, { active: !q.active }); load(); } catch (e) { notify(err(e), 'bad'); } };
+  const toggle = async (q: any) => { if ((await ask({ title: q.active ? 'Turn off this question?' : 'Turn on this question?', text: q.text, confirm: q.active ? 'Turn off' : 'Turn on' })) === null) return; try { await api.updateQuestion(q.id, { active: !q.active }); load(); } catch (e) { notify(err(e), 'bad'); } };
   const remove = async (q: any) => { if ((await ask({ title: 'Delete this question?', text: q.text, confirm: 'Delete', danger: true })) === null) return; try { await api.deleteQuestion(q.id); load(); } catch (e) { notify(err(e), 'bad'); } };
   const roleName = roleId == null ? 'All roles' : departments.find((d) => d.id === roleId)?.name ?? 'Role';
   const showDiff = (qs ?? []).some((x: any) => x.difficulty);   // the Difficulty column only when some question has one
@@ -1106,7 +1113,7 @@ function ConsentNotice() {
   const [c, setC] = useState<any>(null);
   useEffect(() => { api.consent().then((r) => setC(r.data)).catch(() => {}); }, []);
   const approve = async (version: string) => {
-    if (!window.confirm(`Show notice ${version} to every candidate who starts an interview from now on?`)) return;
+    if ((await ask({ title: `Use notice ${version}?`, text: 'Every candidate who starts an interview from now on sees it.', confirm: 'Approve' })) === null) return;
     try { setC((await api.approveConsent(version)).data); notify('Consent notice updated'); } catch (e) { notify(err(e), 'bad'); }
   };
   if (!c) return null;
