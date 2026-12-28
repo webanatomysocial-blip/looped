@@ -372,7 +372,7 @@
 .ivm-rec { display: flex; align-items: center; gap: 8px; background: rgba(198,40,40,.14); color: #f3b8b3; padding: 6px 12px; border-radius: 99px; font-size: 12px; font-weight: 700; letter-spacing: .06em; }
 .ivm-rec i { width: 8px; height: 8px; border-radius: 50%; background: #c62828; box-shadow: 0 0 0 4px rgba(198,40,40,.25); animation: ivm-pulse 1.6s ease-in-out infinite; }
 @keyframes ivm-pulse { 50% { opacity: .35; } }
-.ivm-stage { position: relative; flex: 1; margin: 0 28px; border-radius: 20px; background: radial-gradient(circle at 88% 0%, rgba(255,221,0,.16), transparent 50%), linear-gradient(160deg, #3a3a3a, #161616); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 64px clamp(24px, 8vw, 120px); text-align: center; overflow: auto; }
+.ivm-stage { position: relative; flex: 1; margin: 0 28px; border-radius: 20px; background: radial-gradient(circle at 88% 0%, rgba(255,221,0,.16), transparent 50%), linear-gradient(160deg, #3a3a3a, #161616); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 110px clamp(24px, 8vw, 120px) 64px; text-align: center; overflow: auto; }
 .ivm-dots { position: absolute; top: 24px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; }
 .ivm-dots i { width: 28px; height: 4px; border-radius: 4px; background: #333; }
 .ivm-dots i.done { background: #fff; } .ivm-dots i.now { background: #ffdd00; }
@@ -386,11 +386,12 @@
 .ivm-ring { --p: 100%; width: 64px; height: 64px; border-radius: 50%; background: conic-gradient(#ffdd00 0 var(--p), #333 var(--p) 100%); display: grid; place-items: center; }
 .ivm-ring b { width: 52px; height: 52px; border-radius: 50%; background: #333; display: grid; place-items: center; font-size: 15px; font-variant-numeric: tabular-nums; }
 .ivm-timer--low .ivm-ring { background: conic-gradient(#f3b8b3 0 var(--p), #333 var(--p) 100%); } .ivm-timer--low b { color: #f3b8b3; }
-.ivm-note { position: absolute; top: 46px; left: 50%; transform: translateX(-50%); width: min(720px, 90%); display: flex; gap: 12px; align-items: center; background: #333; color: #fff; border-radius: 12px; padding: 10px 14px; font-size: 13px; text-align: left; }
+.ivm-note { position: absolute; top: 96px; left: 50%; transform: translateX(-50%); width: min(720px, 90%); display: flex; gap: 12px; align-items: center; background: #333; color: #fff; border-radius: 12px; padding: 10px 14px; font-size: 13px; text-align: left; }
 .ivm-note span { flex: 1; } .ivm-note--bad { background: #333; color: #f3b8b3; }
 .ivm-note button { border: 0; border-radius: 99px; padding: 6px 12px; background: rgba(255,255,255,.12); color: inherit; font-weight: 600; cursor: pointer; }
 .ivm-error { margin-top: 18px; display: flex; flex-direction: column; align-items: center; gap: 10px; color: #f3b8b3; }
-.ivm-self { position: fixed; right: 52px; bottom: 120px; width: 248px; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; background: #333; box-shadow: 0 12px 32px rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.08); transition: width .2s ease; z-index: 2; }
+/* Top centre, right under the webcam, so the candidate looks at the camera while watching themselves */
+.ivm-self { position: fixed; left: 50%; transform: translateX(-50%); top: 10px; width: 220px; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; background: #333; box-shadow: 0 12px 32px rgba(0,0,0,.45); border: 2px solid rgba(255,255,255,.08); transition: width .2s ease; z-index: 2; }
 .ivm-self video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
 .ivm-self--small { width: 120px; }
 .ivm-self__name { position: absolute; left: 8px; bottom: 7px; font-size: 12px; background: rgba(0,0,0,.5); padding: 2px 8px; border-radius: 6px; }
@@ -408,7 +409,7 @@
 @media (max-width: 760px) {
   .ivm-top { padding: 0 16px; } .ivm-stage { margin: 0 12px; padding: 56px 18px; }
   .ivm-meta, .ivm-status { display: none; } .ivm-bar { justify-content: center; }
-  .ivm-self { right: 20px; bottom: 108px; width: 132px; } .ivm-self--small { width: 84px; }
+  .ivm-self { top: 8px; width: 132px; } .ivm-self--small { width: 84px; }
 }
 /* Status only (not a switch): mic and camera stay on for the whole recorded interview */
 .ivm-live { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 14px; border-radius: 18px; background: rgba(255,255,255,.12); color: #fff; font-size: 13px; font-weight: 600; cursor: default; user-select: none; }

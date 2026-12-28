@@ -82,7 +82,7 @@ export async function transcribeFile(file: string, base: string, length: number,
     const x = await exec(ff, ['-hide_banner', '-nostdin', '-y', '-i', file, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], 10 * 60_000);
     if (x.code !== 0 || !fs.existsSync(wav)) throw new Error(`sound could not be taken out of ${what}`);
     // Long recordings: allow three times the length (base.en runs several times faster than that on 2 threads)
-    const w = await exec(whisperBin(), ['-m', whisperModel(), '-f', wav, '-l', 'en', '-t', threads(), '-oj', '-of', base, '-np'], Math.max(10 * 60_000, length * 3000));
+    const w = await exec(whisperBin(), ['-m', whisperModel(), '-f', wav, '-l', 'en', '-t', threads(), '-oj', '-of', base, '-np'], Math.round(Math.max(10 * 60_000, length * 3000)));
     if (w.code !== 0 || !fs.existsSync(`${base}.json`)) throw new Error(`whisper.cpp failed on ${what}: ${w.err.trim().split('\n').pop() ?? ''}`.slice(0, 500));
     for (const s of JSON.parse(fs.readFileSync(`${base}.json`, 'utf8')).transcription ?? []) {
       const text = String(s.text ?? '').trim(); if (!text || /^\[(BLANK_AUDIO|MUSIC|SILENCE)\]$/i.test(text)) continue;
