@@ -50,8 +50,8 @@ export function isPastDue(t: any, now = Date.now()): boolean {
   const end = Date.parse(`${d}T${t.due_time ? String(t.due_time).slice(0, 5) : '19:00'}:00+05:30`);
   return Number.isFinite(end) && now > end;
 }
-// Overdue for counting: still open and past its deadline
-export const isOverdue = (t: any) => !['completed', 'cancelled', 'draft', 'pending_approval'].includes(t.status) && isPastDue(t);
+// Overdue for counting: still open and past its deadline. In review counts as handed in, not late
+export const isOverdue = (t: any) => !['completed', 'cancelled', 'draft', 'pending_approval', 'in_review'].includes(t.status) && isPastDue(t);
 
 export function taskStage(t: any): TaskStage {
   if (t.status === 'completed') return 'approved';

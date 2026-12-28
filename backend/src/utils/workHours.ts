@@ -3,8 +3,19 @@ export const WORK_START = '09:00';
 export const WORK_END = '19:00';
 const START_MIN = 9 * 60, END_MIN = 19 * 60, IST_MS = 330 * 60_000, DAY_MS = 86_400_000;
 
-// Mon–Fri only (getUTCDay of the India-time clock: 0 Sun, 6 Sat)
-const weekday = (ms: number) => { const d = new Date(ms + IST_MS).getUTCDay(); return d >= 1 && d <= 5; };
+// Mon–Fri, minus company holidays, plus weekend days HR marked as working (sets loaded by loadHolidays)
+let holidays = new Set<string>(), workingOverrides = new Set<string>();
+export function setHolidays(h: string[], w: string[] = []) { holidays = new Set(h); workingOverrides = new Set(w); }
+const weekday = (ms: number) => {
+  const ymd = new Date(ms + IST_MS).toISOString().slice(0, 10), d = new Date(ms + IST_MS).getUTCDay();
+  return workingOverrides.has(ymd) || (d >= 1 && d <= 5 && !holidays.has(ymd));
+};
+/** Reads hr_holidays / hr_working_day_overrides into memory; run at start-up and every few minutes. */
+export async function loadHolidays(db: any): Promise<void> {
+  const { ymd } = await import('../hr/masters');
+  const rows = async (t: string) => (await db.schema.hasTable(t)) ? (await db(t).pluck('date')).map(ymd) : [];
+  setHolidays(await rows('hr_holidays'), await rows('hr_working_day_overrides'));
+}
 export const workingDate = (ymd: string) => weekday(Date.parse(`${ymd}T12:00:00Z`) - IST_MS);
 const istMinute = (ms: number) => Math.floor((((ms + IST_MS) % DAY_MS) + DAY_MS) % DAY_MS / 60_000);
 // 10 min grace after 7 pm so a 7:00 pm deadline still gets its "crossed" notice that evening

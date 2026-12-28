@@ -187,7 +187,23 @@ export async function canManageTask(db: Knex, actor: Actor, taskId: number | str
         .orWhereIn('t.project_id', db('project_members').where('user_id', actor.id).select('project_id'))
         .orWhereIn('t.id', db('task_approval_flow').where('user_id', actor.id).select('task_id'));
     });
-  return !!(await q.first('t.id'));
+  if (await q.first('t.id')) return true;
+  // Covering: every manager of the ticket's pod is on leave today, so another pod's manager may decide
+  const pod = (await db('tasks as t').leftJoin('projects as p', 't.project_id', 'p.id').where('t.id', taskId).first('p.pod'))?.pod;
+  return !!pod && pod !== me.pod && podManagersAway(db, pod);
+}
+
+const istToday = () => new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
+/** True when every active manager of the pod is on approved leave today (or the pod has none). */
+export async function podManagersAway(db: Knex, pod: string): Promise<boolean> {
+  const ids = await db('users').where({ role: 'manager', pod }).whereNull('deactivated_at').pluck('id');
+  if (!ids.length) return true;
+  return (await usersOnLeave(db, ids)).length === ids.length;
+}
+export async function usersOnLeave(db: Knex, ids: number[]): Promise<number[]> {
+  const d = istToday();
+  return (await db('hr_leave_requests').whereIn('user_id', ids).where('status', 'approved').where('start_date', '<=', d).where('end_date', '>=', d)
+    .distinct('user_id').catch(() => [] as any[])).map((r: any) => Number(r.user_id));
 }
 export async function assertCanManageTask(db: Knex, actor: Actor, taskId: number | string): Promise<void> {
   await assertCanSeeTask(db, actor, taskId);

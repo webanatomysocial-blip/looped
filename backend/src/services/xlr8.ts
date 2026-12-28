@@ -6,7 +6,7 @@ import { Knex } from 'knex';
 import { getDB, createNotification } from '../db';
 import { stageChecklistItems, refreshChecklistCounts, uncheckedItems, uncheckedError } from '../utils/checklist';
 import { Actor, ServiceError, canSeeTask, canManageTask } from './access';
-import { handoverAt } from '../utils/workHours';
+import { handoverAt, workMinutesBetween } from '../utils/workHours';
 import { replan, markPlanDone, stageDueMs } from './stagePlan';
 
 type Db = Knex | any;
@@ -1420,10 +1420,51 @@ export async function requestHalt(db: Db, actor: Actor, taskId: number | string,
     await createNotification(m.id, `${actor.name} asked to halt "${t.title}": ${HALT_REASONS[reason]}${note ? ' — ' + note : ''}. Review it on the ticket.`, 'task', t.project_id);
   return { ok: true };
 }
+/** Working minutes a halt request waits for the ticket's own managers before every manager is asked. */
+export const haltEscalateMinutes = () => Number(process.env.HALT_ESCALATE_MINUTES) || 30;
+const istDay = (ms: number) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
+const awayToday = (db: Db, ms: number) => db('hr_leave_requests').where('status', 'approved').where('start_date', '<=', istDay(ms)).where('end_date', '>=', istDay(ms)).select('user_id');
+
+/** A halt request nobody answered in time, or whose pod managers are all on leave today, goes to every other manager. */
+export async function escalateHaltRequests(db: Db, now = Date.now()): Promise<number> {
+  const rows = await db('tasks').where('halt', 'like', '%"state":"requested"%').whereNotIn('status', ['completed', 'cancelled']).select('id', 'title', 'project_id', 'halt');
+  let n = 0;
+  for (const t of rows) {
+    const h = haltOf(t);
+    if (h?.state !== 'requested' || h.escalated_at) continue;
+    const own = (await projectManagers(db, t.project_id)).map((m) => Number(m.id));
+    const ownManagers = await db('users').whereIn('id', own).where('role', 'manager').whereNull('deactivated_at').pluck('id');
+    const away = (await awayToday(db, now).catch(() => [] as any[])).map((r: any) => Number(r.user_id));
+    const noAnswer = workMinutesBetween(Number(h.at), now) >= haltEscalateMinutes();
+    const allAway = ownManagers.every((id: any) => away.includes(Number(id)));   // also true when the pod has no manager
+    if (!noAnswer && !allAway) continue;
+    // Claimed by comparing the stored value, so two servers never hand it over twice
+    const why = allAway ? 'its pod managers are on leave' : `no manager answered within ${haltEscalateMinutes()} working minutes`;
+    if (!(await db('tasks').where({ id: t.id, halt: t.halt }).update({ halt: JSON.stringify({ ...h, escalated_at: now, escalated_why: why }) }))) continue;
+    await appendLog(t.id, null, 'halt_escalated', null, null, `Any manager can decide: ${why}`);
+    const others = await db('users').where('role', 'manager').whereNull('deactivated_at').whereNotIn('id', [...own, ...away, Number(h.by) || 0]).pluck('id');
+    for (const id of others) await createNotification(Number(id), `Halt request on "${t.title}" needs a decision: ${why}. Open the ticket to approve or turn it down.`, 'task', t.project_id);
+    n++;
+  }
+  return n;
+}
+/** A manager hands a decision (approval, review, halt) to the admins instead of taking it. */
+export async function passToAdmins(db: Db, actor: Actor, taskId: number | string, body: any): Promise<Result> {
+  if (actor.role !== 'manager') throw new ServiceError(403, 'Only a manager can pass a decision to the admins');
+  const t = await db('tasks').where({ id: Number(taskId) }).first();
+  if (!t) throw new ServiceError(404, 'Ticket not found');
+  if (!haltOf(t)?.escalated_at) await requireManage(db, actor, taskId);
+  const note = String(body?.note || '').trim().slice(0, 500);
+  await appendLog(t.id, actor, 'passed_to_admins', null, null, note || undefined);
+  const admins = await db('users').where('role', 'admin').whereNull('deactivated_at').pluck('id');
+  for (const id of admins) await createNotification(Number(id), `${actor.name} passed the decision on "${t.title}" to the admins${note ? `: ${note}` : ''}. Open the ticket to decide.`, 'task', t.project_id);
+  return { ok: true };
+}
 export async function decideHalt(db: Db, actor: Actor, taskId: number | string, body: any): Promise<Result> {
-  if (actor.role !== 'admin') await requireManage(db, actor, taskId);
   const t = await db('tasks').where({ id: Number(taskId) }).first();
   const h = haltOf(t);
+  // Handed over (no answer in time, or the pod's managers are on leave): any manager may decide
+  if (actor.role !== 'admin' && !(actor.role === 'manager' && h?.escalated_at)) await requireManage(db, actor, taskId);
   if (!h || h.state !== 'requested') throw new ServiceError(404, 'No halt request on this ticket');
   if (!body?.approve) {
     await db('tasks').where({ id: t.id }).update({ halt: null });
@@ -1441,8 +1482,9 @@ export async function decideHalt(db: Db, actor: Actor, taskId: number | string, 
   return { ok: true };
 }
 export async function resumeHalt(db: Db, actor: Actor, taskId: number | string, body: any): Promise<Result> {
-  if (actor.role !== 'admin') await requireManage(db, actor, taskId);
   const t = await db('tasks').where({ id: Number(taskId) }).first();
+  // The manager who approved it (another pod's, after a hand-over) can also resume it
+  if (actor.role !== 'admin' && Number(haltOf(t)?.approved_by) !== actor.id) await requireManage(db, actor, taskId);
   const h = haltOf(t);
   if (h?.state !== 'halted') throw new ServiceError(409, 'This ticket is not halted');
   const due = String(body?.due_date ?? '');

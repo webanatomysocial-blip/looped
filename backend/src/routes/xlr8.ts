@@ -54,6 +54,7 @@ router.post('/tickets/:id/admin-decline', run((req) => x.adminDeclineTicket(getD
 router.post('/tickets/:id/admin-send-client', run((req) => x.adminSendToClient(getDB(), actor(req), id(req), req.body)));
 router.post('/tickets/:id/backs/:logId/dispute', run((req) => x.disputeBack(getDB(), actor(req), id(req), String(req.params.logId), req.body)));
 router.post('/tickets/:id/backs/:logId/decide', run((req) => x.decideBack(getDB(), actor(req), id(req), String(req.params.logId), req.body)));
+router.post('/tickets/:id/pass-to-admins', run((req) => x.passToAdmins(getDB(), actor(req), id(req), req.body)));
 router.post('/tickets/:id/halt', run((req) => x.requestHalt(getDB(), actor(req), id(req), req.body)));
 router.post('/tickets/:id/halt/decide', run((req) => x.decideHalt(getDB(), actor(req), id(req), req.body)));
 router.post('/tickets/:id/resume', run((req) => x.resumeHalt(getDB(), actor(req), id(req), req.body)));

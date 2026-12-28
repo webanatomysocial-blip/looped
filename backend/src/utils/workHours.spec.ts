@@ -37,3 +37,14 @@ test('hand-over time: now during 9 am–6 pm on weekdays, else 9 am on the next 
   assert.equal(handoverAt(ist('2030-11-29T19:00:00')), ist('2030-12-02T09:00:00'), 'Friday evening: Monday');
   assert.equal(handoverAt(ist('2030-11-30T11:00:00')), ist('2030-12-02T09:00:00'), 'Saturday: Monday');
 });
+
+test('holidays count like weekends; a weekend working-day override counts as work', async () => {
+  const w = await import('./workHours');
+  const at = (ymd: string) => Date.parse(`${ymd}T10:00:00+05:30`);
+  assert.equal(w.inWorkHours(at('2030-11-25')), true);
+  w.setHolidays(['2030-11-25'], ['2030-11-30']);
+  assert.equal(w.inWorkHours(at('2030-11-25')), false, 'holiday: no reminders');
+  assert.equal(w.inWorkHours(at('2030-11-30')), true, 'working Saturday');
+  assert.equal(w.workingDate('2030-11-25'), false);
+  w.setHolidays([]);
+});

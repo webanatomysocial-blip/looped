@@ -297,6 +297,12 @@ initDB()
     // Recruitment recordings past the retention period are deleted, once a day
     const purge = () => require('./services/recruitment').purgeOldRecordings(getDB()).catch(() => console.error('[recruitment] retention clean-up failed'));
     purge(); setInterval(purge, 24 * 3600_000).unref();
+    // Holidays count like weekends for reminders, alerts and delay (utils/workHours)
+    const hol = () => require('./utils/workHours').loadHolidays(getDB()).catch(() => console.error('[holidays] load failed'));
+    hol(); setInterval(hol, 10 * 60_000).unref();
+    // Halt requests nobody answered in time go to every manager (xlr8.escalateHaltRequests)
+    const halts = () => require('./services/xlr8').escalateHaltRequests(getDB()).catch(() => console.error('[xlr8] halt hand-over failed'));
+    halts(); setInterval(halts, 60_000).unref();
     // A rejection email that failed to send (e.g. a Gmail login problem) is retried every hour, up to 5 times
     const retryMail = () => require('./scripts/resendRejections').retryFailedRejections(getDB()).catch(() => console.error('[recruitment] email retry failed'));
     setInterval(retryMail, 3600_000).unref();

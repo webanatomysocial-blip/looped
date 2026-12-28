@@ -3,6 +3,7 @@
 import { Knex } from 'knex';
 import { Card } from './reportCard';
 import { notificationGroupJid, deadlineInstant, dueLabel, jidForIdentity, mentionTag } from './assignmentNotices';
+import { workingDate } from '../utils/workHours';
 import { compose, heading, bold, clean, italic, bullet, capped, priority, ICON } from './waMessage';
 
 const TZ = 'Asia/Kolkata';
@@ -293,7 +294,7 @@ function caption(icon: string, title: string, rows: Card['rows']): string {
 export async function enqueueScheduledReports(db: Knex, now: Date = new Date()): Promise<string[]> {
   if (!notificationGroupJid()) return [];
   const { date, weekday, minutes } = istParts(now);
-  if (!isWeekday(weekday)) return [];
+  if (!isWeekday(weekday) || !workingDate(date)) return [];   // holidays too
   const due: { kind: 'report_morning' | 'report_evening'; build: (pod: Pod) => Promise<ReportOut> }[] = [];
   // Only near the scheduled time: a report that could not go out on time is skipped, never sent hours late
   if (minutes >= MORNING_MINUTE && minutes < MORNING_MINUTE + REPORT_WINDOW_MINUTES) due.push({ kind: 'report_morning', build: (pod) => morningReport(db, now, pod) });

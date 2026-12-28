@@ -28,10 +28,11 @@ export default function HaltBar({ task, role, onDone, open, setOpen }: { task: a
   if (h?.state === 'requested') return (
     <div style={box}>
       <b>Halt requested by {h.by_name} · {label(h.reason)}{h.note ? ` — “${h.note}”` : ''}</b>
+      {h.escalated_at && <span style={{ color: 'var(--ink-muted)' }}>Handed to every manager: {h.escalated_why}.</span>}
       {boss ? <div style={{ display: 'flex', gap: 6 }}>
         <button className="btn btn-primary btn-sm" disabled={busy} onClick={() => run(() => xlr8Api.decideHalt(task.id, true))}>Approve halt</button>
         <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => run(() => xlr8Api.decideHalt(task.id, false))}>Turn down</button></div>
-        : <span style={{ color: 'var(--ink-muted)' }}>Waiting for the manager to review.</span>}
+        : <span style={{ color: 'var(--ink-muted)' }}>Waiting for a manager to review.</span>}
     </div>
   );
   if (!open) return null;   // the Halt button sits in the drawer header

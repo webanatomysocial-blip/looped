@@ -38,7 +38,7 @@ interface Props {
 
 const ACTION_LABELS: Record<string, string> = {
   created: 'Created', assigned: 'Assigned to employee', employee_accepted: 'Accepted',
-  employee_declined: 'Declined', halt_requested: 'Asked to halt', halted: 'Halted', halt_declined: 'Halt turned down', resumed: 'Resumed', work_done: 'Marked done',
+  employee_declined: 'Declined', halt_requested: 'Asked to halt', halted: 'Halted', halt_declined: 'Halt turned down', halt_escalated: 'Halt handed to all managers', passed_to_admins: 'Passed to admins', resumed: 'Resumed', work_done: 'Marked done',
   manager_approved: 'Manager approved', manager_declined: 'Returned to employee', sent_back: 'Sent back to an earlier stage',
   next_stage: 'Moved to next stage', sent_to_admin: 'Sent to admin',
   admin_approved: 'Admin approved', admin_declined: 'Admin returned to employee', admin_skip_client: 'Completed (client skipped)',
@@ -245,6 +245,12 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
               >
                 Stop recurring
               </button>
+            )}
+            {/* A manager (e.g. covering a pod on leave) may hand the decision to the admins instead */}
+            {user?.role === 'manager' && task && (['pending_approval', 'in_review'].includes(task.status) || String(task.halt || '').includes('"requested"')) && (
+              <button type="button" className="btn-ghost btn-sm" style={{ whiteSpace: 'nowrap' }} title="Let an admin take this decision"
+                onClick={async () => { const note = await ask({ title: 'Pass this decision to the admins?', text: 'Every admin is notified. You can still decide it yourself.', confirm: 'Pass to admins', input: { multiline: true } }); if (note === null) return;
+                  try { await xlr8Api.passToAdmins(task.id, note); alert('Passed to the admins'); } catch (e: any) { alert(e?.response?.data?.error || 'Could not pass it on'); } }}>Pass to admins</button>
             )}
             {canHalt(task, user?.role) && !haltOpen && (
               <button type="button" onClick={() => { setTab('info'); setHaltOpen(true); }} title="Pause this ticket; a manager reviews the request"

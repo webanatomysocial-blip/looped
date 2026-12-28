@@ -690,7 +690,7 @@ export async function enqueueDeadlineAlerts(db: Knex, now: Date = new Date(), pe
   const nowMs = now.getTime();
   const tasks = await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id')
     .whereNotNull('t.due_date')
-    .whereNotIn('t.status', ['completed', 'cancelled', 'on_hold', 'draft', 'pending_approval'])
+    .whereNotIn('t.status', ['completed', 'cancelled', 'on_hold', 'draft', 'pending_approval', 'in_review'])   // in review: the work is handed in
     .where((q: any) => q.whereNull('t.pending_assign').orWhere('t.pending_assign', 0))
     // A recurring task's older copy is replaced by the next day's: no delay reminders or escalation for it
     .whereNotExists(function (this: any) {

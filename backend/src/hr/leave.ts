@@ -6,6 +6,7 @@ import { getDB, createNotification } from '../db';
 import { authenticate, requireRoles, AuthRequest } from '../middleware/auth';
 import { ymd, workingDayChecker } from './masters';
 import { officeNow, addDays } from './attendance';
+import { usersOnLeave } from '../services/access';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 export const LEAVE_TYPES = ['sick', 'personal', 'vacation', 'comp_off'];
@@ -213,7 +214,7 @@ router.put('/requests/:id/decision', managers, async (req: AuthRequest, res: Res
     if (l.status === 'approved' || l.status === 'rejected') { res.status(409).json({ error: `This leave request was already ${l.status}` }); return; }
     const owner = await userRow(l.user_id);
     if (!mayActOn(me, owner)) { res.status(403).json({ error: 'Managers can only decide leave for employees. Manager and admin leave is decided by an admin.' }); return; }
-    if (me.role === 'manager' && l.manager_id && l.manager_id !== me.id) { res.status(403).json({ error: 'Only the reporting manager can decide this request' }); return; }
+    if (me.role === 'manager' && l.manager_id && l.manager_id !== me.id && !(await usersOnLeave(db, [Number(l.manager_id)])).length) { res.status(403).json({ error: 'Only the reporting manager can decide this request' }); return; }
     const now = db.fn.now(); let result: string;
     await db.transaction(async (trx) => {
       if (status === 'rejected') {

@@ -5,7 +5,7 @@ import { createNotification, getDB, inTransaction, onCommit } from '../db';
 import { uncheckedItems, uncheckedError } from '../utils/checklist';
 import { snapshotTicket, ensureTrashTable } from './ticketTrash';
 import { appendLog, activateTicket, startIfAccepted, awaitingPodApproval, AWAITING_APPROVAL, dropCustomTypeIfUnused } from './xlr8';
-import { Actor, ServiceError, STAFF, assertCanSeeTask, assertCanManageTask } from './access';
+import { Actor, ServiceError, STAFF, assertCanSeeTask, assertCanManageTask, podManagersAway } from './access';
 import { pauseActiveSession, sameStage, applyAssignees } from './tasks';
 
 type Db = Knex | any;
@@ -35,7 +35,11 @@ async function managerApproveTaskInTx(db: Db, actor: Actor, taskId: number | str
   // Its manager may decide because their pod is listed as waiting (checked below); they can still see the ticket.
   const myPod = (await db('users').where({ id: actor.id }).select('pod').first())?.pod;
   // (a held reassignment, or a new ticket that puts this pod's people on a stage)
-  const waitingOnMyPod = !!myPod && JSON.parse(task.crosspod_pods || '[]').includes(myPod);
+  const waiting: string[] = JSON.parse(task.crosspod_pods || '[]');
+  // A waiting pod whose managers are all on leave can be decided by another pod's manager
+  let actingPod = waiting.includes(myPod) ? myPod : null;
+  if (!actingPod && actor.role === 'manager') for (const p of waiting) if (await podManagersAway(db, p)) { actingPod = p; break; }
+  const waitingOnMyPod = !!actingPod;
   if (waitingOnMyPod) await assertCanSeeTask(db, actor, task.id);
   else await assertCanManageTask(db, actor, task.id);
 
@@ -45,9 +49,9 @@ async function managerApproveTaskInTx(db: Db, actor: Actor, taskId: number | str
   const note = String(body?.comment || '').trim() || 'Rejected';
 
   if (crossPods.length) {
-    if (actor.role === 'manager' && !crossPods.includes(me?.pod)) throw new ServiceError(403, `Waiting for the ${crossPods.join(', ')} manager to approve`);
+    if (actor.role === 'manager' && !actingPod) throw new ServiceError(403, `Waiting for the ${crossPods.join(', ')} manager to approve`);
     // A held reassignment: approval applies the new assignees, rejection leaves the ticket as it was
-    if (task.pending_assign) return decideReassignment(db, actor, task, action, note, actorName);
+    if (task.pending_assign) return decideReassignment(db, actor, task, action, note, actorName, actingPod);
     const stillPending = () => db('tasks').where({ id: task.id, status: 'pending_approval', crosspod_pods: task.crosspod_pods });
     if (action === 'reject') {
       const n = await stillPending().update({
@@ -59,7 +63,7 @@ async function managerApproveTaskInTx(db: Db, actor: Actor, taskId: number | str
       await createNotification(task.created_by, `${actorName} rejected "${task.title}": ${note} — edit and resubmit it from Tickets`, 'task', task.project_id);
       return { ok: true, status: 'draft' };
     }
-    const remaining = actor.role === 'admin' ? [] : crossPods.filter((p) => p !== me?.pod);
+    const remaining = actor.role === 'admin' ? [] : crossPods.filter((p) => p !== actingPod);
     if (remaining.length) {
       if (!(await stillPending().update({ crosspod_pods: JSON.stringify(remaining) }))) throw new ServiceError(409, ALREADY_HANDLED);
       if (task.ticket_type_id) await appendLog(task.id, actor, 'crosspod_approved', 'pending_crosspod', null, `Still waiting on ${remaining.join(', ')}`);
@@ -356,7 +360,7 @@ export async function deleteTask(db: Db, actor: Actor, taskId: number | string):
 
 // Decision on a held cross-pod reassignment. Same pod-by-pod rules as a held creation: each pod's manager decides
 // its part, and the reassignment applies only when every pod has approved.
-async function decideReassignment(db: Db, actor: Actor, task: any, action: string, note: string, actorName: string) {
+async function decideReassignment(db: Db, actor: Actor, task: any, action: string, note: string, actorName: string, actingPod: string | null) {
   const restore = task.pending_prev_status || 'todo';
   const stillPending = () => db('tasks').where({ id: task.id, status: 'pending_approval', crosspod_pods: task.crosspod_pods });
   if (action === 'reject') {
@@ -365,8 +369,7 @@ async function decideReassignment(db: Db, actor: Actor, task: any, action: strin
     return { ok: true, status: restore };
   }
   const crossPods: string[] = JSON.parse(task.crosspod_pods);
-  const me = await db('users').where({ id: actor.id }).select('pod').first();
-  const remaining = actor.role === 'admin' ? [] : crossPods.filter((p) => p !== me?.pod);
+  const remaining = actor.role === 'admin' ? [] : crossPods.filter((p) => p !== actingPod);
   if (remaining.length) {
     if (!(await stillPending().update({ crosspod_pods: JSON.stringify(remaining) }))) throw new ServiceError(409, ALREADY_HANDLED);
     return { ok: true, status: 'pending_approval', crosspod_pending: remaining };

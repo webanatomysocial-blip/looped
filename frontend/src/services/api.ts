@@ -468,6 +468,7 @@ export const xlr8Api = {
   returnStages: (id: number) => api.get<{ idx: number; name: string; assignee: string | null }[]>(`/xlr8/tickets/${id}/return-stages`),
   adminApprove: (id: number, comment?: string, skipClient?: boolean) => api.post(`/xlr8/tickets/${id}/admin-approve`, { comment, skip_client: skipClient }),
   requestHalt: (id: number, reason: string, note?: string) => api.post(`/xlr8/tickets/${id}/halt`, { reason, note }),
+  passToAdmins: (id: number, note?: string) => api.post(`/xlr8/tickets/${id}/pass-to-admins`, { note }),
   decideHalt: (id: number, approve: boolean) => api.post(`/xlr8/tickets/${id}/halt/decide`, { approve }),
   resumeHalt: (id: number, due_date: string, due_time?: string) => api.post(`/xlr8/tickets/${id}/resume`, { due_date, due_time }),
   disputeBack: (id: number, logId: number, note: string, accept = false) => api.post(`/xlr8/tickets/${id}/backs/${logId}/dispute`, { note, accept }),

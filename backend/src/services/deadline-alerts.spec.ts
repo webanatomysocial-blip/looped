@@ -198,11 +198,12 @@ test('no group configured: nothing is queued', async () => {
 test('deadline crossed: one alert once the deadline passes on an open task; none if finished, none twice, none for deadlines long gone', async () => {
   const open = await task({ title: 'Crossed open', hours: 2 });
   const done = await task({ title: 'Crossed but done', hours: 2, status: 'completed' });
+  const handedIn = await task({ title: 'Crossed but in review', hours: 2, status: 'in_review' });
   const noEstimate = await task({ title: 'Crossed no estimate', hours: 0 });
   const at = new Date(DEADLINE_MS + 25 * MIN);
   await enqueueDeadlineAlerts(db(), at, 12);
   await enqueueDeadlineAlerts(db(), at, 12);
-  const rows = await db()('whatsapp_outbox').where('event_key', 'like', 'overdue:%').whereNot('event_key', 'like', '%:group').whereIn('task_id', [open, done, noEstimate]);
+  const rows = await db()('whatsapp_outbox').where('event_key', 'like', 'overdue:%').whereNot('event_key', 'like', '%:group').whereIn('task_id', [open, done, handedIn, noEstimate]);
   const group = JSON.parse((await db()('whatsapp_outbox').where({ event_key: `overdue:${open}:${DEADLINE_MS}:group` }).first()).payload);
   assert.ok(!group.to, 'the follow-up goes to the group');
   assert.match(group.caption, /🚨 \*Deadline crossed\*\n\n👥 @Nitish[\s\S]*Please follow up:\* .*Mia/, 'people on it tagged, managers (and admins) asked to follow up');
