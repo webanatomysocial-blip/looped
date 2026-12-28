@@ -1,6 +1,7 @@
 // HR desk (ported from HRMS Announcements, Documents, Expenses and Help Desk). Files are downloaded through the
 // signed-in API only; nothing here is a public link.
 import PageIcon from '../components/Layout/PageIcon';
+import { KYC_DOCS } from '../components/Employees/ProfileSetup';
 import { fmtDate, fmtDateTime } from '../utils/date';
 import { useEffect, useState } from 'react';
 import Layout from '../components/Layout/Layout';
@@ -137,7 +138,7 @@ export default function HrDesk({ initialTab = 'announcements' }: { initialTab?: 
               <div className="hr-item__side">
                 <Badge s={d.status} />{d.verified_by_name && <small className="hr-item__meta">by {d.verified_by_name}</small>}
                 {d.has_file && <button className="btn-secondary" aria-label="Download" title="Download" onClick={() => get(`documents/${d.id}/file`, d.filename)}><Download size={14} /></button>}
-                {mayActOn(d.user_role) && d.status === 'pending' && <button className="btn-secondary" disabled={busy} onClick={() => run(() => hrSelfApi.updateDocument(d.id, { status: 'verified' }), 'Document verified')}>Verify</button>}
+                {mayActOn(d.user_role) && d.status === 'pending' && (isAdmin || !KYC_DOCS.includes(d.document_type)) && <button className="btn-secondary" disabled={busy} onClick={() => run(() => hrSelfApi.updateDocument(d.id, { status: 'verified' }), 'Document verified')}>Verify</button>}
                 {(mayActOn(d.user_role) || (d.user_id === user?.id && d.status !== 'verified')) &&
                   <button className="btn-secondary" aria-label="Delete" title="Delete" disabled={busy} onClick={async () => await confirmBox(`Delete ${d.filename}?`) && run(() => hrSelfApi.deleteDocument(d.id), 'Document deleted')}><Trash2 size={14} /></button>}
               </div>

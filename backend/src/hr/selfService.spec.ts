@@ -86,10 +86,12 @@ test('documents: stored encrypted outside /uploads, downloaded only by the owner
   assert.ok(!(await call('emp2', 'GET', S + '/documents')).json.length);
 });
 
-test('documents: managers upload verified for employees only; verified ones locked for the owner', async () => {
+test('documents: managers upload for employees only, an admin verifies; verified ones locked for the owner', async () => {
   assert.equal((await send('mgr', S + '/documents', { document_type: 'Offer', user_id: String(U.mgr2) }, ['o.pdf', 'x'])).status, 403);
   const up = await send('mgr', S + '/documents', { document_type: 'Offer letter', user_id: String(U.emp2) }, ['o.pdf', 'x']);
-  assert.equal(up.json.status, 'verified'); assert.equal(up.json.category, 'employment');
+  assert.equal(up.json.status, 'pending', 'a manager upload waits for an admin'); assert.equal(up.json.category, 'employment');
+  assert.ok(await getDB()('notifications').where({ user_id: U.admin }).where('message', 'like', '%uploaded "Offer letter"%').first(), 'admins are told');
+  assert.equal((await call('admin', 'PUT', `${S}/documents/${up.json.id}`, { status: 'verified' })).status, 200);
   assert.equal((await call('emp2', 'DELETE', `${S}/documents/${up.json.id}`)).status, 403);
   const mine = (await call('emp', 'GET', S + '/documents')).json[0];
   assert.equal((await call('emp', 'PUT', `${S}/documents/${mine.id}`, { status: 'verified' })).status, 403);
@@ -182,6 +184,9 @@ test('ID card photos: 1 MB, JPG/PNG/PDF by content, one per side, never opened b
   const mine = ((await call('emp', 'GET', S + '/documents')).json as any[]).filter((d) => d.document_type === 'PAN card (front)');
   assert.equal(mine.length, 1, 'a new photo replaces the old one');
   assert.equal((await download('mgr', `${S}/documents/${b.json.id}/file`)).status, 404, 'managers cannot open ID photos');
+  assert.equal((await call('mgr', 'PUT', `${S}/documents/${b.json.id}`, { status: 'verified' })).status, 403, 'nor verify them');
+  const own = await send('mgr', S + '/documents', { document_type: 'PAN card (back)' }, ['pb.pdf', PDF]);
+  assert.equal(own.json.status, 'pending', "a manager's own ID waits for an admin");
   assert.equal((await download('admin', `${S}/documents/${b.json.id}/file`)).status, 200);
   assert.equal((await download('emp', `${S}/documents/${b.json.id}/file`)).text, PDF);
 });

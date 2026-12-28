@@ -85,15 +85,21 @@ router.post('/documents', needKey, upload, placeholderGuard(getDB), async (req: 
     if (old?.status === 'verified' && me.role === 'employee') { res.status(409).json({ error: 'This ID has been verified. Ask HR to change it.' }); return; }
     if (old) { await getDB()('hr_documents').where({ id: old.id }).delete(); removeFile(old.stored_name); }
   }
-  const byAdmin = me.role !== 'employee';
+  // Only an admin's upload counts as checked; anyone else's (managers' own included) waits for an admin
+  const byAdmin = me.role === 'admin';
   try {
     if (userId !== me.id && !mayActOn(me, await userRow(userId))) { res.status(403).json({ error: 'You can only upload documents for people you manage' }); return; }
     let category = String(req.body.category || '');
-    if (!['personal', 'employment', 'it_declaration'].includes(category)) category = byAdmin ? 'employment' : /declaration|form 16/i.test(type) ? 'it_declaration' : 'personal';
+    if (!['personal', 'employment', 'it_declaration'].includes(category)) category = me.role !== 'employee' ? 'employment' : /declaration|form 16/i.test(type) ? 'it_declaration' : 'personal';
     const stored = storeFile(f.buffer, ext(f.originalname));
     try {
       const [id] = await getDB()('hr_documents').insert({ user_id: userId, document_type: type, category, filename: path.basename(f.originalname).slice(0, 255), stored_name: stored, size: f.size,
         status: byAdmin ? 'verified' : 'pending', uploaded_by: me.id, uploaded_by_role: byAdmin ? 'admin' : 'employee', ...(byAdmin ? { verified_by: me.id, verified_at: getDB().fn.now() } : {}) });
+      if (!byAdmin) {
+        const who = (await getDB()('users').where({ id: userId }).first('name'))?.name || 'Someone';
+        for (const a of await getDB()('users').where('role', 'admin').whereNull('deactivated_at').pluck('id'))
+          await createNotification(Number(a), `${who} uploaded "${type}". Check and verify it in Users → Profile setup.`, 'hr').catch(() => undefined);
+      }
       res.status(201).json({ id: Number(id), status: byAdmin ? 'verified' : 'pending', category });
     } catch (e) { removeFile(stored); throw e; }
   } catch { res.status(500).json({ error: 'Failed to upload the document' }); }
@@ -121,6 +127,7 @@ router.put('/documents/:id', managers, async (req: AuthRequest, res: Response) =
     const d = await loadDoc(Number(req.params.id));
     if (!d || !maySee(req.user, d.user_id, d.user_role)) { res.status(404).json({ error: 'Document not found' }); return; }
     if (!mayActOn(req.user, { role: d.user_role })) { res.status(403).json({ error: 'You can only verify documents of people you manage' }); return; }
+    if ('status' in b && KYC_DOCS.includes(d.document_type) && req.user!.role !== 'admin') { res.status(403).json({ error: 'ID cards are verified by an admin' }); return; }
     await getDB()('hr_documents').where({ id: d.id }).update(row);
     res.json({ ok: true });
   } catch { res.status(500).json({ error: 'Failed to update the document' }); }
