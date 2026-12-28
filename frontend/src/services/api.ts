@@ -545,6 +545,7 @@ export const recruitmentApi = {
   resumeLink: (id: number) => api.get(`/recruitment/applications/${id}/resume-link`),
   portfolioLink: (id: number) => api.get(`/recruitment/applications/${id}/portfolio-link`),
   recordingLinks: (interviewId: number) => api.get(`/recruitment/interviews/${interviewId}/recording-links`),
+  aiTest: (form: FormData) => api.post('/recruitment/ai-test', form),
   aiEvaluation: (interviewId: number) => api.get(`/recruitment/interviews/${interviewId}/ai-evaluation`),
   startAiEvaluation: (interviewId: number) => api.post(`/recruitment/interviews/${interviewId}/ai-evaluation`),
   retryTranscript: (interviewId: number) => api.post(`/recruitment/interviews/${interviewId}/transcript/retry`),

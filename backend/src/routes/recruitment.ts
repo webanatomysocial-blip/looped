@@ -11,6 +11,9 @@ import * as T from '../services/transcription';
 import * as E from '../services/interviewEvaluation';
 import { approveConsent, consentStatus } from '../services/interviewConsent';
 import { listRubrics, saveRubric } from '../services/interviewRubrics';
+import * as AT from '../services/interviewAiTest';
+import multer from 'multer';
+import os from 'os';
 
 const router = Router();
 const run = (fn: (req: AuthRequest, res: Response) => Promise<unknown>, status = 200) => async (req: AuthRequest, res: Response) => {
@@ -254,6 +257,10 @@ router.post('/interviews/:id/ai-evaluation', requireRoles('admin'), run(async (r
 // The consent notice candidates accept: admins read the drafts and approve the version that is shown
 router.get('/consent', requireRoles('admin'), run(async () => consentStatus(getDB())));
 router.put('/consent', requireRoles('admin'), run(async (req) => approveConsent(getDB(), actor(req), req.body?.version)));
+// Testing only (AI_TEST_UPLOAD=on): evaluate an uploaded video. Saves nothing and sends no message
+const aiTestUpload = multer({ dest: os.tmpdir(), limits: { fileSize: 500 * 1024 * 1024, files: 1 } }).single('video');
+router.post('/ai-test', requireRoles('admin'), (req, res, next) => (AT.aiTestOn() ? aiTestUpload(req, res, next) : res.status(404).json({ error: 'Not found' })),
+  run(async (req) => { if (!req.file) throw new ServiceError(400, 'Choose a video'); return AT.evaluateUpload(getDB(), req.file.path, req.body ?? {}); }));
 router.get('/ai-rubrics', run(async () => listRubrics(getDB())));
 router.put('/ai-rubrics/:role', requireRoles('admin'), run(async (req) => saveRubric(getDB(), req.user!.id, req.params.role === 'default' ? null : num(req.params.role), req.body)));
 

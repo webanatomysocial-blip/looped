@@ -1132,7 +1132,7 @@ export interface Mailer {
 // Day-month-year in every email and history line (yyyy-mm-dd → dd-mm-yyyy)
 export const dmy = (d: any) => String(d ?? '').slice(0, 10).split('-').reverse().join('-');
 const site = () => (process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || 'https://looped.in').replace(/\/$/, '');
-// The shortlisted and rejected emails are copied to the hiring leads (RECRUITMENT_CC on the server replaces the list, comma-separated)
+// Only the shortlisted email is copied to the hiring leads (RECRUITMENT_CC on the server replaces the list, comma-separated)
 export const RECRUITMENT_CC = (process.env.RECRUITMENT_CC ?? 'supraja@mosol9.com,srujan@mosol9.com').split(',').map((x) => x.trim()).filter(Boolean);
 // Returns what happened, so the application history can say whether the candidate was really emailed
 // The office for walk-in interviews: prefilled in the schedule form (editable there)
@@ -1159,7 +1159,7 @@ async function sendMail(to: { email: string; name: string }, subject: string, bo
   if (process.env.RECRUITMENT_EMAILS === 'off') return 'not sent (emails are switched off)';
   // false: an email to staff (interviewers), without the candidate footer
   const { text, html } = contact === false ? { text: body, html: undefined } : withFooter(body, contact); body = text;
-  // Only the outcome emails (shortlisted, rejected) are copied to the hiring leads
+  // Only the shortlisted email is copied to the hiring leads, never a rejection
   const cc = copyLeads && contact !== false ? RECRUITMENT_CC : [];
   // Local testing: the email is printed in the server log, never sent
   if (process.env.RECRUITMENT_EMAILS === 'log') { console.log(`\n[recruitment] EMAIL (test mode, not sent)\nTo: ${to.name} <${to.email}>\nCc: ${cc.join(', ')}\nSubject: ${subject}${attachments?.length ? `\nAttachments: ${attachments.map((x) => x.filename).join(', ')}` : ''}\n\n${body}\n`); return `not sent (test mode: printed in the server log)`; }
@@ -1182,9 +1182,9 @@ export const defaultMailer: Mailer = {
   cancelled: (a, job, reason) => sendMail({ email: a.email, name: a.name }, `Final interview for ${job} has been cancelled`,
     `Hi ${a.name},\n\nYour final interview for ${job} has been cancelled${reason ? ` (${reason})` : ''}. We will share a new time with you soon.\n\nReference: ${a.ref}`),
   rejected: (a, job) => sendMail({ email: a.email, name: a.name }, `Your application for ${job}`,
-    `Hi ${a.name},\n\nThank you for your interest in ${job} and for the time you gave to our hiring process (reference ${a.ref}).\n\nAfter careful consideration, we will not be moving forward with your application at this time. This was not an easy decision.\n\nYou can apply for other open roles any time. For this same role, you can apply again after three months.\n\nWe wish you the very best.`, '', undefined, true),
+    `Hi ${a.name},\n\nThank you for your interest in ${job} and for the time you gave to our hiring process (reference ${a.ref}).\n\nAfter careful consideration, we will not be moving forward with your application at this time. This was not an easy decision.\n\nYou can apply for other open roles any time. For this same role, you can apply again after three months.\n\nWe wish you the very best.`, ''),
   interviewNotCompleted: (a, job) => sendMail({ email: a.email, name: a.name }, `Your application for ${job}`,
-    `Hi ${a.name},\n\nThank you for applying for ${job} (reference ${a.ref}).\n\nThe video interview is a required round of our hiring process, and it was not completed within the time allowed. As a result, we are unable to move your application forward and it has now been closed.\n\nYou can apply for other open roles any time. For this same role, you can apply again after three months.\n\nWe wish you the very best.`, '', undefined, true),
+    `Hi ${a.name},\n\nThank you for applying for ${job} (reference ${a.ref}).\n\nThe video interview is a required round of our hiring process, and it was not completed within the time allowed. As a result, we are unable to move your application forward and it has now been closed.\n\nYou can apply for other open roles any time. For this same role, you can apply again after three months.\n\nWe wish you the very best.`, ''),
   interviewReminder: (a, job, link, expires, final) => sendMail({ email: a.email, name: a.name }, final ? `Final reminder: your video interview for ${job}` : `Reminder: your video interview for ${job}`, reminderText(a, job, link, expires, final)),
   selected: (a, job) => sendMail({ email: a.email, name: a.name }, `Congratulations! You've been shortlisted for ${job}`,
     `Hi ${a.name},\n\nWe're delighted to let you know that you have been shortlisted for ${job}. Our team will contact you shortly about the next steps.\n\nReference: ${a.ref}`, undefined, undefined, true),

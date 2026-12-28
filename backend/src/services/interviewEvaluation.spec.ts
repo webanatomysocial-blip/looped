@@ -207,6 +207,7 @@ test('the same input is never evaluated twice; a new transcript, rubric or model
   assert.equal((await E.evaluationFor(db(), iv, ai)).evaluation.transcript_changed, true, 'reviewers are told it is out of date');
   await E.queueFinished(db(), ai); assert.equal(await E.runOnce(db(), ai), 'completed');
   const v = await E.evaluationFor(db(), iv, ai);
+  assert.deepEqual(Object.keys(v.evaluation.guide), ['dimensions', 'expected_concepts'], 'what each score was judged on'); assert.equal(v.evaluation.guide.dimensions.problem_solving, DEFAULT_RUBRIC.dimensions.problem_solving);
   assert.equal(v.evaluation.transcript_changed, false); assert.equal(v.history.length, 1); assert.ok(!('result' in v.history[0]));
   await E.enqueueEvaluation(db(), iv, { ...ai, model: 'other-model' });
   assert.equal((await row(iv)).model, 'other-model');
@@ -454,6 +455,7 @@ test('access: admins and managers read, only admins start one or edit rubrics; n
   assert.equal((await call('mgr', 'POST', url)).status, 403);
   assert.equal((await call('admin', 'POST', url)).status, 503, 'switched off here');
   assert.equal((await call('admin', 'GET', '/api/recruitment/interviews/999999/ai-evaluation')).status, 404);
+  assert.equal((await call('admin', 'POST', '/api/recruitment/ai-test')).status, 404, 'test uploads are off by default');
   assert.equal((await call('mgr', 'PUT', '/api/recruitment/consent', { version: 'v2' })).status, 403); assert.equal((await call('admin', 'GET', '/api/recruitment/consent')).status, 200);
   assert.equal((await call('mgr', 'GET', '/api/recruitment/ai-rubrics')).status, 200);
   assert.equal((await call('mgr', 'PUT', '/api/recruitment/ai-rubrics/default', DEFAULT_RUBRIC)).status, 403);

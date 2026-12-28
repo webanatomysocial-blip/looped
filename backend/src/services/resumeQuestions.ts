@@ -27,7 +27,7 @@ export async function resumeText(file: string, mime = '', name = ''): Promise<st
       const mammoth = await import('mammoth');
       return (await mammoth.extractRawText({ path: file })).value.replace(/\s+/g, ' ').trim();
     }
-  } catch { /* unreadable: the caller falls back to the question bank */ }
+  } catch (e: any) { console.error(`[resume] ${ext || 'file'} could not be read: ${String(e?.message ?? 'error').slice(0, 160)}`); }   // the caller falls back to the question bank
   return '';
 }
 

@@ -51,6 +51,7 @@ const XLR8Tickets = lazy(() => import('./pages/XLR8Tickets'));
 const TicketTypes = lazy(() => import('./pages/admin/TicketTypes'));
 const AssistantControl = lazy(() => import('./pages/admin/AssistantControl'));
 const Recruitment = lazy(() => import('./pages/Recruitment'));
+const AiEvaluationTest = lazy(() => import('./pages/AiEvaluationTest'));
 const Careers = lazy(() => import('./pages/Careers'));
 const CareerJob = lazy(() => import('./pages/Careers').then((m) => ({ default: m.CareerJob })));
 const CareerTrack = lazy(() => import('./pages/Careers').then((m) => ({ default: m.CareerTrack })));
@@ -349,6 +350,7 @@ function AppRoutes() {
       <Route path="/careers/reschedule/:token" element={<CareerReschedule />} />
       <Route path="/careers/:id" element={<CareerJob />} />
       {/* Recruitment: every admin and manager (the server enforces the same roles) */}
+      <Route path="/recruitment/ai-test" element={<PrivateRoute roles={['admin']}><AiEvaluationTest /></PrivateRoute>} />
       <Route path="/recruitment" element={<PrivateRoute roles={['admin', 'manager']}><Recruitment /></PrivateRoute>} />
       <Route path="/" element={
         user

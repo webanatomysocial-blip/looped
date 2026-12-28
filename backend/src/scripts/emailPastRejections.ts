@@ -1,6 +1,6 @@
 /// <reference types="node" />
 // One-off: candidates rejected before rejection emails existed were never emailed. This sends them the standard
-// rejection email (copied to the recruitment CC list), once: anyone whose history already has a rejection email is skipped.
+// rejection email, once: anyone whose history already has a rejection email is skipped.
 // Only recent rejections by default, since a "not moving forward" email months later confuses more than it helps.
 //   node dist/scripts/emailPastRejections.js                  → dry run: lists who would be emailed (last 30 days)
 //   node dist/scripts/emailPastRejections.js --days 90        → dry run over the last 90 days (--days 0 = everyone)

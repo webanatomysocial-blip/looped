@@ -315,3 +315,13 @@ test('evaluator notices: a private WhatsApp on assignment, one private reminder 
   await N.enqueueEvaluatorNotices(d, new Date('2030-11-28T12:00:00+05:30'));
   assert.equal((await keys()).length, before, 'nothing after rating');
 });
+
+test('outcome emails: the hiring leads are copied on a shortlisting, never on a rejection', async () => {
+  assert.ok(R.RECRUITMENT_CC.length > 0);
+  const a = { name: 'Asha', email: 'asha@x.test', ref: 'LP-1' }; const out: string[] = []; const real = console.log;
+  process.env.RECRUITMENT_EMAILS = 'log'; console.log = (x: any) => { out.push(String(x)); };
+  try { await R.defaultMailer.rejected!(a, 'Dev'); await R.defaultMailer.interviewNotCompleted!(a, 'Dev'); await R.defaultMailer.selected(a, 'Dev'); }
+  finally { console.log = real; process.env.RECRUITMENT_EMAILS = 'off'; }
+  const cc = out.map((x) => /^Cc: (.*)$/m.exec(x)![1]);
+  assert.deepEqual(cc, ['', '', R.RECRUITMENT_CC.join(', ')]); assert.ok(out.every((x) => x.includes('asha@x.test')), 'the candidate still gets theirs');
+});

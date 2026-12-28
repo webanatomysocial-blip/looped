@@ -40,9 +40,22 @@ test('completed: every part is shown; times play the video only when there is on
   const p = { data: done(), transcript: { status: 'completed', segments: [{ question: 0, text: 'My full answer.' }, { question: 1, text: 'Other.' }] }, questions: [{ position: 0, video_at: 3 }] };
   const html = show({ ...p, seek: () => {} });
   for (const t of ['Strengths', 'Knowledge gaps', 'Areas for improvement', 'Evidence quality: Moderate', 'Assessment confidence: Low', 'Completed', 'gpt-x-1', 'v2-ab', 'default:v3', 'My full answer.', 'Accuracy 7/10', 'Specific', 'Negatives', 'Landing page', 'Relevance counts', 'How next?', '1:05']) assert.ok(html.includes(t), t);
-  assert.ok(!html.includes('Other.')); assert.match(html, /Play the video at 1:05/); assert.doesNotMatch(show(p), /<button/);
+  assert.ok(!html.includes('Other.')); assert.match(html, /Play the video at 1:05/); assert.doesNotMatch(show(p), /Play the video/);
   assert.doesNotMatch(html, /approve|reject|shortlist/i, 'no decision here');
   assert.match(show({ data: done({ transcript_changed: true }) }), /out of date/);
+});
+test('at a glance: average of the scored metrics only, confidence, top strengths and concerns', () => {
+  const html = show({ data: done() });
+  assert.match(html, /Overall/); assert.match(html, /7<small>\/10<\/small>/); assert.match(html, /Average of 5 of 5 metrics/); assert.match(html, /Low confidence/);
+  assert.match(html, /Strong points.*Measured result/s); assert.match(html, /Concerns.*Quality Score/s);
+  const d = done(); d.evaluation.result.scores = scores(8, null, 6, null, null); assert.match(show({ data: d }), /7<small>.*Good.*Average of 2 of 5/s);
+});
+test('completed: explains how the scores are worked out, with the guide this evaluation used', () => {
+  const data = done(); data.evaluation.guide = { dimensions: Object.fromEntries(KEYS.map((k) => [k, `guide for ${k}`])), expected_concepts: ['Quality Score'] };
+  const html = show({ data });
+  for (const t of ['How scoring works', 'What the numbers mean', 'plain average', 'Expected for this role']) assert.ok(html.includes(t), t);
+  for (const k of KEYS) assert.equal(html.split(`guide for ${k}`).length, 3, 'in the list and inside the metric');
+  assert.match(show({ data: done() }), /How scoring works/, 'still shown without a guide');
 });
 test('loading, load error, waiting, failed, not evaluated and unavailable', () => {
   const at = (status, over = {}) => ({ data: { enabled: true, status, transcript_status: 'completed', evaluation: null, history: [], ...over } });

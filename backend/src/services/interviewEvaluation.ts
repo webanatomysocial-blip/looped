@@ -111,14 +111,14 @@ export async function requestEvaluation(db: Knex, actor: Actor, interviewId: num
 export async function evaluationFor(db: Knex, interviewId: number, ai = configuredAI(() => db)) {
   if (!(await db('rec_interviews').where({ id: interviewId }).first('id'))) throw new ServiceError(404, 'Interview not found');
   const rows = await db('rec_ai_evaluations').where({ interview_id: interviewId }).whereNot({ status: 'superseded' }).orderBy('updated_at', 'desc').orderBy('id', 'desc')
-    .select('id', 'status', 'transcript_hash', 'transcript_model', 'rubric_version', 'prompt_version', 'provider', 'model', 'model_used', 'result', 'error_code', 'error', 'attempts', 'requested_by', 'created_at', 'completed_at');
+    .select('id', 'status', 'transcript_hash', 'transcript_model', 'rubric_version', 'rubric', 'prompt_version', 'provider', 'model', 'model_used', 'result', 'error_code', 'error', 'attempts', 'requested_by', 'created_at', 'completed_at');
   const t = await db('rec_transcripts').where({ interview_id: interviewId }).first('status', 'model', 'segments');
   const hash = t?.status === 'completed' ? sha([t.model, JSON.parse(t.segments || '[]')]) : null;
-  const shape = ({ result, transcript_hash, ...r }: any) => ({ ...r, transcript_changed: transcript_hash !== hash, result: result ? JSON.parse(result) : null });
+  const shape = ({ result, transcript_hash, rubric, ...r }: any) => ({ ...r, guide: { dimensions: JSON.parse(rubric).dimensions, expected_concepts: JSON.parse(rubric).expected_concepts }, transcript_changed: transcript_hash !== hash, result: result ? JSON.parse(result) : null });
   return {
     enabled: !('off' in ai), disabled_reason: 'off' in ai ? ai.off : null, transcript_status: t?.status ?? null,
     status: rows[0]?.status ?? 'not_started', evaluation: rows[0] ? shape(rows[0]) : null,
-    history: rows.slice(1).map((r: any) => { const { result, ...rest } = shape(r); return rest; }),
+    history: rows.slice(1).map((r: any) => { const { result, guide, ...rest } = shape(r); return rest; }),
   };
 }
 

@@ -74,6 +74,24 @@ const exec = (bin: string, args: string[], timeout: number) => new Promise<{ cod
   execFile(bin, args, { maxBuffer: 64 * 1024 * 1024, timeout }, (e, _o, err) => resolve({ code: e ? (typeof (e as any).code === 'number' ? (e as any).code : 1) : 0, err: String(err) }));
 });
 
+/** One media file to lines with times in seconds. base: a path prefix for the temporary files, which are removed. */
+export async function transcribeFile(file: string, base: string, length: number, what = 'the recording') {
+  const ff = ffmpegBin(); if (!ff) throw new Permanent('ffmpeg is not installed on the server');
+  const wav = `${base}.wav`; const lines: { start: number; end: number; text: string }[] = [];
+  try {
+    const x = await exec(ff, ['-hide_banner', '-nostdin', '-y', '-i', file, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], 10 * 60_000);
+    if (x.code !== 0 || !fs.existsSync(wav)) throw new Error(`sound could not be taken out of ${what}`);
+    // Long recordings: allow three times the length (base.en runs several times faster than that on 2 threads)
+    const w = await exec(whisperBin(), ['-m', whisperModel(), '-f', wav, '-l', 'en', '-t', threads(), '-oj', '-of', base, '-np'], Math.max(10 * 60_000, length * 3000));
+    if (w.code !== 0 || !fs.existsSync(`${base}.json`)) throw new Error(`whisper.cpp failed on ${what}: ${w.err.trim().split('\n').pop() ?? ''}`.slice(0, 500));
+    for (const s of JSON.parse(fs.readFileSync(`${base}.json`, 'utf8')).transcription ?? []) {
+      const text = String(s.text ?? '').trim(); if (!text || /^\[(BLANK_AUDIO|MUSIC|SILENCE)\]$/i.test(text)) continue;
+      lines.push({ start: (s.offsets?.from ?? 0) / 1000, end: (s.offsets?.to ?? 0) / 1000, text });
+    }
+  } finally { for (const f of [wav, `${base}.json`]) fs.rmSync(f, { force: true }); }
+  return lines;
+}
+
 type Seg = { part: number; question: number | null; start: number; end: number; text: string };
 
 /** Transcribes every built part in order; times are placed on the joined recording, and each line gets the question on screen. */
@@ -96,20 +114,10 @@ export async function transcribeInterview(db: Knex, interviewId: number, dir: st
     const length = pr.video?.seconds || pr.audio?.seconds || 0;
     if (pr.audio && pr.audio.seconds > 0.3) {
       heard = true;
-      const wav = path.join(work, `transcribe-${p.n}.wav`); const base = path.join(work, `transcribe-${p.n}`);
-      try {
-        const x = await exec(ff, ['-hide_banner', '-nostdin', '-y', '-i', p.file, '-vn', '-map', '0:a:0', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], 10 * 60_000);
-        if (x.code !== 0 || !fs.existsSync(wav)) throw new Error(`sound could not be taken out of part ${p.n + 1}`);
-        // Long recordings: allow three times the length (base.en runs several times faster than that on 2 threads)
-        const w = await exec(whisperBin(), ['-m', whisperModel(), '-f', wav, '-l', 'en', '-t', threads(), '-oj', '-of', base, '-np'], Math.max(10 * 60_000, length * 3000));
-        if (w.code !== 0 || !fs.existsSync(`${base}.json`)) throw new Error(`whisper.cpp failed on part ${p.n + 1}: ${w.err.trim().split('\n').pop() ?? ''}`.slice(0, 500));
-        const out = JSON.parse(fs.readFileSync(`${base}.json`, 'utf8'));
-        for (const s of out.transcription ?? []) {
-          const text = String(s.text ?? '').trim(); if (!text || /^\[(BLANK_AUDIO|MUSIC|SILENCE)\]$/i.test(text)) continue;
-          const start = offset + (s.offsets?.from ?? 0) / 1000;
-          segments.push({ part: p.n, question: questionAt(start), start: Math.round(start * 100) / 100, end: Math.round((offset + (s.offsets?.to ?? 0) / 1000) * 100) / 100, text });
-        }
-      } finally { for (const f of [wav, `${base}.json`]) fs.rmSync(f, { force: true }); }
+      for (const s of await transcribeFile(p.file, path.join(work, `transcribe-${p.n}`), length, `part ${p.n + 1}`)) {
+        const start = offset + s.start;
+        segments.push({ part: p.n, question: questionAt(start), start: Math.round(start * 100) / 100, end: Math.round((offset + s.end) * 100) / 100, text: s.text });
+      }
     }
     offset += length;
   }

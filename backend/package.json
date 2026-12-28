@@ -36,7 +36,7 @@
     "nodemailer": "^9.0.1",
     "qrcode": "^1.5.4",
     "socket.io": "^4.8.3",
-    "unpdf": "^3.0.0",
+    "unpdf": "1.8.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
