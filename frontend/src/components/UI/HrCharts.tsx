@@ -78,13 +78,13 @@ export function Donut({ parts, center, sub }: { parts: { label: string; value: n
   );
 }
 
-export function RankBars({ rows, color, format = String, empty = 'Nothing to show' }: { rows: { label: string; value: number }[]; color: string; format?: (n: number) => string; empty?: string }) {
+export function RankBars({ rows, color, format = String, empty = 'Nothing to show', onPick }: { rows: { label: string; value: number }[]; color: string; format?: (n: number) => string; empty?: string; onPick?: (i: number) => void }) {
   if (!rows.length) return <p className="hrc-empty">{empty}</p>;
   const max = Math.max(...rows.map((r) => r.value), 1);
   return (
     <div className="hrc-rank">
-      {rows.map((r) => (
-        <div key={r.label} className="hrc-rank__row">
+      {rows.map((r, i) => (
+        <div key={`${r.label}${i}`} className={`hrc-rank__row${onPick ? ' hrc-rank__row--btn' : ''}`} {...(onPick ? { role: 'button', tabIndex: 0, title: `Open ${r.label}`, onClick: () => onPick(i), onKeyDown: (e: any) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(i); } } } : {})}>
           <span className="hrc-rank__name" title={r.label}>{r.label}</span>
           <span className="hrc-rank__track"><span style={{ width: `${(r.value / max) * 100}%`, background: color }} /></span>
           <b>{format(r.value)}</b>

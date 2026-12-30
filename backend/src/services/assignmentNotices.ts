@@ -281,7 +281,12 @@ export async function noticeAfterCommit(args: { taskId: number; kind: 'assigned'
 export interface GroupSender { isConnected(): boolean; sendGroup(jid: string, text: string, mentions: string[], image?: Buffer, tags?: Tag[]): Promise<boolean> }
 
 // Sends pending notices. Skips everything while WhatsApp is not connected: rows wait in the outbox.
+// Office closed (set by an admin in assistant_settings 'notices_quiet_until', epoch ms): until then only recruitment and
+// leave messages go out; everything else is dropped, not saved up, so nothing floods the group on the first day back
+export const QUIET_ALLOWED = new Set(['interview', 'video_eval', 'leave']);
 export async function processOutbox(db: Knex, sender: GroupSender, now: Date = new Date(), batch = 10): Promise<{ sent: number; failed: number; waiting: number }> {
+  const quietUntil = await settingMs(db, 'notices_quiet_until');
+  if (quietUntil > now.getTime()) await db('whatsapp_outbox').where({ status: 'pending' }).whereNotIn('kind', [...QUIET_ALLOWED]).update({ status: 'cancelled', last_error: 'quiet_period' });
   await refreshNotificationGroup(db);
   const jid = notificationGroupJid();
   if (!sender.isConnected()) return { sent: 0, failed: 0, waiting: await db('whatsapp_outbox').where({ status: 'pending' }).count({ n: '*' }).first().then((r: any) => Number(r.n)) };
@@ -1455,6 +1460,40 @@ export async function queueHaltNotice(db: Knex, args: { taskId: number; haltAt: 
     if (!p.mention) continue;
     if (await insertRow(db, { event_key: `halt:${args.step}${args.n ? args.n : ''}:${args.taskId}:${args.haltAt}:${uid}`, kind: 'halt', task_id: args.taskId, now: new Date(),
       payload: { text, to: p.mention, haltTaskId: args.taskId, haltAt: args.haltAt } })) n++;
+  }
+  return n;
+}
+
+// ── Halted tickets ──
+// From 10:00 on a working day: whoever holds halted tickets (the manager who approved the halt) gets one list of them,
+// so a halt is never forgotten. Bell and WhatsApp, once per day per person.
+export async function enqueueHaltedReminders(db: Knex, now: Date = new Date()): Promise<number> {
+  const nowMs = now.getTime();
+  if (!inWorkHours(nowMs) || Math.floor(((nowMs + 330 * 60_000) % 86_400_000) / 60_000) < LEAVE_REMIND_MINUTE) return 0;
+  const day = istYmd(nowMs);
+  const rows = await db('tasks').where({ xlr8_status: 'halted' }).whereNotNull('halt').whereNotIn('status', ['completed', 'cancelled']).select('id', 'title', 'halt', 'xlr8_assignee_id');
+  const byHolder = new Map<number, { title: string; days: number }[]>();
+  for (const t of rows) {
+    let h: any = {}; try { h = JSON.parse(t.halt); } catch { continue; }
+    const holder = Number(t.xlr8_assignee_id || h.approved_by);
+    if (h.state !== 'halted' || !holder) continue;
+    const days = Math.max(0, Math.floor((nowMs - Number(h.approved_at || h.at || nowMs)) / 86_400_000));
+    byHolder.set(holder, [...(byHolder.get(holder) ?? []), { title: String(t.title), days }]);
+  }
+  if (!byHolder.size) return 0;
+  const ppl = await peopleFor(db, [...byHolder.keys()]);
+  const site = (process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || 'https://looped.in').replace(/\/$/, '');
+  let n = 0;
+  for (const [uid, list] of byHolder) {
+    const key = `halted:${day}:${uid}`;
+    if (await db('whatsapp_outbox').where({ event_key: key }).first('id')) continue;
+    const lines = list.map((x) => `• ${x.title} (halted ${x.days === 0 ? 'today' : `${x.days} day${x.days === 1 ? '' : 's'}`})`);
+    const text = compose(heading('⏸', `${list.length} halted ticket${list.length === 1 ? '' : 's'} with you`), 'Resume each one with a new deadline when it can go ahead.', lines, `👉 ${site}/approvals`);
+    const to = ppl.get(uid)?.mention;
+    if (!(await insertRow(db, { event_key: key, kind: 'halted', task_id: 0, now, payload: { text, ...(to ? { to } : {}) } }))) continue;
+    if (!to) await db('whatsapp_outbox').where({ event_key: key }).update({ status: 'cancelled', last_error: 'no_whatsapp' });
+    await createNotification(uid, `${list.length} halted ticket${list.length === 1 ? ' is' : 's are'} with you: ${list.map((x) => x.title).join(', ')}. Resume them in Approvals → Halts when they can go ahead.`, 'task');
+    n++;
   }
   return n;
 }

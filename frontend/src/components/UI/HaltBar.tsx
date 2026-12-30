@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { xlr8Api } from '../../services/api';
 // Halt a ticket: anyone on it asks with a reason, a manager approves (the ticket then waits with them), and resumes it with a new deadline
 const REASONS: [string, string][] = [['client_interference', 'Client interference'], ['waiting_on_client', 'Waiting on the client (content, access, feedback)'], ['requirements_unclear', 'Requirements unclear or changing'], ['blocked_dependency', 'Blocked by another ticket or team'], ['priority_change', 'Priorities changed'], ['other', 'Other']];
+export const haltReasonLabel = (r: string) => REASONS.find(([v]) => v === r)?.[1] ?? r;
 const label = (r: string) => REASONS.find(([v]) => v === r)?.[1] ?? r;
 export const canHalt = (task: any, role?: string) => !!task?.ticket_type_id && !task.halt && !['completed', 'cancelled'].includes(task.status) && role !== 'client';
 export default function HaltBar({ task, role, onDone, open, setOpen }: { task: any; role?: string; onDone: () => void; open: boolean; setOpen: (v: boolean) => void }) {
@@ -40,9 +41,9 @@ export default function HaltBar({ task, role, onDone, open, setOpen }: { task: a
     <div style={box}>
       <b>Why should this ticket be halted?</b>
       {REASONS.map(([v, l]) => <label key={v} style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}><input type="radio" name="halt-reason" checked={reason === v} onChange={() => setReason(v)} />{l}</label>)}
-      <textarea className="form-input" rows={2} placeholder="Details (optional)" value={note} onChange={(e) => setNote(e.target.value)} />
+      <textarea className="form-input" rows={2} placeholder="Why should it be halted? (required)" required aria-required="true" value={note} onChange={(e) => setNote(e.target.value)} />
       <div style={{ display: 'flex', gap: 6 }}>
-        <button className="btn btn-primary btn-sm" disabled={busy || !reason} onClick={() => run(() => xlr8Api.requestHalt(task.id, reason, note))}>Send to manager</button>
+        <button className="btn btn-primary btn-sm" disabled={busy || !reason || !note.trim()} onClick={() => run(() => xlr8Api.requestHalt(task.id, reason, note))}>Send to manager</button>
         <button className="btn btn-ghost btn-sm" onClick={() => setOpen(false)}>Cancel</button></div>
     </div>
   );

@@ -3,6 +3,7 @@
 // person filters only pick which rows are summed here.
 import { useEffect, useMemo, useState, ReactNode } from 'react';
 import { CheckCircle2, Inbox, Timer, Hourglass, RotateCcw, AlertTriangle, LogIn, LogOut, CalendarCheck, Trophy, Lightbulb } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { capacityApi } from '../../services/api';
 import { Kpis, StackedColumns, RankBars } from './HrCharts';
 import '../../css/pages/TeamAnalytics.css';
@@ -106,13 +107,17 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
   const [sort, setSort] = useState<{ k: SortKey; desc: boolean }>({ k: 'score', desc: true });
   const [trend, setTrend] = useState<any[] | null>(null);
   const [box, setBox] = useState<string | null>(() => new URLSearchParams(window.location.search).get('box') || 'Tickets closed');
+  const navigate = useNavigate();
+  // A bar opens that person with the matching box, so the list behind the number is shown
+  const openBox = (id: number, b: string) => { setBox(b); setWho(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 
   useEffect(() => {
     setData(null); setError('');
     capacityApi.performance(from, to).then((r) => setData(r.data)).catch((e) => setError(e?.response?.data?.error || 'Could not load the numbers'));
   }, [from, to]);
   const people: P[] = useMemo(() => (data?.people ?? []).filter((p: P) => !pod || p.pod === pod), [data, pod]);
-  useEffect(() => { if (who !== 'all' && !people.some((p) => p.id === who)) setWho('all'); }, [people]);
+  // Only once the numbers are in: before that the list is empty and a person from the link would be dropped
+  useEffect(() => { if (data && who !== 'all' && !people.some((p) => p.id === who)) setWho('all'); }, [people]);
   const scope = who !== 'all' ? `user:${who}` : pod ? `pod:${pod}` : 'company';
   useEffect(() => { setTrend(null); capacityApi.performanceTrend(scope).then((r) => setTrend(r.data)).catch(() => setTrend([])); }, [scope]);
 
@@ -192,6 +197,16 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
         {shortRange && <p className="hrc-empty">A short period: scores and rates settle with a week or more of data.</p>}
       </div>
 
+      {who === 'all' && <div className="hrc-grid">
+        <Ranked title="Overdue tickets" list={rank(rows, (d) => d.overdue)} color="var(--red)" format={num} empty="Nothing overdue" pick={(id) => navigate(`/tasks?employee=${id}&status=overdue`)} />
+        <Ranked title="Reworks (sent back)" list={rank(rows, (d) => d.reworks)} color="var(--red)" format={num} empty="No reworks" pick={(id) => openBox(id, 'Reworks')} />
+        <Ranked title="Escalations" list={rank(rows, (d) => d.escalations)} color="var(--red)" format={num} empty="No escalations" pick={(id) => openBox(id, 'Escalations')} />
+        <Ranked title="Absent days" list={rank(rows, (d) => d.absent)} color="var(--orange)" format={(n) => `${n} day${n === 1 ? '' : 's'}`} empty="No absences" pick={(id) => openBox(id, 'Attendance')} />
+        <Ranked title="Low time tracked" list={rank(rows, (d) => (d.tracked == null || d.tracked >= 0.6 ? 0 : 1 - d.tracked))} color="var(--orange)" format={(n) => `${pct(1 - n)} tracked`} empty="Everyone tracks most of their office time" pick={(id) => openBox(id, 'Hours worked')} />
+        <Ranked title="Most tickets closed" list={rank(rows, (d) => d.closed)} color="var(--green)" format={num} empty="No tickets closed yet" pick={(id) => openBox(id, 'Tickets closed')} />
+        <Ranked title="Most extra time over estimate" list={rank(rows, (d) => d.extra)} color="var(--ink)" format={hrs} empty="No time over estimate" pick={(id) => openBox(id, 'Extra time')} />
+      </div>}
+
       {/* 2. Work and time across the period */}
       <h3 className="ta-section-title">2 · Work and time</h3>
       <div className="hrc-grid">
@@ -230,12 +245,6 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
               <b>{s}</b>
             </li>))}</ol> : <p className="hrc-empty">Not enough data to rank yet (needs at least two people with attendance or tracked time).</p>}
         </div>
-        <div className="hrc-grid">
-          <Panel title="Most tickets closed"><RankBars rows={top(rows, (d) => d.closed)} color="var(--green)" format={num} empty="No tickets closed yet" /></Panel>
-          <Panel title="Most extra time over estimate"><RankBars rows={top(rows, (d) => d.extra)} color="var(--ink)" format={hrs} empty="No time over estimate" /></Panel>
-          <Panel title="Reworks (sent back)"><RankBars rows={top(rows, (d) => d.reworks)} color="var(--red)" format={num} empty="No reworks" /></Panel>
-          <Panel title="Escalations"><RankBars rows={top(rows, (d) => d.escalations)} color="var(--red)" format={num} empty="No escalations" /></Panel>
-        </div>
         <div className="card hrc-panel" style={{ overflowX: 'auto' }}>
           <h4>Everyone <small style={{ fontWeight: 500, color: 'var(--ink-muted)' }}>· click a heading to sort, a name to open that person</small></h4>
           <table className="perf-table ta-table">
@@ -270,7 +279,18 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
 }
 
 const monthLabel = (m: string) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m.slice(5, 7)) - 1]} ${m.slice(2, 4)}`;
-const top = (rows: { name: string; d: D }[], f: (d: D) => number) => rows.map((r) => ({ label: r.name, value: f(r.d) })).filter((x) => x.value > 0).sort((a, b) => b.value - a.value).slice(0, 6);
+const rank = (rows: { id: number; name: string; d: D }[], f: (d: D) => number) => rows.map((r) => ({ id: r.id, label: r.name, value: f(r.d) })).filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
+// Top 5, everyone on "View all"; a bar opens what is behind it
+function Ranked({ title, list, color, format, empty, pick }: { title: string; list: { id: number; label: string; value: number }[]; color: string; format: (n: number) => string; empty: string; pick: (id: number) => void }) {
+  const [all, setAll] = useState(false);
+  const shown = all ? list : list.slice(0, 5);
+  return (
+    <div className="card hrc-panel"><h4>{title}{list.length > 0 && <small style={{ fontWeight: 500, color: 'var(--ink-muted)' }}> · {list.length}</small>}</h4>
+      <RankBars rows={shown} color={color} format={format} empty={empty} onPick={(i) => pick(shown[i].id)} />
+      {list.length > 5 && <button type="button" className="hrc-more" onClick={() => setAll(!all)}>{all ? 'Show top 5' : `View all ${list.length}`}</button>}
+    </div>
+  );
+}
 const Panel = ({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) => (
   <div className="card hrc-panel" style={wide ? { gridColumn: '1 / -1' } : undefined}><h4>{title}</h4>{children}</div>
 );

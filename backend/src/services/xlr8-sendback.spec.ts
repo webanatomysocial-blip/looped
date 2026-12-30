@@ -39,7 +39,8 @@ test('halt: a person on the ticket asks, the manager approves and holds it, then
   const r: any = await createTicket(db(), who('m'), { title: 'Halt me', project_id: U.P, ticket_type_id: U.T, stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }, { stage_idx: 1, user_ids: [U.b], est_hours: 1 }] });
   await acceptCurrentStage(db(), who('a'), r.id);
   await assert.rejects(x.requestHalt(db(), who('a'), r.id, {}), /Choose why/);
-  await assert.rejects(x.requestHalt(db(), who('c'), r.id, { reason: 'client_interference' }), /Only people/);
+  await assert.rejects(x.requestHalt(db(), who('a'), r.id, { reason: 'client_interference', note: '  ' }), /Write why/);
+  await assert.rejects(x.requestHalt(db(), who('c'), r.id, { reason: 'client_interference', note: 'Needs a pause' }), /Only people/);
   const before0 = (await db()('tasks').where({ id: r.id }).first()).xlr8_status;
   await x.requestHalt(db(), who('a'), r.id, { reason: 'client_interference', note: 'Client paused' });
   await assert.rejects(x.decideHalt(db(), who('a'), r.id, { approve: true }), /pod/);
@@ -73,7 +74,7 @@ test('the person a send-back reaches can accept it, or reject it; the manager ca
 test('halted, the manager changes the stage person, then resumes: the new person gets it, not the old one', async () => {
   const x = await import('./xlr8');
   const r: any = await createTicket(db(), who('m'), { title: 'Halt and edit', project_id: U.P, ticket_type_id: U.T, stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }, { stage_idx: 1, user_ids: [U.b], est_hours: 1 }] });
-  await x.requestHalt(db(), who('m'), r.id, { reason: 'priority_change' });
+  await x.requestHalt(db(), who('m'), r.id, { reason: 'priority_change', note: 'Needs a pause' });
   await x.decideHalt(db(), who('m'), r.id, { approve: true });
   await x.updateStageAssignments(db(), who('m'), r.id, { stage_assignments: [{ stage_idx: 0, user_ids: [U.c], est_hours: 1 }, { stage_idx: 1, user_ids: [U.m], est_hours: 1, is_reviewer: true }] });
   assert.equal((await db()('tasks').where({ id: r.id }).first()).xlr8_status, 'halted', 'editing stages keeps it halted');
@@ -102,7 +103,7 @@ test('halt request: with a pod manager to decide (their clock), reminded hourly,
   const ask = async (title: string) => {
     const r: any = await createTicket(d, who('m'), { title, project_id: U.P, ticket_type_id: U.T, stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }, { stage_idx: 1, user_ids: [U.b], est_hours: 1 }] });
     await acceptCurrentStage(d, who('a'), r.id);
-    await x.requestHalt(d, who('a'), r.id, { reason: 'requirements_unclear' });
+    await x.requestHalt(d, who('a'), r.id, { reason: 'requirements_unclear', note: 'Needs a pause' });
     const h = JSON.parse((await d('tasks').where({ id: r.id }).first()).halt);
     await d('tasks').where({ id: r.id }).update({ halt: JSON.stringify({ ...h, at: mon10 }) });
     return r.id;
@@ -177,7 +178,7 @@ test('halts: listed for admins and the ticket managers, and each decider gets a 
   await d('assistant_identities').insert({ user_id: admin.id, channel: 'whatsapp', external_sender_id: '+919391283311', status: 'active', active_sender_key: 'whatsapp:+919391283311', active_user_key: `${admin.id}:whatsapp`, linked_via: 'admin', verified_at: new Date() });
   const r: any = await createTicket(d, { id: U.m, role: 'manager', name: 'm' } as any, { title: 'Halt list', project_id: U.P, ticket_type_id: U.T, stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }] });
   const id = Number(r.id ?? r.task?.id ?? r);
-  await x.requestHalt(d, { id: U.a, role: 'employee', name: 'a' } as any, id, { reason: 'waiting_on_client' });
+  await x.requestHalt(d, { id: U.a, role: 'employee', name: 'a' } as any, id, { reason: 'waiting_on_client', note: 'Needs a pause' });
   const msg = await d('whatsapp_outbox').where({ kind: 'halt', task_id: id }).first();
   assert.ok(msg && /Halt requested/.test(JSON.parse(msg.payload).text), 'the admin is messaged');
   assert.ok((await x.listHalts(d, { id: admin.id, role: 'admin' } as any)).some((t) => t.id === id));

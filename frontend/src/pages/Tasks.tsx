@@ -117,7 +117,7 @@ export default function Tasks() {
   const [filterStatus, setFilterStatus]         = useState(linkQ.get('status') || 'all');
   const [clientFilter, setClientFilter]         = useState<number | 'all'>('all');
   // Admins/managers open on their own tickets; they can switch to everyone or one employee (view only)
-  const [employeeFilter, setEmployeeFilter]     = useState<number | 'all' | 'mine'>(Number(linkQ.get('employee')) || 'mine');
+  const [employeeFilter, setEmployeeFilter]     = useState<number | 'all' | 'mine'>(linkQ.get('employee') === 'all' ? 'all' : Number(linkQ.get('employee')) || 'mine');
   const [openGroups, setOpenGroups]             = useState<Set<number>>(new Set());
   const [editTask, setEditTask]                 = useState<Task | null>(null);
   const [editTab, setEditTab]                   = useState<'edit' | 'history'>('edit');
@@ -840,7 +840,8 @@ export default function Tasks() {
     .sort((a, b) => a[1].localeCompare(b[1]));
   const employeeKey = ticketEmployees.map(([id]) => id).join(',');
   // A picked employee who is not in the chosen pod: back to My tickets
-  useEffect(() => { if (typeof employeeFilter === 'number' && !ticketEmployees.some(([id]) => id === employeeFilter)) setEmployeeFilter('mine'); }, [employeeKey]);
+  // Only once tickets are loaded: before that the list is empty and an employee from a link would be dropped
+  useEffect(() => { if (tasks.length && typeof employeeFilter === 'number' && !ticketEmployees.some(([id]) => id === employeeFilter)) setEmployeeFilter('mine'); }, [employeeKey]);
   // Every filter but the status tab: the tabs count from this, so each tab shows what clicking it would list
   const otherFilters = (t: any) => {
     // Mine: on the ticket in any role (assignee, reviewer, manager) or created it

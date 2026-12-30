@@ -1413,6 +1413,7 @@ export async function requestHalt(db: Db, actor: Actor, taskId: number | string,
   const reason = HALT_REASONS[body?.reason] ? String(body.reason) : null;
   if (!reason) throw new ServiceError(400, 'Choose why the ticket should be halted');
   const note = String(body?.note ?? '').trim().slice(0, 500);
+  if (!note) throw new ServiceError(400, 'Write why the ticket should be halted');
   const t = await db('tasks').where({ id: Number(taskId) }).first('id', 'title', 'project_id', 'status', 'xlr8_status', 'ticket_type_id', 'halt', 'xlr8_assignee_id', 'assigned_to');
   if (!t?.ticket_type_id) throw new ServiceError(404, 'Ticket not found');
   if (['completed', 'cancelled'].includes(t.status)) throw new ServiceError(409, 'This ticket is already closed');
@@ -1512,7 +1513,7 @@ export async function passToAdmins(db: Db, actor: Actor, taskId: number | string
 export async function listHalts(db: Db, actor: Actor): Promise<any[]> {
   if (!['admin', 'manager'].includes(actor.role)) throw new ServiceError(403, 'Not allowed');
   const rows = await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id').whereNotNull('t.halt').whereNotIn('t.status', ['completed', 'cancelled'])
-    .select('t.id', 't.title', 't.halt', 't.status', 't.xlr8_status', 't.ticket_type_id', 't.project_id', 'p.name as project_name');
+    .select('t.id', 't.title', 't.halt', 't.status', 't.xlr8_status', 't.xlr8_assignee_id', 't.ticket_type_id', 't.project_id', 'p.name as project_name', 'p.pod as project_pod');
   const out: any[] = [];
   for (const t of rows) {
     const h = haltOf(t);

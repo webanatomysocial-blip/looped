@@ -12,6 +12,7 @@ import Avatar, { MiniAvatar } from '../components/UI/Avatar';
 import TaskViewDrawer from '../components/UI/TaskViewDrawer';
 import { ReviewAlert } from '../components/UI/ReviewAlert';
 import UrgentTaskAlert from '../components/UI/UrgentTaskAlert';
+import { haltReasonLabel } from '../components/UI/HaltBar';
 import { useAuth } from '../contexts/AuthContext';
 import { capacityApi, tasksApi, projectsApi, approvalsApi, xlr8Api, regularisationApi, calendarApi } from '../services/api';
 import { CapacityData, CapacityTask, Project } from '../types';
@@ -169,7 +170,7 @@ export default function Home() {
     if (user?.role === 'admin' || user?.role === 'manager') {
       capacityApi.declinedStages().then((r) => setDeclinedStages(r.data)).catch(() => {});
       loadRegs();
-      xlr8Api.halts().then((r) => setHalts((r.data as any[]).filter((t) => { try { return JSON.parse(t.halt).state === 'requested'; } catch { return false; } }))).catch(() => {});
+      xlr8Api.halts().then((r) => setHalts((r.data as any[]).filter((t) => { try { const st = JSON.parse(t.halt).state; return st === 'requested' || (st === 'halted' && (user?.role === 'admin' || Number(t.xlr8_assignee_id) === user?.id)); } catch { return false; } }))).catch(() => {});
     }
     approvalsApi.list().then((r) => {
       const approved = (r.data as any[])
@@ -446,17 +447,22 @@ export default function Home() {
           const add = (it: Item) => {
             const same = it.taskId ? items.find(x => x.taskId === it.taskId) : undefined;
             if (same) { same.meta = [...(same.meta ?? []), ATTN[it.kind].label]; return; }
+            // Work handed over from another pod (its manager is away) is marked so it is not mistaken for this pod's own
+            const pod = it.taskId && user?.pod && user.role === 'manager' ? podOf.get(it.taskId) : null;
+            if (pod && pod !== user?.pod) it.meta = [`${String(pod).replace(/^pod\s*/i, 'Pod ')} work`, ...(it.meta ?? [])];
             items.push(it);
           };
           const tasks = data?.tasks ?? [];
+          const podOf = new Map<number, string>([...tasks, ...halts].map((t: any) => [t.id, t.project_pod]));
           const due = (t: any) => (t.due_date ? `Due ${fmtDate(t.due_date)}` : '');
           const isStaff = user?.role === 'admin' || user?.role === 'manager';
           const notAdmin = user?.role !== 'admin' && user?.role !== 'client';
           // Halts first, so a halted ticket shows here and not again under Do now
           for (const t of halts) {
             let h: any = {}; try { h = JSON.parse(t.halt); } catch { /* old value */ }
-            add({ key: `halt${t.id}`, kind: 'halt', title: t.title, taskId: t.id, meta: [t.project_name, h.by_name ? `Asked by ${h.by_name}` : '', h.reason ?? ''].filter(Boolean),
-              actions: <button className="attn-btn attn-btn--primary" onClick={() => openTaskView(t.id)}>Decide</button> });
+            add({ key: `halt${t.id}`, kind: 'halt', title: t.title, taskId: t.id, meta: [t.project_name, h.state === 'halted' ? `Halted ${Math.max(0, Math.floor((Date.now() - Number(h.approved_at || h.at)) / 86_400_000))}d · resume when it can go ahead` : '', h.by_name ? `Asked by ${h.by_name}` : ''].filter(Boolean),
+              note: [h.reason && haltReasonLabel(h.reason), h.note].filter(Boolean).join(' — ') || undefined,
+              actions: <button className="attn-btn attn-btn--primary" onClick={() => openTaskView(t.id)}>{h.state === 'halted' ? 'Resume' : 'Decide'}</button> });
           }
           const AcceptBtns = ({ t }: { t: any }) => (<>
             <button className="attn-btn attn-btn--primary" onClick={() => handleAccept(t, 'accept')}>Accept</button>
@@ -537,8 +543,10 @@ export default function Home() {
               <button className="attn-x" title="Dismiss" onClick={() => { const next = new Set([...dismissedRejectedIds, t.id]); setDismissedRejectedIds(next); localStorage.setItem('dismissed_rejected_ids', JSON.stringify([...next])); }}><X size={13} /></button>
             </>) });
 
-          if (!items.length) return null;
-          const groups = ATTN_GROUPS.map(g => ({ ...g, items: items.filter(i => g.kinds.includes(i.kind)) })).filter(g => g.items.length);
+          // Managers and admins always see these three tabs, even when empty
+          const ALWAYS = isStaff ? ['reviews', 'halts', 'approvals'] : [];
+          if (!items.length && !ALWAYS.length) return null;
+          const groups = ATTN_GROUPS.map(g => ({ ...g, items: items.filter(i => g.kinds.includes(i.kind)) })).filter(g => g.items.length || ALWAYS.includes(g.key));
           const current = groups.find(g => g.key === attnGroup) ?? groups[0];
           const list = current.items;
           const visible = attnAll ? list : list.slice(0, ATTN_SHOW);
@@ -555,6 +563,7 @@ export default function Home() {
                 ))}
               </div>
               <div className="attn-list">
+                {!visible.length && <p className="rec-muted" style={{ padding: '12px 16px', margin: 0 }}>Nothing waiting here.</p>}
                 {visible.map(i => {
                   const Icon = ATTN_ICON[i.kind];
                   const details = [...(i.meta ?? []), i.note ? `“${i.note}”` : ''].filter(Boolean);

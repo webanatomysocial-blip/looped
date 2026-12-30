@@ -46,8 +46,8 @@ export default function TeamPulse() {
 
   const tiles = [
     { label: 'Tickets opened', value: t.opened, hint: `${t.closed} closed · ${t.opened - t.closed > 0 ? '+' : ''}${t.opened - t.closed} backlog`, to: '/team-capacity' },
-    { label: 'Overdue now', value: t.overdue, hint: `${t.open} open now`, to: '/team-capacity', bad: t.overdue > 0 },
-    { label: 'Reworks', value: t.reworks, hint: 'stages sent back', to: '/team-capacity', bad: t.reworks > 0 },
+    { label: 'Overdue now', value: t.overdue, hint: `${t.open} open now`, to: '/tasks?employee=all&status=overdue', bad: t.overdue > 0 },
+    { label: 'Reworks', value: t.reworks, hint: 'stages sent back', to: `/team-capacity?period=${per}`, bad: t.reworks > 0 },
     { label: 'Escalations', value: t.escalations, hint: 'raised in period', to: '/escalations', bad: t.escalations > 0 },
     { label: 'Late logins', value: t.late, hint: `${t.absent} absent day${t.absent === 1 ? '' : 's'}`, to: '/attendance', bad: t.late > 0 },
     { label: 'Hours tracked', value: h(t.hours || 0), hint: `${pc(t.office ? t.hours / t.office : null)} of office time`, to: '/client-hours' },

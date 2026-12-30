@@ -81,7 +81,7 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
       .where(function () { this.whereNot('t.status', 'pending_approval').orWhere('t.created_by', userId); })
       .select(
         't.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours', 't.priority',
-        'p.name as project_name',
+        'p.name as project_name', 'p.pod as project_pod',
         'ta.acceptance_status', 'ta.assignee_role', 't.ticket_type_id'
       );
 
@@ -96,7 +96,7 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
       .whereNotIn('t.status', ['completed', 'draft'])
       .select(
         't.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours',
-        'p.name as project_name', 't.ticket_type_id', 't.xlr8_stage_idx', 't.xlr8_status', 't.xlr8_assignee_id',
+        'p.name as project_name', 'p.pod as project_pod', 't.ticket_type_id', 't.xlr8_stage_idx', 't.xlr8_status', 't.xlr8_assignee_id',
         db.raw("CASE WHEN t.xlr8_status = 'pending_assignee' THEN 'pending' WHEN t.xlr8_status IN ('pending_manager','pending_admin') THEN 'review' ELSE 'accepted' END as acceptance_status"),
         db.raw("'employee' as assignee_role"),
         db.raw('MIN(ta_est.est_hours) as stage_est_hours')
@@ -127,7 +127,7 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
       .whereNotNull('t.ticket_type_id')
       .select(
         't.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours',
-        'p.name as project_name', 't.ticket_type_id', 't.xlr8_stage_idx', 't.xlr8_status', 't.xlr8_assignee_id',
+        'p.name as project_name', 'p.pod as project_pod', 't.ticket_type_id', 't.xlr8_stage_idx', 't.xlr8_status', 't.xlr8_assignee_id',
         db.raw("'review' as acceptance_status"),
         db.raw("'employee' as assignee_role"),
         db.raw('NULL as stage_est_hours')
@@ -169,7 +169,7 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
       })
       .select(
         't.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours',
-        'p.name as project_name', 't.ticket_type_id', 't.xlr8_stage_idx', 't.xlr8_status', 't.xlr8_assignee_id',
+        'p.name as project_name', 'p.pod as project_pod', 't.ticket_type_id', 't.xlr8_stage_idx', 't.xlr8_status', 't.xlr8_assignee_id',
         db.raw("'pending' as acceptance_status"),
         db.raw("'employee' as assignee_role"),
         'ta.est_hours as stage_est_hours', 'ta.stage_idx as my_stage_idx',
@@ -195,7 +195,7 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
       .whereNotIn('ta.task_id', [...xlr8Ids, ...reviewRoleIds, ...pendingStageIds].length ? [...xlr8Ids, ...reviewRoleIds, ...pendingStageIds] : [0])
       .select(
         't.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours',
-        'p.name as project_name', 't.ticket_type_id', 't.xlr8_stage_idx', 't.xlr8_status', 't.xlr8_assignee_id',
+        'p.name as project_name', 'p.pod as project_pod', 't.ticket_type_id', 't.xlr8_stage_idx', 't.xlr8_status', 't.xlr8_assignee_id',
         db.raw("'upcoming' as acceptance_status"),
         db.raw("'employee' as assignee_role"),
         'ta.est_hours as stage_est_hours', 'ta.stage_idx as my_stage_idx'
@@ -250,7 +250,7 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
       })
       .select(
         't.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours',
-        'p.name as project_name',
+        'p.name as project_name', 'p.pod as project_pod',
         db.raw('NULL as acceptance_status'),
         db.raw("'review' as assignee_role")
       )
@@ -409,7 +409,7 @@ router.get('/daily', async (req: AuthRequest, res: Response) => {
         .join('projects as p', 't.project_id', 'p.id')
         .where('t.status', 'pending_approval')
         .leftJoin('users as cr', 't.created_by', 'cr.id')
-        .select('t.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours', 't.priority', 't.ticket_type_id', 'p.name as project_name', 't.crosspod_pods', 't.crosspod_reasons', 'cr.name as created_by_name')
+        .select('t.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours', 't.priority', 't.ticket_type_id', 'p.name as project_name', 'p.pod as project_pod', 't.crosspod_pods', 't.crosspod_reasons', 'cr.name as created_by_name')
         .then((rows: any[]) => rows.filter((r: any) => {
           // Cross-pod requests only go to the manager of the pod being borrowed from
           if (!r.crosspod_pods || req.user!.role === 'admin') return true;
@@ -722,7 +722,7 @@ router.get('/team', requireRoles('admin', 'manager'), async (req: AuthRequest, r
     const deadlinePassed = (t: any) => Date.parse(`${String(t.due_date).slice(0, 10)}T${t.due_time ? String(t.due_time).slice(0, 5) : '19:00'}:00+05:30`) < Date.now();
     const regularTasks = (await taskQuery.select(
         't.id', 't.title', 't.status', 't.due_date', 't.due_time', 't.estimated_hours',
-        'p.name as project_name',
+        'p.name as project_name', 'p.pod as project_pod',
         'ta.user_id as assignee_user_id',
         'ta.acceptance_status', 'ta.assignee_role', 'ta.stage_idx', 't.ticket_type_id', 't.xlr8_stage_idx'
       )).filter((t: any) => !isOverdue || (deadlinePassed(t) && withThem(t)));

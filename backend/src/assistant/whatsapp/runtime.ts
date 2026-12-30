@@ -6,7 +6,7 @@ import { WhatsAppAdapter, WaStatus, AdapterDeps, safeMessage } from './adapter';
 import { WhatsAppConfig } from './config';
 import { databaseSocketFactory } from './baileys';
 import { forgetLogin } from './dbAuthState';
-import { processOutbox, enqueueLeaveNotices, enqueueAbsenceReminders, enqueueAcceptanceReminders, enqueueDeadlineAlerts, enqueueInterviewNotices, enqueueTicketNotices, markNoticesStart, enqueueOvertimeAlerts, enqueueCrossPodApprovals, enqueueTurnMessages, enqueueApprovalReminders, enqueueEvaluatorNotices, enqueueStagePlanNotices, enqueueHeldOffers } from '../../services/assignmentNotices';
+import { processOutbox, enqueueHaltedReminders, enqueueLeaveNotices, enqueueAbsenceReminders, enqueueAcceptanceReminders, enqueueDeadlineAlerts, enqueueInterviewNotices, enqueueTicketNotices, markNoticesStart, enqueueOvertimeAlerts, enqueueCrossPodApprovals, enqueueTurnMessages, enqueueApprovalReminders, enqueueEvaluatorNotices, enqueueStagePlanNotices, enqueueHeldOffers } from '../../services/assignmentNotices';
 import { enqueueScheduledReports } from '../../services/productivityReports';
 import { buildWhatsAppHandler, WhatsAppHandlerOptions } from './handler';
 import { claimOwner, releaseOwner, publishState, readState } from './shared';
@@ -124,6 +124,7 @@ async function own(db: Knex, options: WhatsAppHandlerOptions, config: WhatsAppCo
       .then(() => enqueueScheduledReports(db))
       .then(() => enqueueLeaveNotices(db))
       .then(() => enqueueAbsenceReminders(db))
+      .then(() => enqueueHaltedReminders(db))
       .catch(() => console.error('[whatsapp-notice] reminder queue pass failed'))
       .then(() => processOutbox(db, adapter).catch(() => console.error('[whatsapp-notice] outbox pass failed')))
       .finally(() => { passing = false; });

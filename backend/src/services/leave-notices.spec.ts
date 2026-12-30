@@ -49,3 +49,32 @@ test('absent: the next working morning at 10:00, people with no clock-in and no 
   assert.ok(await d('notifications').where({ user_id: lone }).where('message', 'like', '%marked absent%').first());
   for (const u of [worked, late, U.emp]) assert.ok(!(await d('notifications').where({ user_id: u }).where('message', 'like', '%marked absent%').first()));
 });
+
+test('halted: the holder gets one list each working morning from 10:00, with bell; nothing when none are halted', async () => {
+  const d = db(); const { enqueueHaltedReminders } = await import('./assignmentNotices');
+  const halt = JSON.stringify({ state: 'halted', reason: 'waiting_on_client', approved_by: U.admin, approved_at: Date.parse('2030-12-02T11:00:00+05:30') });
+  const [t] = await d('tasks').insert({ title: 'Brand video', created_by: U.emp, status: 'on_hold', xlr8_status: 'halted', xlr8_assignee_id: U.admin, halt });
+  assert.equal(await enqueueHaltedReminders(d, at('2030-12-04T09:50:00+05:30')), 0, 'before 10:00');
+  assert.equal(await enqueueHaltedReminders(d, at('2030-12-04T10:05:00+05:30')), 1);
+  assert.equal(await enqueueHaltedReminders(d, at('2030-12-04T12:00:00+05:30')), 0, 'once a day');
+  const row = await d('whatsapp_outbox').where({ kind: 'halted' }).first();
+  assert.match(JSON.parse(row.payload).text, /Brand video \(halted 1 day\)/);
+  assert.ok(await d('notifications').where({ user_id: U.admin }).where('message', 'like', '%halted ticket%Brand video%').first());
+  assert.equal(await enqueueHaltedReminders(d, at('2030-12-07T10:05:00+05:30')), 0, 'Saturday: not a working day');
+  await d('tasks').where({ id: t }).update({ xlr8_status: 'in_progress', halt: null });
+  assert.equal(await enqueueHaltedReminders(d, at('2030-12-05T10:05:00+05:30')), 0, 'resumed: nothing');
+});
+
+test('quiet period: until notices_quiet_until only interview, video evaluation and leave messages stay; the rest is dropped', async () => {
+  const d = db(); const { processOutbox } = await import('./assignmentNotices');
+  const now = at('2030-12-31T10:00:00+05:30');
+  await d('whatsapp_outbox').where({ status: 'pending' }).update({ status: 'cancelled' });
+  for (const kind of ['deadline', 'reminder', 'escalation', 'interview', 'leave', 'video_eval']) await d('whatsapp_outbox').insert({ event_key: `q:${kind}`, kind, task_id: 0, status: 'pending', payload: JSON.stringify({ text: 'x' }), next_attempt_at: now, created_at: now });
+  await d('assistant_settings').insert({ name: 'notices_quiet_until', value: String(Date.parse('2031-01-04T09:00:00+05:30')) });
+  await processOutbox(d, { isConnected: () => false } as any, now);
+  const st = Object.fromEntries((await d('whatsapp_outbox').where('event_key', 'like', 'q:%').select('kind', 'status', 'last_error')).map((r: any) => [r.kind, r.status]));
+  assert.deepEqual(st, { deadline: 'cancelled', reminder: 'cancelled', escalation: 'cancelled', interview: 'pending', leave: 'pending', video_eval: 'pending' });
+  await d('whatsapp_outbox').insert({ event_key: 'q:after', kind: 'deadline', task_id: 0, status: 'pending', payload: JSON.stringify({ text: 'x' }), next_attempt_at: now, created_at: now });
+  await processOutbox(d, { isConnected: () => false } as any, at('2031-01-04T09:01:00+05:30'));
+  assert.equal((await d('whatsapp_outbox').where({ event_key: 'q:after' }).first()).status, 'pending', 'after the quiet period: sent as usual');
+});
