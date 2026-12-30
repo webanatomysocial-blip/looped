@@ -68,8 +68,9 @@ function getDeadlineInfo(due_date: string | null, due_time: string | null): { la
 }
 
 // "Needs your attention": the kinds of thing that can be waiting, their label and colour
-type AttnKind = 'declined' | 'approve' | 'regularise' | 'review' | 'accept' | 'returned' | 'urgent' | 'high' | 'overdue' | 'ready' | 'rejected';
+type AttnKind = 'halt' | 'declined' | 'approve' | 'regularise' | 'review' | 'accept' | 'returned' | 'urgent' | 'high' | 'overdue' | 'ready' | 'rejected';
 const ATTN: Record<AttnKind, { label: string; tone: 'red' | 'amber' | 'blue' | 'violet' | 'green' }> = {
+  halt: { label: 'Halt request', tone: 'red' },
   declined: { label: 'Declined stage', tone: 'red' }, approve: { label: 'Permission', tone: 'amber' }, review: { label: 'Review work', tone: 'violet' },
   accept: { label: 'To accept', tone: 'blue' }, returned: { label: 'Sent back', tone: 'red' }, urgent: { label: 'Urgent', tone: 'red' },
   high: { label: 'High priority', tone: 'amber' }, overdue: { label: 'Overdue', tone: 'red' }, ready: { label: 'Ready to start', tone: 'green' },
@@ -78,6 +79,8 @@ const ATTN: Record<AttnKind, { label: string; tone: 'red' | 'amber' | 'blue' | '
 // The categories the attention card is split into, in the order they are shown
 const ATTN_GROUPS: { key: string; label: string; kinds: AttnKind[] }[] = [
   // Permission (may this ticket go ahead?) and review (is the finished work good?) are different jobs: kept apart
+  // A halt waits on this person's decision: kept first and apart so it never sinks among ordinary tasks
+  { key: 'halts', label: 'Halt requests', kinds: ['halt'] },
   { key: 'approvals', label: 'Permission requests', kinds: ['approve'] },
   { key: 'reviews', label: 'Work to review', kinds: ['review'] },
   { key: 'time', label: 'More time', kinds: ['regularise'] },
@@ -88,6 +91,7 @@ const ATTN_GROUPS: { key: string; label: string; kinds: AttnKind[] }[] = [
 ];
 const ATTN_SHOW = 6;
 const ATTN_ICON: Record<AttnKind, typeof Eye> = {
+  halt: Pause,
   declined: UserX, approve: ShieldCheck, regularise: Hourglass, review: Eye, accept: Inbox, returned: CornerUpLeft,
   urgent: Flame, high: ArrowUp, overdue: AlarmClock, ready: Play, rejected: XCircle,
 };
@@ -102,6 +106,7 @@ export default function Home() {
   const [taskFilter, setTaskFilter] = useState<'all' | 'pending' | 'accepted' | 'overdue'>('all');
   const [toast, setToast] = useState<string | null>(null);
   const [attnGroup, setAttnGroup] = useState<string | null>(null);   // the 'Needs your attention' category tab
+  const [halts, setHalts] = useState<any[]>([]);   // halt requests waiting for this manager / admin
   const [regs, setRegs] = useState<any[]>([]);   // time-extension requests waiting for a manager / admin
   const [attnAll, setAttnAll] = useState(false);
   const [declineModal, setDeclineModal] = useState<{ task: CapacityTask } | null>(null);
@@ -164,6 +169,7 @@ export default function Home() {
     if (user?.role === 'admin' || user?.role === 'manager') {
       capacityApi.declinedStages().then((r) => setDeclinedStages(r.data)).catch(() => {});
       loadRegs();
+      xlr8Api.halts().then((r) => setHalts((r.data as any[]).filter((t) => { try { return JSON.parse(t.halt).state === 'requested'; } catch { return false; } }))).catch(() => {});
     }
     approvalsApi.list().then((r) => {
       const approved = (r.data as any[])
@@ -446,6 +452,12 @@ export default function Home() {
           const due = (t: any) => (t.due_date ? `Due ${fmtDate(t.due_date)}` : '');
           const isStaff = user?.role === 'admin' || user?.role === 'manager';
           const notAdmin = user?.role !== 'admin' && user?.role !== 'client';
+          // Halts first, so a halted ticket shows here and not again under Do now
+          for (const t of halts) {
+            let h: any = {}; try { h = JSON.parse(t.halt); } catch { /* old value */ }
+            add({ key: `halt${t.id}`, kind: 'halt', title: t.title, taskId: t.id, meta: [t.project_name, h.by_name ? `Asked by ${h.by_name}` : '', h.reason ?? ''].filter(Boolean),
+              actions: <button className="attn-btn attn-btn--primary" onClick={() => openTaskView(t.id)}>Decide</button> });
+          }
           const AcceptBtns = ({ t }: { t: any }) => (<>
             <button className="attn-btn attn-btn--primary" onClick={() => handleAccept(t, 'accept')}>Accept</button>
             <button className="attn-btn attn-btn--quiet" onClick={() => handleAccept(t, 'decline')}>Decline</button>
