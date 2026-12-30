@@ -17,6 +17,7 @@ router.get('/', run((req) => F.myInterviews(getDB(), me(req))));
 // Video interviews this person was asked to evaluate (before '/:scheduleId' routes)
 router.get('/video', run((req) => V.myVideoReviews(getDB(), me(req))));
 router.get('/video/:appId/media', run((req) => V.evaluatorMedia(getDB(), me(req), Number(req.params.appId))));
+router.get('/video/:appId/ai-evaluation', run((req) => V.evaluatorAiEvaluation(getDB(), me(req), Number(req.params.appId))));
 router.post('/video/:appId/evaluation', run((req) => V.submitVideoEvaluation(getDB(), me(req), Number(req.params.appId), req.body)));
 router.get('/:scheduleId/resume-link', run((req) => F.interviewerResumeLink(getDB(), me(req), Number(req.params.scheduleId))));
 router.post('/:scheduleId/issue', run((req) => F.reportIssue(getDB(), me(req), Number(req.params.scheduleId), req.body)));

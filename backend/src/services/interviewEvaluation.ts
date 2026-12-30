@@ -10,7 +10,7 @@ import { AIError, AIProvider, createAIProvider } from '../assistant/ai';
 import { RecordingAIProvider } from '../assistant/aiUsage';
 import { ServiceError } from './access';
 import { agreedToAI, consentOff, mayUseAI, noticeApproved } from './interviewConsent';
-import { ensureRubricSchema, rubricFor } from './interviewRubrics';
+import { ensureRubricSchema, levelTable, rubricFor } from './interviewRubrics';
 import { EvaluationInput, evaluateTranscript, PROMPT_VERSION, jobText } from './interviewEvaluator';
 import type { Actor } from './recruitment';
 
@@ -72,7 +72,7 @@ async function currentInput(db: Knex, interviewId: number, ai: { provider: strin
   const input: EvaluationInput = { names: row.name, job: jobText(row), rubric, questions, lines: JSON.parse(row.segments || '[]') };
   const transcript_hash = sha([row.transcript_model, input.lines]);
   const about = {
-    transcript_hash, transcript_model: row.transcript_model, rubric_version: version, rubric: JSON.stringify({ ...rubric, job: input.job }),
+    transcript_hash, transcript_model: row.transcript_model, rubric_version: version, rubric: JSON.stringify({ ...rubric, levels: levelTable(), job: input.job }),   // the exact guide and levels used
     prompt_version: PROMPT_VERSION, provider: ai.provider, model: ai.model,
   };
   return { input, about, key: sha([transcript_hash, questions, rubric, input.job, PROMPT_VERSION, ai.provider, ai.model]) };
@@ -114,10 +114,12 @@ export async function evaluationFor(db: Knex, interviewId: number, ai = configur
     .select('id', 'status', 'transcript_hash', 'transcript_model', 'rubric_version', 'rubric', 'prompt_version', 'provider', 'model', 'model_used', 'result', 'error_code', 'error', 'attempts', 'requested_by', 'created_at', 'completed_at');
   const t = await db('rec_transcripts').where({ interview_id: interviewId }).first('status', 'model', 'segments');
   const hash = t?.status === 'completed' ? sha([t.model, JSON.parse(t.segments || '[]')]) : null;
-  const shape = ({ result, transcript_hash, rubric, ...r }: any) => ({ ...r, guide: { dimensions: JSON.parse(rubric).dimensions, expected_concepts: JSON.parse(rubric).expected_concepts }, transcript_changed: transcript_hash !== hash, result: result ? JSON.parse(result) : null });
+  const shape = ({ result, transcript_hash, rubric, ...r }: any) => ({ ...r, guide: { dimensions: JSON.parse(rubric).dimensions, expected_concepts: JSON.parse(rubric).expected_concepts, levels: JSON.parse(rubric).levels ?? null }, transcript_changed: transcript_hash !== hash, result: result ? JSON.parse(result) : null });
   return {
     enabled: !('off' in ai), disabled_reason: 'off' in ai ? ai.off : null, transcript_status: t?.status ?? null,
     status: rows[0]?.status ?? 'not_started', evaluation: rows[0] ? shape(rows[0]) : null,
+    // A newer run that is waiting or failed must not hide the last finished one from reviewers
+    last_completed: rows[0]?.status !== 'completed' && rows.find((r: any) => r.status === 'completed' && r.result) ? shape(rows.find((r: any) => r.status === 'completed' && r.result)) : null,
     history: rows.slice(1).map((r: any) => { const { result, guide, ...rest } = shape(r); return rest; }),
   };
 }

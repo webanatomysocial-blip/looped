@@ -26,8 +26,8 @@ async function interview(over: { consent?: boolean; version?: string; transcript
   if (over.transcript !== null) await db()('rec_transcripts').insert({ interview_id: iv, status: over.transcript ?? 'completed', text: 'x', segments: JSON.stringify(LINES), model: 'm', updated_at: now });
   return Number(iv);
 }
-const good = () => JSON.stringify({ questions: [{ position: 0, evidence: 'partial', summary: 's', technical_accuracy: 6, quality_explanation: 'q', lines: ['L1'], correct_concepts: [], incorrect_concepts: [], missing_concepts: [] }],
-  scores: Object.fromEntries(DIMENSIONS.map((d, i) => [d, i ? { score: 6, explanation: 'x', lines: ['L1'] } : { score: null, explanation: 'x', lines: [] }])), strengths: [], knowledge_gaps: [], improvement_areas: [], follow_up_questions: [],
+const good = () => JSON.stringify({ questions: [{ position: 0, evidence: 'partial', summary: 's', technical_accuracy: 6, technical_accuracy_band: 'Adequate', quality_explanation: 'q', lines: ['L1'], correct_concepts: [], incorrect_concepts: [], missing_concepts: [] }],
+  scores: Object.fromEntries(DIMENSIONS.map((d, i) => [d, i ? { score: 6, band: 'Adequate', explanation: 'x', lines: ['L1'] } : { score: null, band: null, explanation: 'x', lines: [] }])), strengths: [], knowledge_gaps: [], improvement_areas: [], follow_up_questions: [],
   evidence_quality: { level: 'weak', explanation: 'x' }, assessment_confidence: { level: 'low', explanation: 'x' } });
 const says = (reply: () => string) => { const ai = new MockAIProvider(reply); return { provider: 'openai', model: 'gpt-5.4-nano', ai, calls: ai.calls }; };
 const row = (iv: number) => db()('rec_ai_evaluations').where({ interview_id: iv }).first();

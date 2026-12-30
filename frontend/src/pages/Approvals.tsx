@@ -8,6 +8,7 @@ import { Approval } from '../types';
 import ApprovalCard from '../components/approvals/ApprovalCard';
 import { useApprovalActions } from '../components/approvals/useApprovalActions';
 import '../css/pages/Approvals.css';
+import HaltList from '../components/approvals/HaltList';
 
 const PAGE_SIZE = 7;
 
@@ -89,6 +90,7 @@ export default function Approvals() {
           )}
         </div>
 
+        {(user?.role === 'admin' || user?.role === 'manager') && <HaltList role={user.role} />}
         {loading && <p className="page-subtitle">Loading…</p>}
         {filtered.length === 0 && !loading && <div className="empty-state">No approvals at this stage</div>}
 

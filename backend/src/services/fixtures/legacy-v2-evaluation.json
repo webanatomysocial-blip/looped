@@ -1,0 +1,44 @@
+{
+  "_about": "An evaluation as saved by the v2 prompt (built-in:v2) before bands existed. Made-up candidate. Used by interviewEvaluation.spec.ts and AiEvaluation.test.mjs.",
+  "row": { "status": "completed", "rubric_version": "built-in:v2", "prompt_version": "v2-2b895ca8", "provider": "openai", "model": "gpt-4.1-mini", "model_used": "gpt-4.1-mini-2025-04-14", "input_tokens": 3100, "output_tokens": 1450, "attempts": 1 },
+  "rubric": {
+    "dimensions": {
+      "technical_accuracy": "Are the facts, terms and methods correct for this role?",
+      "problem_solving": "Does the candidate break a problem down and reason to a fix?",
+      "practical_application": "Do the answers show real work done, with results?",
+      "communication_clarity": "Are the answers clear, ordered and to the point?",
+      "role_knowledge": "Does the candidate know the tools and standards of this role?"
+    },
+    "expected_concepts": ["Quality Score", "Negative keywords"],
+    "job": "Title: PPC Executive"
+  },
+  "result": {
+    "sufficient_evidence": true, "unmatched_lines": 0,
+    "scores": {
+      "technical_accuracy": { "score": 4, "explanation": "One correct method, but Quality Score is described wrongly.", "evidence": [{ "question": 1, "start": 40, "end": 47.25, "text": "Quality score is only decided by how much you bid on the keyword." }] },
+      "problem_solving": { "score": 6, "explanation": "Found wasted spend and fixed it.", "evidence": [{ "question": 0, "start": 6.5, "end": 12, "text": "I cut the cost per lead by thirty percent by adding negative keywords." }] },
+      "practical_application": { "score": 7, "explanation": "Two years of client work with a measured result.", "evidence": [{ "question": 0, "start": 0, "end": 6.5, "text": "I have run Google Ads campaigns for three clients over two years." }] },
+      "communication_clarity": { "score": 6, "explanation": "Short, clear sentences.", "evidence": [] },
+      "role_knowledge": { "score": null, "explanation": "Too little said about tools to judge this.", "evidence": [] }
+    },
+    "questions": [
+      { "position": 0, "text": "Tell us about your work.", "category": "Previous Experience", "evidence": "sufficient", "summary": "Describes two years of campaign work.", "technical_accuracy": null, "quality_explanation": "Specific and measured.",
+        "supporting_evidence": [{ "question": 0, "start": 6.5, "end": 12, "text": "I cut the cost per lead by thirty percent by adding negative keywords." }],
+        "follow_up_questions": [],
+        "correct_concepts": [{ "concept": "Negative keywords", "explanation": "They cut wasted spend.", "evidence": [{ "question": 0, "start": 6.5, "end": 12, "text": "I cut the cost per lead by thirty percent by adding negative keywords." }] }],
+        "incorrect_concepts": [], "missing_concepts": [] },
+      { "position": 1, "text": "What decides Quality Score?", "category": "Technical", "evidence": "partial", "summary": "Names bidding only.", "technical_accuracy": 2, "quality_explanation": "The main claim is wrong.",
+        "supporting_evidence": [{ "question": 1, "start": 40, "end": 47.25, "text": "Quality score is only decided by how much you bid on the keyword." }],
+        "follow_up_questions": [{ "question": "How would you raise a low Quality Score?", "reason": "The answer was incorrect." }],
+        "correct_concepts": [],
+        "incorrect_concepts": [{ "concept": "Quality Score", "explanation": "It is not decided by the bid.", "correction": "It reflects ad relevance, expected click rate and landing page.", "evidence": [] }],
+        "missing_concepts": [{ "concept": "Landing page experience", "explanation": "One of the three parts." }] }
+    ],
+    "strengths": [{ "point": "Gives a measured result.", "evidence": [{ "question": 0, "start": 6.5, "end": 12, "text": "I cut the cost per lead by thirty percent by adding negative keywords." }] }],
+    "knowledge_gaps": [{ "point": "What makes up Quality Score.", "evidence": [] }],
+    "improvement_areas": [{ "point": "Learn what makes up Quality Score.", "evidence": [] }],
+    "follow_up_questions": [{ "position": 1, "question": "How would you raise a low Quality Score?", "reason": "The answer was incorrect." }],
+    "evidence_quality": { "level": "moderate", "explanation": "Two answers, one short." },
+    "assessment_confidence": { "level": "medium", "explanation": "Little speech on the second question." }
+  }
+}

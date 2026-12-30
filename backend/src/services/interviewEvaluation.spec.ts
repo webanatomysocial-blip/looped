@@ -23,7 +23,7 @@ import * as R from './recruitment';
 import * as C from './interviewConsent';
 import * as E from './interviewEvaluation';
 import { evaluateTranscript, jobText, redact, PROMPT_VERSION, EvaluationInput } from './interviewEvaluator';
-import { DEFAULT_RUBRIC, DIMENSIONS, rubricFor, saveRubric } from './interviewRubrics';
+import { DEFAULT_RUBRIC, DIMENSIONS, bandOf, rubricFor, saveRubric } from './interviewRubrics';
 
 const db = () => getDB();
 const U: Record<string, number> = {};
@@ -33,7 +33,7 @@ let role = 0; let job = 0; let n = 0; let server: Server; let base = '';
 before(async () => {
   if (MYSQL && (process.env.DB_HOST !== '127.0.0.1' || Number(process.env.DB_PORT) !== 3399 || !/_test$/.test(process.env.DB_NAME || ''))) throw new Error('refused: not the isolated MySQL test database');
   await initDB();
-  for (const [name, r] of [['admin', 'admin'], ['mgr', 'manager'], ['emp', 'employee'], ['client', 'client']]) {
+  for (const [name, r] of [['admin', 'admin'], ['mgr', 'manager'], ['emp', 'employee'], ['emp2', 'employee'], ['client', 'client']]) {
     const [id] = await db()('users').insert({ name, email: `${name}@ai.test`, password_hash: 'x', role: r }); U[name] = Number(id);
   }
   [role] = await db()('rec_roles').insert({ name: 'Performance marketer' });
@@ -41,6 +41,7 @@ before(async () => {
   const app = express(); app.use(express.json());
   app.use('/api/recruitment', (await import('../routes/recruitment')).default);
   app.use('/api/public/careers', (await import('../routes/publicRecruitment')).default);
+  app.use('/api/my-interviews', (await import('../routes/myInterviews')).default);
   server = await listenLocal(app); base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 after(async () => { server?.close(); await db().destroy(); fs.rmSync(process.env.RECRUITMENT_STORAGE_DIR!, { recursive: true, force: true }); });
@@ -63,10 +64,10 @@ async function interview(over: { consent?: string; agreed?: boolean | null; stat
 }
 const good = (): any => ({
   questions: [
-    { position: 0, evidence: 'sufficient', summary: 'Describes two years of campaign work.', technical_accuracy: null, quality_explanation: 'Specific and measured.', lines: ['L1', 'L2'], correct_concepts: [{ concept: 'Negative keywords', explanation: 'They cut wasted spend.', lines: ['L2'] }], incorrect_concepts: [], missing_concepts: [] },
-    { position: 1, evidence: 'partial', summary: 'Names bidding only.', technical_accuracy: 2, quality_explanation: 'The main claim is wrong.', lines: ['L3'], correct_concepts: [], incorrect_concepts: [{ concept: 'Quality Score', explanation: 'It is not decided by the bid.', correction: 'It reflects ad relevance, expected click rate and landing page.', lines: ['L3'] }], missing_concepts: [{ concept: 'Landing page experience', explanation: 'One of the three parts.' }] },
+    { position: 0, evidence: 'sufficient', summary: 'Describes two years of campaign work.', technical_accuracy: null, technical_accuracy_band: null, quality_explanation: 'Specific and measured.', lines: ['L1', 'L2'], correct_concepts: [{ concept: 'Negative keywords', explanation: 'They cut wasted spend.', lines: ['L2'] }], incorrect_concepts: [], missing_concepts: [] },
+    { position: 1, evidence: 'partial', summary: 'Names bidding only.', technical_accuracy: 2, technical_accuracy_band: 'Poor', quality_explanation: 'The main claim is wrong.', lines: ['L3'], correct_concepts: [], incorrect_concepts: [{ concept: 'Quality Score', explanation: 'It is not decided by the bid.', correction: 'It reflects ad relevance, expected click rate and landing page.', lines: ['L3'] }], missing_concepts: [{ concept: 'Landing page experience', explanation: 'One of the three parts.' }] },
   ],
-  scores: Object.fromEntries(DIMENSIONS.map((d, i) => [d, { score: 5 + (i % 3), explanation: 'Shown in the answers.', lines: ['L1'] }])),
+  scores: Object.fromEntries(DIMENSIONS.map((d, i) => [d, { score: 5 + (i % 3), band: bandOf(5 + (i % 3)), explanation: 'Shown in the answers.', lines: ['L1'] }])),
   strengths: [{ point: 'Gives a measured result.', lines: ['L2'] }],
   knowledge_gaps: [{ point: 'What makes up Quality Score.', lines: ['L3'] }],
   evidence_quality: { level: 'moderate', explanation: 'Two answers, one short.' },
@@ -155,7 +156,7 @@ test('insufficient evidence: a silent interview is never sent; one silent questi
   assert.equal(res.sufficient_evidence, false);
   assert.ok(DIMENSIONS.every((d) => res.scores[d].score === null && res.scores[d].explanation)); assert.ok(res.questions.every((q: any) => q.evidence === 'insufficient'));
 
-  const one = good(); one.questions.pop(); one.knowledge_gaps = []; one.improvement_areas = []; one.follow_up_questions = []; one.scores.problem_solving = { score: null, explanation: 'No problem was discussed.', lines: [] };
+  const one = good(); one.questions.pop(); one.knowledge_gaps = []; one.improvement_areas = []; one.follow_up_questions = []; one.scores.problem_solving = { score: null, band: null, explanation: 'No problem was discussed.', lines: [] };
   const ai = says(one);
   const p = (await evaluateTranscript(ai.ai, { ...input(), lines: LINES.slice(0, 2) })).result as any;
   assert.deepEqual(JSON.parse(ai.calls[0].user).questions.map((q: any) => q.position), [0], 'the silent question is not sent');
@@ -188,7 +189,7 @@ test('a run stores the result with every version, changes no application and sen
   assert.equal(await E.runOnce(db(), ai), 'completed');
   assert.equal(await E.runOnce(db(), ai), null);
   const e = await row(iv);
-  assert.equal(e.prompt_version, PROMPT_VERSION); assert.equal(e.rubric_version, 'built-in:v2'); assert.equal(e.provider, 'openai');
+  assert.equal(e.prompt_version, PROMPT_VERSION); assert.equal(e.rubric_version, 'built-in:v3'); assert.equal(e.provider, 'openai');
   assert.equal(e.model, 'test-model'); assert.equal(e.model_used, 'mock'); assert.equal(e.transcript_model, 'ggml-base.en.bin'); assert.equal(e.transcript_hash.length, 64);
   assert.ok(JSON.parse(e.rubric).dimensions.problem_solving && e.completed_at);
   assert.deepEqual(await db()('rec_applications').where({ id: a }).first(), before, 'the application is untouched');
@@ -207,7 +208,7 @@ test('the same input is never evaluated twice; a new transcript, rubric or model
   assert.equal((await E.evaluationFor(db(), iv, ai)).evaluation.transcript_changed, true, 'reviewers are told it is out of date');
   await E.queueFinished(db(), ai); assert.equal(await E.runOnce(db(), ai), 'completed');
   const v = await E.evaluationFor(db(), iv, ai);
-  assert.deepEqual(Object.keys(v.evaluation.guide), ['dimensions', 'expected_concepts'], 'what each score was judged on'); assert.equal(v.evaluation.guide.dimensions.problem_solving, DEFAULT_RUBRIC.dimensions.problem_solving);
+  assert.deepEqual(Object.keys(v.evaluation.guide), ['dimensions', 'expected_concepts', 'levels'], 'what each score was judged on'); assert.match(v.evaluation.guide.levels.practical_application['9-10 Excellent'], /measured result/); assert.equal(v.evaluation.guide.dimensions.problem_solving, DEFAULT_RUBRIC.dimensions.problem_solving);
   assert.equal(v.evaluation.transcript_changed, false); assert.equal(v.history.length, 1); assert.ok(!('result' in v.history[0]));
   await E.enqueueEvaluation(db(), iv, { ...ai, model: 'other-model' });
   assert.equal((await row(iv)).model, 'other-model');
@@ -464,4 +465,59 @@ test('access: admins and managers read, only admins start one or edit rubrics; n
   // The candidate's own page shows no trace of it
   const token = 'candidate-tracking-token-0001'; await db()('rec_applications').where({ id: a }).update({ access_hash: R.sha(token) });
   assert.doesNotMatch(JSON.stringify(await R.candidateView(db(), await R.byAccessToken(db(), token))), /ai_|evaluat|score/i);
+});
+
+// ── Older saved evaluations ──
+test('legacy v2 evaluation (no bands, no levels): loads through the API unchanged, is never overwritten, and sits beside a new v3 one', async () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/legacy-v2-evaluation.json'), 'utf8'));
+  const legacyJson = JSON.stringify(fx.result);
+  assert.doesNotMatch(legacyJson + JSON.stringify(fx.rubric), /band|levels/, 'the fixture really is the old format');
+  const { iv } = await interview();
+  const t = await db()('rec_transcripts').where({ interview_id: iv }).first('model', 'segments');
+  const hash = require('crypto').createHash('sha256').update(JSON.stringify([t.model, JSON.parse(t.segments)])).digest('hex');
+  const when = new Date('2026-11-02T09:30:00Z');
+  const [id] = await db()('rec_ai_evaluations').insert({ ...fx.row, interview_id: iv, input_key: 'legacy'.padEnd(64, '0'), transcript_hash: hash, transcript_model: t.model, rubric: JSON.stringify(fx.rubric), result: legacyJson, created_at: when, updated_at: when, completed_at: when });
+  const url = `/api/recruitment/interviews/${iv}/ai-evaluation`;
+  for (const who of ['admin', 'mgr']) {
+    const r = await call(who, 'GET', url); assert.equal(r.status, 200, who);
+    const j = JSON.parse(r.text);
+    assert.equal(j.status, 'completed'); assert.equal(j.evaluation.id, Number(id));
+    assert.deepEqual(j.evaluation.result, fx.result, 'returned exactly as saved: no band added, nothing dropped');
+    assert.deepEqual(j.evaluation.guide, { dimensions: fx.rubric.dimensions, expected_concepts: fx.rubric.expected_concepts, levels: null });
+    assert.equal(j.evaluation.prompt_version, 'v2-2b895ca8'); assert.equal(j.evaluation.rubric_version, 'built-in:v2'); assert.equal(j.evaluation.transcript_changed, false);
+  }
+  // The worker sees this transcript as already evaluated: nothing is queued, the AI is not called, the row is untouched
+  const ai = says(good()); await E.queueFinished(db(), ai);
+  assert.equal(await E.runOnce(db(), ai), null); assert.equal(ai.calls.length, 0);
+  const kept = () => db()('rec_ai_evaluations').where({ id }).first('status', 'result', 'rubric', 'prompt_version');
+  assert.deepEqual(await kept(), { status: 'completed', result: legacyJson, rubric: JSON.stringify(fx.rubric), prompt_version: 'v2-2b895ca8' });
+  // An admin's re-run adds a v3 row; the old one stays as it was and is listed in history
+  await E.enqueueEvaluation(db(), iv, ai, U.admin); assert.equal(await E.runOnce(db(), ai), 'completed');
+  assert.deepEqual(await kept(), { status: 'completed', result: legacyJson, rubric: JSON.stringify(fx.rubric), prompt_version: 'v2-2b895ca8' });
+  const now = await E.evaluationFor(db(), iv, ai);
+  assert.equal(now.evaluation.prompt_version, PROMPT_VERSION); assert.ok(now.evaluation.guide.levels); assert.ok(now.evaluation.result.scores.technical_accuracy.band);
+  assert.deepEqual(now.history.map((h: any) => [h.id, h.prompt_version, h.status]), [[Number(id), 'v2-2b895ca8', 'completed']]);
+});
+test('a failed re-run does not hide the last completed evaluation', async () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures/legacy-v2-evaluation.json'), 'utf8'));
+  const { iv } = await interview();
+  const old = new Date(Date.now() - 3600_000);
+  await db()('rec_ai_evaluations').insert({ ...fx.row, interview_id: iv, input_key: 'old'.padEnd(64, '0'), transcript_hash: 'x', rubric: JSON.stringify(fx.rubric), result: JSON.stringify(fx.result), created_at: old, updated_at: old });
+  const ai = says(new AIError('not_configured', 'AI provider rejected the credentials'));
+  await E.enqueueEvaluation(db(), iv, ai, U.admin); assert.equal(await E.runOnce(db(), ai), 'failed');
+  const r = JSON.parse((await call('admin', 'GET', `/api/recruitment/interviews/${iv}/ai-evaluation`)).text);
+  assert.equal(r.status, 'failed'); assert.deepEqual(r.last_completed.result, fx.result);
+  const ok = says(good()); await E.enqueueEvaluation(db(), iv, ok, U.admin); assert.equal(await E.runOnce(db(), ok), 'completed');
+  assert.equal((await E.evaluationFor(db(), iv, ok)).last_completed, null, 'not needed once the newest is completed');
+});
+test('assigned evaluators read the AI evaluation (read-only, no admin-only reasons); anyone else is refused', async () => {
+  const { a, iv } = await interview(); const ai = says(good()); await E.enqueueEvaluation(db(), iv, ai); await E.runOnce(db(), ai);
+  const url = `/api/my-interviews/video/${a}/ai-evaluation`;
+  assert.equal((await call('emp', 'GET', url)).status, 404, 'not assigned yet');
+  await db()('rec_video_evaluators').insert({ application_id: a, user_id: U.emp });
+  const r = await call('emp', 'GET', url); assert.equal(r.status, 200);
+  const j = JSON.parse(r.text); assert.equal(j.status, 'completed'); assert.equal(j.evaluation.result.questions.length, 2); assert.equal(j.disabled_reason, null);
+  assert.equal((await call('emp2', 'GET', url)).status, 404, 'another employee');
+  assert.equal((await call('client', 'GET', url)).status, 403); assert.equal((await call(null, 'GET', url)).status, 401);
+  assert.equal((await call('emp', 'POST', `/api/recruitment/interviews/${iv}/ai-evaluation`)).status, 403, 'still cannot start one');
 });

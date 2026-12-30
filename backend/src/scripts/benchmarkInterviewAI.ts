@@ -5,6 +5,7 @@
 //   node dist/scripts/benchmarkInterviewAI.js export 12 15 18 21 30   writes cases.json: fill in "human" (and "permission")
 //   node dist/scripts/benchmarkInterviewAI.js check                   checks cases.json, sends nothing
 //   node dist/scripts/benchmarkInterviewAI.js run [--models gpt-5.4-nano,gpt-5.4-mini] [--runs 2]   sends to OpenAI, writes the report
+//   node dist/scripts/benchmarkInterviewAI.js run --models gpt-5.4-nano --prompts v2,v3 --runs 3   old vs new scoring instructions
 import dotenv from 'dotenv';
 dotenv.config();
 import fs from 'fs';
@@ -49,10 +50,14 @@ async function main() {
     const cases = readCases(JSON.parse(fs.readFileSync(file, 'utf8')));
     if (command === 'check') { console.log(`${cases.length} interviews are ready. Nothing was sent.`); return; }
     const models = option('models', 'gpt-5.4-nano,gpt-5.4-mini').split(',').map((m) => m.trim()).filter(Boolean); const runs = Number(option('runs', '2'));
+    const styles = option('prompts', '').split(',').map((m) => m.trim()).filter(Boolean);
     if (!models.length || !Number.isInteger(runs) || runs < 1 || runs > 5) throw new Error('--models needs names and --runs a number from 1 to 5');
+    if (styles.some((x) => x !== 'v2' && x !== 'v3')) throw new Error('--prompts takes v2 (old instructions) and/or v3 (with the manual\'s levels)');
     const apiKey = process.env.INTERVIEW_AI_API_KEY?.trim();
     if (!apiKey) throw new Error('INTERVIEW_AI_API_KEY is not set');
-    const results = await runBenchmark(cases, models.map((model) => ({ model, ai: createAIProvider({ provider: 'openai', model, apiKey, timeoutMs: 180_000, maxOutputTokens: 16_000 }) })), runs, console.log);
+    const provider = (model: string) => createAIProvider({ provider: 'openai', model, apiKey, timeoutMs: 180_000, maxOutputTokens: 16_000 });
+    const lineup = models.flatMap((model) => (styles.length ? styles : [undefined]).map((style) => ({ model, ai: provider(model), style: style as 'v2' | 'v3' | undefined })));
+    const results = await runBenchmark(cases, lineup, runs, console.log);
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     save(`results-${stamp}.json`, JSON.stringify(results, null, 2));
     console.log(`Report: ${save(`report-${stamp}.md`, report(cases, results, 'openai'))}`);

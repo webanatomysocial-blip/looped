@@ -73,7 +73,7 @@ export default function TeamPulse() {
             {!flags.length ? <p className="tp-ok">Nothing to flag.</p> : flags.map(({ f, list }) => (
               <div key={f.label} className="tp-cat">
                 <span className="tp-cat__name">{f.label}</span>
-                {list.map((r: any) => <Link key={r.id} to={PERSON(r.id, per, f.box)} className="tp-chip" title={f.show(r.d)}>{r.name}<i>{f.show(r.d).split(' ')[0]}</i></Link>)}
+                {list.map((r: any) => <Link key={r.id} to={f.label === 'Overdue tickets' ? `/tasks?employee=${r.id}&status=overdue` : PERSON(r.id, per, f.box)} className="tp-chip" title={f.show(r.d)}>{r.name}<i>{f.show(r.d).split(' ')[0]}</i></Link>)}
               </div>
             ))}
           </div>

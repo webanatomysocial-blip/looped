@@ -260,6 +260,9 @@ export async function dropCustomTypeIfUnused(db: Db, typeId: number | null | und
 export async function creditRequester(db: Db, newId: number, old: any, actor: { id: number; name?: string }) {
   if (!old || old.created_by === actor.id) return;
   await db('tasks').where({ id: newId }).update({ created_by: old.created_by });
+  // The requester asked for this work: like any creator, they never have to accept their own stages
+  await acceptAllMyStages(db, newId, Number(old.created_by));
+  await startIfAccepted(db, newId, actor);
   await createNotification(old.created_by, `${actor.name} edited and created your request "${old.title}"`, 'task', old.project_id);
 }
 
@@ -934,6 +937,7 @@ export async function markStageDone(db: Db, actor: Actor, id: number | string, n
   const today = now.toISOString().slice(0, 10);
   const ticket = await db('tasks').where({ id, xlr8_status: 'in_progress', xlr8_assignee_id: actor.id }).first();
   if (!ticket) throw new ServiceError(404, 'Ticket not found or not in progress by you');
+  if (haltOf(ticket)?.state === 'requested') throw new ServiceError(409, 'A halt request is waiting: the manager decides it first');
   const open = await uncheckedItems(db, ticket.id);
   if (open.length) throw new ServiceError(400, uncheckedError(open), { unchecked: open });
 
@@ -1037,6 +1041,7 @@ export async function releaseHeldTickets(db: Db, now: Date = new Date()): Promis
 export async function sendBackFromWorkStage(db: Db, actor: Actor, id: number | string, body: any): Promise<Result> {
   const ticket = await db('tasks').where({ id, xlr8_status: 'in_progress' }).first();
   if (!ticket) throw new ServiceError(404, 'Ticket not found or not being worked on');
+  if (haltOf(ticket)?.state === 'requested') throw new ServiceError(409, 'A halt request is waiting: the manager decides it first');
   const holder = Number(ticket.xlr8_assignee_id) === Number(actor.id);
   if (!holder && !['admin', 'manager'].includes(actor.role)) throw new ServiceError(403, 'Only the person on this stage can send it back');
   if (!holder && actor.role === 'manager') await requireManage(db, actor, ticket.id);
@@ -1408,20 +1413,44 @@ export async function requestHalt(db: Db, actor: Actor, taskId: number | string,
   const reason = HALT_REASONS[body?.reason] ? String(body.reason) : null;
   if (!reason) throw new ServiceError(400, 'Choose why the ticket should be halted');
   const note = String(body?.note ?? '').trim().slice(0, 500);
-  const t = await db('tasks').where({ id: Number(taskId) }).first('id', 'title', 'project_id', 'status', 'xlr8_status', 'ticket_type_id', 'halt');
+  const t = await db('tasks').where({ id: Number(taskId) }).first('id', 'title', 'project_id', 'status', 'xlr8_status', 'ticket_type_id', 'halt', 'xlr8_assignee_id', 'assigned_to');
   if (!t?.ticket_type_id) throw new ServiceError(404, 'Ticket not found');
   if (['completed', 'cancelled'].includes(t.status)) throw new ServiceError(409, 'This ticket is already closed');
   if (haltOf(t)) throw new ServiceError(409, t.xlr8_status === 'halted' ? 'This ticket is already halted' : 'A halt request is already waiting');
   if (actor.role === 'employee' && !(await db('task_assignees').where({ task_id: t.id, user_id: actor.id }).first('id'))) throw new ServiceError(403, 'Only people on this ticket can ask to halt it');
   if (actor.role === 'client') throw new ServiceError(403, 'Not allowed');
-  await db('tasks').where({ id: t.id }).update({ halt: JSON.stringify({ state: 'requested', reason, note, by: actor.id, by_name: actor.name, at: Date.now() }) });
-  await appendLog(t.id, actor, 'halt_requested', t.xlr8_status, t.xlr8_status, `${HALT_REASONS[reason]}${note ? ': ' + note : ''}`);
+  const at = Date.now();
+  // The ticket waits with the manager who decides: their clock from now on, not the requester's
+  const d = await haltDecider(db, t.project_id, actor.id, at);
+  const cover = d.cover ? { escalated_at: at, escalated_why: 'its pod managers are on leave' } : {};
+  await db.transaction(async (trx: any) => {
+    await trx('task_sessions').where({ task_id: t.id }).whereNull('ended_at').update({ ended_at: new Date() });
+    await trx('tasks').where({ id: t.id }).update({ ...(d.id ? { xlr8_assignee_id: d.id, assigned_to: d.id } : {}),
+      halt: JSON.stringify({ state: 'requested', reason, note, by: actor.id, by_name: actor.name, at, with: d.id, with_name: d.name, holder: { xlr8_assignee_id: t.xlr8_assignee_id, assigned_to: t.assigned_to }, ...cover }) });
+  });
+  await appendLog(t.id, actor, 'halt_requested', t.xlr8_status, t.xlr8_status, `${HALT_REASONS[reason]}${note ? ': ' + note : ''}${d.name ? ` · with ${d.name} to decide` : ''}`);
+  if (d.id && d.cover) await createNotification(d.id, `${actor.name} asked to halt "${t.title}" and its pod managers are on leave: please decide it.`, 'task', t.project_id);
   for (const m of await projectManagers(db, t.project_id)) if (m.id !== actor.id)
     await createNotification(m.id, `${actor.name} asked to halt "${t.title}": ${HALT_REASONS[reason]}${note ? ' — ' + note : ''}. Review it on the ticket.`, 'task', t.project_id);
+  const deciders = [...new Set([...(d.id ? [d.id] : []), ...(await projectManagers(db, t.project_id)).map((m) => Number(m.id))])].filter((id) => id !== actor.id);
+  const { queueHaltNotice } = await import('./assignmentNotices');
+  await queueHaltNotice(db, { taskId: t.id, haltAt: at, step: 'requested', userIds: deciders, title: t.title, by: actor.name ?? 'Someone', reason: HALT_REASONS[reason], note }).catch(() => undefined);
   return { ok: true };
 }
 /** Working minutes a halt request waits for the ticket's own managers before every manager is asked. */
-export const haltEscalateMinutes = () => Number(process.env.HALT_ESCALATE_MINUTES) || 30;
+export const haltEscalateMinutes = () => Number(process.env.HALT_ESCALATE_MINUTES) || 120;
+/** The deciding manager is reminded every this many working minutes until they decide. */
+export const HALT_REMIND_MINUTES = 60;
+/** Who decides a halt: one of the ticket's pod managers at work today; if they are all on leave another manager (cover); else an admin. */
+async function haltDecider(db: Db, projectId: number, requester: number, now: number): Promise<{ id: number | null; name: string | null; cover: boolean }> {
+  const away = (await awayToday(db, now).catch(() => [] as any[])).map((r: any) => Number(r.user_id));
+  const own = (await projectManagers(db, projectId)).map((m) => Number(m.id));
+  const pick = (q: any) => q.whereNull('deactivated_at').whereNotIn('id', [...away, requester]).orderBy('id').first('id', 'name');
+  const mine = await pick(db('users').whereIn('id', own).where('role', 'manager'));
+  if (mine) return { id: Number(mine.id), name: mine.name, cover: false };
+  const other = (await pick(db('users').where('role', 'manager'))) ?? (await pick(db('users').where('role', 'admin')));
+  return { id: other ? Number(other.id) : null, name: other?.name ?? null, cover: true };
+}
 const istDay = (ms: number) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
 const awayToday = (db: Db, ms: number) => db('hr_leave_requests').where('status', 'approved').where('start_date', '<=', istDay(ms)).where('end_date', '>=', istDay(ms)).select('user_id');
 
@@ -1430,8 +1459,26 @@ export async function escalateHaltRequests(db: Db, now = Date.now()): Promise<nu
   const rows = await db('tasks').where('halt', 'like', '%"state":"requested"%').whereNotIn('status', ['completed', 'cancelled']).select('id', 'title', 'project_id', 'halt');
   let n = 0;
   for (const t of rows) {
-    const h = haltOf(t);
-    if (h?.state !== 'requested' || h.escalated_at) continue;
+    let h = haltOf(t);
+    if (h?.state !== 'requested') continue;
+    const { queueHaltNotice } = await import('./assignmentNotices');
+    if (!h.with) {
+      // Asked before requests went to a manager: hand it to one now (the decider's clock from here)
+      const d = await haltDecider(db, t.project_id, Number(h.by) || 0, now);
+      if (!d.id) continue;
+      const cur = await db('tasks').where({ id: t.id }).first('xlr8_assignee_id', 'assigned_to');
+      const next = JSON.stringify({ ...h, with: d.id, with_name: d.name, holder: { xlr8_assignee_id: cur.xlr8_assignee_id, assigned_to: cur.assigned_to } });
+      if (!(await db('tasks').where({ id: t.id, halt: t.halt }).update({ halt: next, xlr8_assignee_id: d.id, assigned_to: d.id }))) continue;
+      await db('task_sessions').where({ task_id: t.id }).whereNull('ended_at').update({ ended_at: new Date(now) });
+      await createNotification(d.id, `Halt request on "${t.title}" from ${h.by_name} is waiting for your decision.`, 'task', t.project_id);
+      t.halt = next; h = haltOf(t);
+    }
+    // The deciding manager is reminded every working hour until they decide
+    const waited = workMinutesBetween(Number(h.at), now);
+    if (h.with && waited >= HALT_REMIND_MINUTES)
+      await queueHaltNotice(db, { taskId: t.id, haltAt: Number(h.at), step: 'remind', n: Math.floor(waited / HALT_REMIND_MINUTES), userIds: [Number(h.with)], title: t.title, by: h.by_name ?? '', reason: HALT_REASONS[h.reason] ?? h.reason, note: h.note,
+        why: `waiting ${Math.floor(waited / 60)}h ${waited % 60}m` }).catch(() => undefined);
+    if (h.escalated_at) continue;
     const own = (await projectManagers(db, t.project_id)).map((m) => Number(m.id));
     const ownManagers = await db('users').whereIn('id', own).where('role', 'manager').whereNull('deactivated_at').pluck('id');
     const away = (await awayToday(db, now).catch(() => [] as any[])).map((r: any) => Number(r.user_id));
@@ -1442,8 +1489,9 @@ export async function escalateHaltRequests(db: Db, now = Date.now()): Promise<nu
     const why = allAway ? 'its pod managers are on leave' : `no manager answered within ${haltEscalateMinutes()} working minutes`;
     if (!(await db('tasks').where({ id: t.id, halt: t.halt }).update({ halt: JSON.stringify({ ...h, escalated_at: now, escalated_why: why }) }))) continue;
     await appendLog(t.id, null, 'halt_escalated', null, null, `Any manager can decide: ${why}`);
-    const others = await db('users').where('role', 'manager').whereNull('deactivated_at').whereNotIn('id', [...own, ...away, Number(h.by) || 0]).pluck('id');
+    const others = await db('users').whereIn('role', ['manager', 'admin']).whereNull('deactivated_at').whereNotIn('id', [...away, Number(h.by) || 0]).pluck('id');
     for (const id of others) await createNotification(Number(id), `Halt request on "${t.title}" needs a decision: ${why}. Open the ticket to approve or turn it down.`, 'task', t.project_id);
+    await queueHaltNotice(db, { taskId: t.id, haltAt: Number(h.at), step: 'escalated', userIds: others.map(Number), title: t.title, by: h.by_name ?? '', reason: HALT_REASONS[h.reason] ?? h.reason, note: h.note, why }).catch(() => undefined);
     n++;
   }
   return n;
@@ -1460,14 +1508,29 @@ export async function passToAdmins(db: Db, actor: Actor, taskId: number | string
   for (const id of admins) await createNotification(Number(id), `${actor.name} passed the decision on "${t.title}" to the admins${note ? `: ${note}` : ''}. Open the ticket to decide.`, 'task', t.project_id);
   return { ok: true };
 }
+/** Halt requests waiting for a decision, and halted tickets, that this manager or admin may act on. */
+export async function listHalts(db: Db, actor: Actor): Promise<any[]> {
+  if (!['admin', 'manager'].includes(actor.role)) throw new ServiceError(403, 'Not allowed');
+  const rows = await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id').whereNotNull('t.halt').whereNotIn('t.status', ['completed', 'cancelled'])
+    .select('t.id', 't.title', 't.halt', 't.status', 't.xlr8_status', 't.ticket_type_id', 't.project_id', 'p.name as project_name');
+  const out: any[] = [];
+  for (const t of rows) {
+    const h = haltOf(t);
+    if (!h) continue;
+    // Escalated requests are open to every manager; whoever approved a halt can resume it
+    if (actor.role === 'admin' || (h.state === 'requested' && h.escalated_at) || Number(h.approved_by) === actor.id || (await canManageTask(db, actor, t.id))) out.push(t);
+  }
+  return out.sort((a, b) => (haltOf(a).state === 'requested' ? 0 : 1) - (haltOf(b).state === 'requested' ? 0 : 1) || Number(haltOf(a).at) - Number(haltOf(b).at));
+}
 export async function decideHalt(db: Db, actor: Actor, taskId: number | string, body: any): Promise<Result> {
   const t = await db('tasks').where({ id: Number(taskId) }).first();
   const h = haltOf(t);
   // Handed over (no answer in time, or the pod's managers are on leave): any manager may decide
-  if (actor.role !== 'admin' && !(actor.role === 'manager' && h?.escalated_at)) await requireManage(db, actor, taskId);
+  if (actor.role !== 'admin' && Number(h?.with) !== actor.id && !(actor.role === 'manager' && h?.escalated_at)) await requireManage(db, actor, taskId);
   if (!h || h.state !== 'requested') throw new ServiceError(404, 'No halt request on this ticket');
   if (!body?.approve) {
-    await db('tasks').where({ id: t.id }).update({ halt: null });
+    // Back to whoever held the stage when it was asked
+    await db('tasks').where({ id: t.id }).update({ halt: null, ...(h.holder ? { xlr8_assignee_id: h.holder.xlr8_assignee_id, assigned_to: h.holder.assigned_to } : {}) });
     await appendLog(t.id, actor, 'halt_declined', t.xlr8_status, t.xlr8_status, body?.note ? String(body.note).slice(0, 500) : undefined);
     if (h.by) await createNotification(Number(h.by), `${actor.name} turned down the halt on "${t.title}"; keep working on it`, 'task', t.project_id);
     return { ok: true };
@@ -1475,7 +1538,7 @@ export async function decideHalt(db: Db, actor: Actor, taskId: number | string, 
   await db.transaction(async (trx: any) => {
     await trx('task_sessions').where({ task_id: t.id }).whereNull('ended_at').update({ ended_at: new Date() });
     await trx('tasks').where({ id: t.id }).update({ xlr8_status: 'halted', status: 'on_hold', xlr8_assignee_id: actor.id, assigned_to: actor.id,
-      halt: JSON.stringify({ ...h, state: 'halted', approved_by: actor.id, approved_at: Date.now(), prev: { xlr8_status: t.xlr8_status, status: t.status, xlr8_assignee_id: t.xlr8_assignee_id, assigned_to: t.assigned_to } }) });
+      halt: JSON.stringify({ ...h, state: 'halted', approved_by: actor.id, approved_at: Date.now(), prev: { xlr8_status: t.xlr8_status, status: t.status, xlr8_assignee_id: h.holder ? h.holder.xlr8_assignee_id : t.xlr8_assignee_id, assigned_to: h.holder ? h.holder.assigned_to : t.assigned_to } }) });
   });
   await appendLog(t.id, actor, 'halted', t.xlr8_status, 'halted', HALT_REASONS[h.reason]);
   if (h.by) await createNotification(Number(h.by), `"${t.title}" is halted (${HALT_REASONS[h.reason]}). It is with ${actor.name} until it is resumed.`, 'task', t.project_id);

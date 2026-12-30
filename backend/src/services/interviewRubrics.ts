@@ -25,6 +25,21 @@ export const DEFAULT_RUBRIC: Rubric = {
   expected_concepts: [],
 };
 
+// Score levels for each metric, from the "AI interview evaluation manual" (the source of truth; keep the two in step).
+// Sent to the AI word for word, the same for every role and every question. Order: 9-10, 7-8, 5-6, 3-4, 0-2.
+export const BANDS = [{ name: 'Excellent', min: 9, max: 10 }, { name: 'Good', min: 7, max: 8 }, { name: 'Adequate', min: 5, max: 6 }, { name: 'Weak', min: 3, max: 4 }, { name: 'Poor', min: 0, max: 2 }] as const;
+export type Band = typeof BANDS[number]['name'];
+export const bandOf = (score: number): Band => BANDS.find((b) => score >= b.min && score <= b.max)!.name;
+export const LEVELS: Record<Dimension, [string, string, string, string, string]> = {
+  technical_accuracy: ['Facts, methods and terms are correct throughout, with depth beyond the level asked for', 'Correct, with one or two small slips or thin spots', 'Mostly correct but shallow, or one clear mistake', 'Several mistakes, or key terms used wrongly', 'Mostly wrong, or no technical content'],
+  problem_solving: ['Breaks the problem into steps, compares options and explains clearly why one was chosen', 'Clear steps and reasons, but alternatives are barely weighed', 'Some structure, but the reasons are thin or missing', 'Jumps to an answer with little or no reasoning', 'No approach to the problem is described'],
+  practical_application: ['Specific real examples: the situation, what they did themselves and a measured result', 'Real examples, but the result or their own part is vague', 'One real example, the rest is general', 'Mostly theory, or examples with no detail', 'No real work described'],
+  communication_clarity: ['Every answer is on the question, in a clear order, easy to follow', 'On the question and clear, with small detours', 'Understandable, but wanders or repeats', 'Often off the question or hard to follow', 'Does not answer the questions asked'],
+  role_knowledge: ['Knows the role\'s tools, skills and duties well, beyond the level asked for', 'Good understanding of the role, small gaps', 'Basic understanding, clear gaps in tools or duties', 'Limited understanding of what the role involves', 'Little or no understanding of the role'],
+};
+/** The levels as stored with an evaluation and shown to reviewers: { technical_accuracy: { '9-10': '…', … }, … } */
+export const levelTable = () => Object.fromEntries(DIMENSIONS.map((d) => [d, Object.fromEntries(BANDS.map((b, i) => [`${b.min}-${b.max} ${b.name}`, LEVELS[d][i]]))]));
+
 export async function ensureRubricSchema(db: Knex) {
   if (await db.schema.hasTable('rec_ai_rubrics')) return;
   await db.schema.createTable('rec_ai_rubrics', (t) => {
@@ -43,7 +58,7 @@ const latest = (db: Knex, roleId: number) => db('rec_ai_rubrics').where({ role_i
 /** The role's own rubric, else the saved default, else the built-in one. */
 export async function rubricFor(db: Knex, roleId: number | null): Promise<{ version: string; rubric: Rubric }> {
   const row = (roleId ? await latest(db, roleId) : null) ?? await latest(db, 0);
-  if (!row) return { version: 'built-in:v2', rubric: DEFAULT_RUBRIC };
+  if (!row) return { version: 'built-in:v3', rubric: DEFAULT_RUBRIC };   // v3: the manual's score levels are part of it
   return { version: `${row.role_id ? `role-${row.role_id}` : 'default'}:v${row.version}`, rubric: rubricSchema.parse(JSON.parse(row.content)) };
 }
 

@@ -46,6 +46,15 @@ async function assigned(db: Knex, actor: R.Actor, appId: number) {
   if (!(await db('rec_video_evaluators').where({ application_id: appId, user_id: actor.id }).first('id'))) throw new ServiceError(404, 'Candidate not found');
 }
 
+// The AI evaluation, read-only, for an assigned evaluator: the same view reviewers get, without the reasons only admins see
+export async function evaluatorAiEvaluation(db: Knex, actor: R.Actor, appId: number) {
+  await assigned(db, actor, appId);
+  const iv = await db('rec_interviews').where({ application_id: appId }).first('id');
+  if (!iv) throw new ServiceError(404, 'Candidate not found');
+  const r: any = await (await import('./interviewEvaluation')).evaluationFor(db, iv.id);
+  return { ...r, disabled_reason: null, evaluation: r.evaluation && { ...r.evaluation, error: null, requested_by: null } };
+}
+
 // The candidates this person was asked to evaluate, with the questions and their own evaluations
 export async function myVideoReviews(db: Knex, actor: R.Actor) {
   const rows = await db('rec_video_evaluators as v').join('rec_applications as a', 'a.id', 'v.application_id').leftJoin('rec_jobs as j', 'j.id', 'a.job_id')

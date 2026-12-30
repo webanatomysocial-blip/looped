@@ -96,10 +96,12 @@ function Question({ q, answer, startsAt, seek }: { q: any; answer: any[] | null;
 }
 
 /** How the numbers come about. The guide is the one this evaluation was made with, so it stays true when a rubric changes. */
-function HowScored({ guide }: { guide?: { dimensions: Record<string, string>; expected_concepts: string[] } }) {
+function HowScored({ guide }: { guide?: { dimensions: Record<string, string>; expected_concepts: string[]; levels?: Record<string, Record<string, string>> | null } }) {
   return (<>
     <p>The AI reads the written transcript and gives each of the five metrics a whole number from 0 to 10. It is the AI's judgement against the guide below, not a formula. It compares the answers with the job post and the experience level it asks for.</p>
-    {guide && <div><h4>What each metric looks at</h4><dl>{METRICS.map(([k, name]) => <div key={k}><dt>{name}</dt><dd>{guide.dimensions[k]}</dd></div>)}
+    {guide && <div><h4>What each metric looks at</h4><dl>{METRICS.map(([k, name]) => <div key={k}><dt>{name}</dt><dd>{guide.dimensions[k]}
+      {/* The levels the AI was given for this metric (evaluations from before they existed have none) */}
+      {guide.levels?.[k] && <ul className="rec-muted" style={{ margin: '4px 0 0', paddingLeft: 18 }}>{Object.entries(guide.levels[k]).map(([b, t]) => <li key={b}><b>{b}:</b> {t}</li>)}</ul>}</dd></div>)}
       {guide.expected_concepts?.length > 0 && <div><dt>Expected for this role</dt><dd>{guide.expected_concepts.join(', ')}</dd></div>}</dl></div>}
     <div><h4>What the numbers mean</h4><dl>
       <div><dt>9–10 Excellent</dt><dd>Excellent and complete</dd></div><div><dt>7–8 Good</dt><dd>Good answers</dd></div><div><dt>5–6 Adequate</dt><dd>Adequate, with clear gaps</dd></div>
@@ -189,6 +191,7 @@ export function EvaluationView({ data, error, admin, busy, start, reload, transc
   else if (!data.enabled) body = <p className="rec-muted">AI evaluation is unavailable.{admin && data.disabled_reason ? ` ${data.disabled_reason}.` : ''}</p>;
   else if (data.transcript_status !== 'completed') body = <p className="rec-muted">{data.transcript_status === 'failed' ? 'The transcript failed, so there is nothing to evaluate yet.' : 'Not evaluated yet: the transcript is not ready.'}</p>;
   else body = <><p className="rec-muted">This interview has not been evaluated yet.</p><div>{button('Evaluate with AI')}</div></>;
+  if (data?.last_completed?.result && !error && data.status !== 'completed') body = <>{body}<p className="rec-muted">Showing the last completed evaluation meanwhile:</p><Results ev={data.last_completed} history={[]} transcript={transcript} questions={questions} seek={seek} /></>;
   return (
     <section className="ai-eval" aria-label="AI evaluation">
       <div className="ai-head"><h3>AI evaluation</h3>{!error && label && <span className={`rec-pill rec-pill--${tone}`}>{label}</span>}</div>
@@ -198,14 +201,14 @@ export function EvaluationView({ data, error, admin, busy, start, reload, transc
   );
 }
 
-export default function AiEvaluation({ interviewId, admin, ...rest }: { interviewId: number; admin: boolean; transcript?: any; questions?: any[]; seek?: Seek }) {
+export default function AiEvaluation({ interviewId, admin, load, ...rest }: { interviewId: number; admin: boolean; load?: () => Promise<any>; transcript?: any; questions?: any[]; seek?: Seek }) {
   const [data, setData] = useState<any>(null); const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [tick, setTick] = useState(0);
   const reload = () => setTick((n) => n + 1);
   const message = (e: any, fallback: string) => e?.response?.data?.error || fallback;
   useEffect(() => { setData(null); setError(''); }, [interviewId]);
   useEffect(() => {
     let gone = false; let timer: ReturnType<typeof setTimeout>;
-    api.aiEvaluation(interviewId).then(({ data: d }) => {
+    (load ? load() : api.aiEvaluation(interviewId)).then(({ data: d }) => {
       if (gone) return; setData(d); setError('');
       if (d.enabled && ['pending', 'processing'].includes(d.status)) timer = setTimeout(reload, 10_000);
     }).catch((e) => { if (!gone) setError(message(e, 'Could not load the AI evaluation.')); });

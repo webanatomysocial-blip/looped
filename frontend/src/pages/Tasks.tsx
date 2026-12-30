@@ -112,10 +112,12 @@ export default function Tasks() {
   const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [selectedTask, setSelectedTask]         = useState<Task | null>(null);
   const [approvalTitle, setApprovalTitle]       = useState('');
-  const [filterStatus, setFilterStatus]         = useState('all');
+  // ?status=overdue&employee=12 (e.g. from Needs attention on the dashboard) opens that person's list on that tab
+  const linkQ = new URLSearchParams(window.location.search);
+  const [filterStatus, setFilterStatus]         = useState(linkQ.get('status') || 'all');
   const [clientFilter, setClientFilter]         = useState<number | 'all'>('all');
   // Admins/managers open on their own tickets; they can switch to everyone or one employee (view only)
-  const [employeeFilter, setEmployeeFilter]     = useState<number | 'all' | 'mine'>('mine');
+  const [employeeFilter, setEmployeeFilter]     = useState<number | 'all' | 'mine'>(Number(linkQ.get('employee')) || 'mine');
   const [openGroups, setOpenGroups]             = useState<Set<number>>(new Set());
   const [editTask, setEditTask]                 = useState<Task | null>(null);
   const [editTab, setEditTab]                   = useState<'edit' | 'history'>('edit');

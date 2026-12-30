@@ -3,15 +3,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AIError, MockAIProvider } from '../assistant/ai';
-import { DEFAULT_RUBRIC, DIMENSIONS } from './interviewRubrics';
+import { DEFAULT_RUBRIC, DIMENSIONS, bandOf } from './interviewRubrics';
 import { jobText } from './interviewEvaluator';
 import { readCases, report, runBenchmark, summarise } from './interviewBenchmark';
 
 const five = (score: any) => Object.fromEntries(DIMENSIONS.map((d) => [d, score]));
 const cases = (n = 5): any[] => Array.from({ length: n }, (_, i) => ({ case: `c${i}`, consent_covers_ai: true, permission: '', job: jobText({ title: 'SEO' }), rubric_version: 'built-in:v2', rubric: DEFAULT_RUBRIC,
   questions: [{ position: 0, text: 'What is SEO?' }], lines: [{ question: 0, start: 0, end: 4, text: 'It helps pages show up in search results.' }], human: { reviewer: 'R', scores: five(6) } }));
-const reply = (score: number | null) => JSON.stringify({ evidence_quality: { level: 'weak', explanation: 'x' }, assessment_confidence: { level: 'low', explanation: 'x' }, knowledge_gaps: [], questions: [{ position: 0, evidence: 'partial', summary: 's', technical_accuracy: 5, quality_explanation: 'x', lines: ['L1'], correct_concepts: [], incorrect_concepts: [], missing_concepts: [] }],
-  scores: Object.fromEntries(DIMENSIONS.map((d) => [d, { score, explanation: 'x', lines: score === null ? [] : ['L1'] }])), strengths: [], improvement_areas: [], follow_up_questions: [] });
+const reply = (score: number | null) => JSON.stringify({ evidence_quality: { level: 'weak', explanation: 'x' }, assessment_confidence: { level: 'low', explanation: 'x' }, knowledge_gaps: [], questions: [{ position: 0, evidence: 'partial', summary: 's', technical_accuracy: 5, technical_accuracy_band: 'Adequate', quality_explanation: 'x', lines: ['L1'], correct_concepts: [], incorrect_concepts: [], missing_concepts: [] }],
+  scores: Object.fromEntries(DIMENSIONS.map((d) => [d, { score, band: score === null ? null : bandOf(score), explanation: 'x', lines: score === null ? [] : ['L1'] }])), strengths: [], improvement_areas: [], follow_up_questions: [] });
 
 test('the file is refused before any call: too few, unscored, or a candidate who never agreed', () => {
   assert.throws(() => readCases(cases(4)), /5 to 10/); assert.throws(() => readCases(cases(11)), /5 to 10/);

@@ -3,11 +3,11 @@
 // Nothing here changes an assignment. A failure to queue or send never rolls back or blocks the assignment.
 import { recordEscalation } from './escalations';
 import { Knex } from 'knex';
-import { inWorkHours, workMinutesBetween, WORK_END } from '../utils/workHours';
+import { inWorkHours, istYmd, workingDate, workMinutesBetween, WORK_END } from '../utils/workHours';
 import { renderCard, Card } from './reportCard';
 import { planLine, fmtWhen, delaySummary, delayCauseText, latestStart, workDur, shortPlanLine } from './stagePlan';
 import { loadNotificationGroup } from '../assistant/settingsStore';
-import { getDB } from '../db';
+import { getDB, createNotification } from '../db';
 import { compose, heading, field, bold, clean, italic, priority, dateTime, plural, ICON } from './waMessage';
 
 export const NOTICE_MAX_ATTEMPTS = 5;
@@ -314,6 +314,23 @@ export async function processOutbox(db: Knex, sender: GroupSender, now: Date = n
       if (!still.length) { await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue; }
       Object.assign(payload, buildEscalationText({ ...payload.args, people: still }));
     }
+    if (row.kind === 'halt') {
+      // Only while the halt request still waits for a decision
+      const t = await db('tasks').where({ id: payload.haltTaskId }).first('halt');
+      let h: any = null; try { h = t?.halt ? JSON.parse(t.halt) : null; } catch { h = null; }
+      if (h?.state !== 'requested' || Number(h.at) !== Number(payload.haltAt)) { await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue; }
+    }
+    if (row.kind === 'absent') {
+      // Not once they have regularised or applied for leave for that day
+      const fixed = await db('hr_attendance_daily').where({ user_id: payload.absentUser, date: payload.absentDay }).first('id')
+        || await db('hr_leave_requests').where({ user_id: payload.absentUser }).whereIn('status', ['pending', 'manager_approved', 'approved']).where('start_date', '<=', payload.absentDay).where('end_date', '>=', payload.absentDay).first('id');
+      if (fixed) { await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue; }
+    }
+    if (row.kind === 'leave') {
+      // Only while the request is still undecided
+      const l = await db('hr_leave_requests').where({ id: payload.leaveId }).first('status');
+      if (!l || !['pending', 'manager_approved'].includes(l.status)) { await db('whatsapp_outbox').where({ id: row.id }).update({ status: 'cancelled', last_error: 'no_longer_needed' }); continue; }
+    }
     if (row.kind === 'deadline') {
       // A deadline alert is not sent once the task is finished or cancelled
       const t = await db('tasks').where({ id: payload.taskId }).first('status');
@@ -522,8 +539,12 @@ const TURN_SINCE = 'turn_since';
 const APPROVAL_SINCE = 'approval_reminders_since';
 // Video-interview evaluators: only assignments made after this start point are messaged
 const EVAL_SINCE = 'video_eval_since';
+// Leave requests: only those applied for after this start point are messaged (older ones never are)
+const LEAVE_SINCE = 'leave_notices_since';
+// Absence reminders: only for working days after this start point (never a backlog of old absences)
+const ABSENCE_SINCE = 'absence_reminders_since';
 export async function markNoticesStart(db: Knex, now: Date = new Date()): Promise<void> {
-  for (const name of [SINCE, FOLLOWUP_SINCE, CROSSPOD_SINCE, TURN_SINCE, APPROVAL_SINCE, EVAL_SINCE]) {
+  for (const name of [SINCE, FOLLOWUP_SINCE, CROSSPOD_SINCE, TURN_SINCE, APPROVAL_SINCE, EVAL_SINCE, LEAVE_SINCE, ABSENCE_SINCE]) {
     if (await db('assistant_settings').where({ name }).first('name').catch(() => null)) continue;
     await db('assistant_settings').insert({ name, value: String(now.getTime()), updated_at: now }).catch(() => undefined);
   }
@@ -1376,4 +1397,101 @@ export async function enqueueHeldOffers(db: Knex, now: Date = new Date()): Promi
     }
   }
   return queued;
+}
+
+// ── Leave requests ──
+// Each admin gets a private message when someone applies for leave, and a reminder each working morning from 10:00
+// while it is still undecided. Only requests made after LEAVE_SINCE (first start with this code); never older ones.
+export const LEAVE_REMIND_MINUTE = 10 * 60;
+export function buildLeaveText(kind: 'new' | 'remind', l: { name: string; type: string; days: number; start: string; end: string; reason: string; unpaid: boolean; link: string }) {
+  const facts = [field('Employee', clean(l.name)), field('Leave', `${plural(l.days, 'day')} ${l.type.replace('_', '-')}${l.unpaid ? ' (unpaid)' : ''}`),
+    field('Dates', l.start === l.end ? l.start : `${l.start} to ${l.end}`), field('Reason', clean(l.reason, 300))];
+  const head = kind === 'new' ? heading('🗓️', 'New leave request') : heading(ICON.reminder, 'Leave request still waiting');
+  const line = kind === 'new' ? `${bold(l.name)} applied for leave.` : `The leave request from ${bold(l.name)} is not decided yet.`;
+  return { text: compose(head, line, facts, `👉 Approve or reject it in Loop: ${l.link}`) };
+}
+export async function enqueueLeaveNotices(db: Knex, now: Date = new Date()): Promise<number> {
+  const since = await settingMs(db, LEAVE_SINCE);
+  if (!since || !(await db.schema.hasTable('hr_leave_requests'))) return 0;   // no start point yet: never message old requests
+  const rows = await db('hr_leave_requests as l').join('users as u', 'u.id', 'l.user_id').whereIn('l.status', ['pending', 'manager_approved'])
+    .where('l.created_at', '>=', new Date(since)).select('l.id', 'l.type', 'l.days', 'l.start_date', 'l.end_date', 'l.reason', 'l.is_unpaid', 'l.created_at', 'u.name');
+  if (!rows.length) return 0;
+  const admins = await db('users').where('role', 'admin').whereNull('deactivated_at').pluck('id');
+  const ppl = await peopleFor(db, admins.map(Number));
+  const site = (process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || 'https://looped.in').replace(/\/$/, '');
+  const nowMs = now.getTime(), today = istYmd(nowMs);
+  const remindNow = inWorkHours(nowMs) && Math.floor(((nowMs + 330 * 60_000) % 86_400_000) / 60_000) >= LEAVE_REMIND_MINUTE;
+  let queued = 0;
+  for (const r of rows) {
+    const day = (v: unknown) => (v instanceof Date ? istYmd(v.getTime()) : String(v).slice(0, 10));
+    const l = { name: String(r.name), type: String(r.type), days: Number(r.days), start: day(r.start_date), end: day(r.end_date), reason: String(r.reason ?? ''), unpaid: !!Number(r.is_unpaid), link: `${site}/leave` };
+    const fresh = nowMs - toMs(r.created_at) <= 24 * 3600_000;
+    const remind = remindNow && istYmd(toMs(r.created_at)) < today;
+    for (const uid of admins) {
+      const to = ppl.get(Number(uid))?.mention;
+      if (!to) continue;
+      if (fresh && await insertRow(db, { event_key: `leave:new:${r.id}:${uid}`, kind: 'leave', task_id: 0, now, payload: { ...buildLeaveText('new', l), to, leaveId: Number(r.id) } })) queued++;
+      if (remind && await insertRow(db, { event_key: `leave:remind:${r.id}:${uid}:${today}`, kind: 'leave', task_id: 0, now, payload: { ...buildLeaveText('remind', l), to, leaveId: Number(r.id) } })) queued++;
+    }
+  }
+  return queued;
+}
+
+// ── Halt requests ──
+// A private message to each person who can decide (the ticket's managers and the admins; after a hand-over, the other managers)
+export async function queueHaltNotice(db: Knex, args: { taskId: number; haltAt: number; step: 'requested' | 'escalated' | 'remind'; n?: number; userIds: number[];
+  title: string; by: string; reason: string; note?: string | null; why?: string }): Promise<number> {
+  const ppl = await peopleFor(db, args.userIds);
+  const project = (await db('tasks as t').leftJoin('projects as p', 'p.id', 't.project_id').where('t.id', args.taskId).first('p.name'))?.name;
+  const link = (process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || 'https://looped.in').replace(/\/$/, '') + '/approvals';
+  const head = args.step === 'requested' ? heading('⏸️', 'Halt requested') : args.step === 'remind' ? heading(ICON.reminder, 'Halt request waiting for you') : heading('⚠️', 'Halt request needs a decision');
+  const line = args.step === 'requested' ? `${bold(args.by)} asked to halt a ticket. It is with you until you decide, and its deadline now counts against you.`
+    : args.step === 'remind' ? `The halt request from ${bold(args.by)} is still waiting for your decision (${clean(args.why ?? '', 60)}). The deadline counts against you.`
+    : `Nobody decided this halt request yet (${clean(args.why ?? '', 120)}). Any manager or admin can decide it now.`;
+  const text = compose(head, line, [field('Ticket', clean(args.title)), project ? field('Project', clean(String(project))) : '', field('Reason', clean(args.reason)), args.note ? field('Note', clean(args.note, 300)) : ''].filter(Boolean),
+    `👉 Approve or turn it down in Loop (Approvals → Halts): ${link}`);
+  let n = 0;
+  for (const [uid, p] of ppl) {
+    if (!p.mention) continue;
+    if (await insertRow(db, { event_key: `halt:${args.step}${args.n ? args.n : ''}:${args.taskId}:${args.haltAt}:${uid}`, kind: 'halt', task_id: args.taskId, now: new Date(),
+      payload: { text, to: p.mention, haltTaskId: args.taskId, haltAt: args.haltAt } })) n++;
+  }
+  return n;
+}
+
+// ── Absent days ──
+// From 10:00 on a working day: everyone who did not clock in at all on the previous working day (and was not on approved
+// leave, and had joined) is told they are marked absent, with links to regularise the day or apply for leave. Once per day.
+export async function enqueueAbsenceReminders(db: Knex, now: Date = new Date()): Promise<number> {
+  const since = await settingMs(db, ABSENCE_SINCE);
+  const nowMs = now.getTime();
+  if (!since || !inWorkHours(nowMs) || Math.floor(((nowMs + 330 * 60_000) % 86_400_000) / 60_000) < LEAVE_REMIND_MINUTE) return 0;
+  let day = istYmd(nowMs - 86_400_000);
+  for (let i = 0; i < 14 && !workingDate(day); i++) day = istYmd(Date.parse(`${day}T12:00:00+05:30`) - 86_400_000);
+  if (!workingDate(day) || day < istYmd(since)) return 0;   // the day must be after the start point
+  const people = await db('users as u').leftJoin('hr_employee_profiles as p', 'p.user_id', 'u.id').whereIn('u.role', ['employee', 'manager']).whereNull('u.deactivated_at')
+    .where((q) => q.whereNull('p.joining_date').orWhere('p.joining_date', '<=', day))
+    .whereNotIn('u.id', db('hr_attendance_punches').where({ date: day }).select('user_id'))
+    .whereNotIn('u.id', db('hr_attendance_daily').where({ date: day }).select('user_id'))
+    .whereNotIn('u.id', db('hr_leave_requests').where('status', 'approved').where('start_date', '<=', day).where('end_date', '>=', day).select('user_id'))
+    .select('u.id', 'u.name');
+  if (!people.length) return 0;
+  const ppl = await peopleFor(db, people.map((p: any) => Number(p.id)));
+  const site = (process.env.PUBLIC_APP_URL || process.env.FRONTEND_URL || 'https://looped.in').replace(/\/$/, '');
+  const shown = day.split('-').reverse().join('-');
+  let n = 0;
+  for (const p of people) {
+    const uid = Number(p.id);
+    const key = `absent:${day}:${uid}`;
+    if (await db('whatsapp_outbox').where({ event_key: key }).first('id')) continue;
+    const text = compose(heading('⚠️', 'Marked absent'), `Hi ${bold(String(p.name))}, you did not clock in on ${shown}, so that day is marked absent.`,
+      [], `👉 If you worked, regularise the day: ${site}/attendance\n👉 If you were away, apply for leave for that day: ${site}/leave`);
+    const to = ppl.get(uid)?.mention;
+    // The outbox row doubles as the once-per-day marker, also for people without WhatsApp (sent to nobody, kept as cancelled)
+    if (!(await insertRow(db, { event_key: key, kind: 'absent', task_id: 0, now, payload: { text, ...(to ? { to } : {}), absentUser: uid, absentDay: day } }))) continue;
+    if (!to) await db('whatsapp_outbox').where({ event_key: key }).update({ status: 'cancelled', last_error: 'no_whatsapp' });
+    await createNotification(uid, `You did not clock in on ${shown}, so it is marked absent. Regularise the day in Attendance, or apply for leave for it.`, 'info');
+    n++;
+  }
+  return n;
 }

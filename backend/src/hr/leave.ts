@@ -120,16 +120,6 @@ export function balanceView(row: any, joining: string | null, today: string) {
   return out;
 }
 
-// Pending requests whose last day has passed are rejected automatically (HRMS: on every leave request)
-export async function autoRejectExpired(db: Knex) {
-  const today = officeNow().date;
-  const expired = await db('hr_leave_requests').whereIn('status', ['pending', 'manager_approved']).where('end_date', '<', today).select('id', 'user_id', 'end_date', 'created_at');
-  for (const r of expired.filter((x: any) => ymd(x.created_at) <= ymd(x.end_date))) {
-    await db('hr_leave_requests').where({ id: r.id }).update({ status: 'rejected', status_detail: 'auto_rejected_expired', updated_at: db.fn.now() });
-    await createNotification(r.user_id, `Your leave request ending ${ymd(r.end_date)} was automatically rejected because it was not approved before the date passed.`, 'info');
-  }
-}
-
 // ── API: /api/hr-leave ──
 const router = Router();
 router.use(authenticate, requireRoles('admin', 'manager', 'employee'));
@@ -148,7 +138,7 @@ const leaveView = (r: any) => ({ ...r, start_date: ymd(r.start_date), end_date: 
 
 router.get('/requests', async (req: AuthRequest, res: Response) => {
   try {
-    const db = getDB(); await autoRejectExpired(db);
+    const db = getDB();   // late requests stay pending: an admin still decides them (no auto-reject)
     const q = db('hr_leave_requests as l').join('users as u', 'u.id', 'l.user_id').leftJoin('users as a', 'a.id', 'l.approved_by').leftJoin('users as m', 'm.id', 'l.manager_approved_by')
       .select('l.*', 'u.name as user_name', 'u.role as user_role', 'a.name as approved_by_name', 'm.name as manager_approved_by_name').orderBy('l.created_at', 'desc').orderBy('l.id', 'desc');
     if (req.user!.role === 'employee') q.where('l.user_id', req.user!.id);

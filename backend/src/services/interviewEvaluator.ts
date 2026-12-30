@@ -4,7 +4,7 @@
 import crypto from 'crypto';
 import { z } from 'zod';
 import { AIError, AIProvider, extractJson } from '../assistant/ai';
-import { DIMENSIONS, Dimension, Rubric } from './interviewRubrics';
+import { BANDS, DIMENSIONS, Dimension, LEVELS, Rubric, bandOf } from './interviewRubrics';
 
 export type Line = { question: number | null; start: number; end: number; text: string };
 const JOB_FIELDS = ['title', 'description', 'responsibilities', 'qualifications', 'skills', 'experience'] as const;
@@ -27,20 +27,23 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const lineIds = z.array(z.string().regex(/^L\d+$/)).max(12);
 const cited = z.array(z.string().regex(/^L\d+$/)).min(1).max(12);
 const score = z.int().min(0).max(10).nullable();
-const answerSchema = z.strictObject({
+const band = z.enum(BANDS.map((b) => b.name) as [string, ...string[]]).nullable();
+// v3 asks for the band next to each dimension score; v2 (kept for the benchmark comparison) does not
+const makeSchema = (withBand: boolean) => z.strictObject({
   questions: z.array(z.strictObject({
     position: z.int().min(0),
     evidence: z.enum(['sufficient', 'partial', 'insufficient']),
     summary: text(1000),
     technical_accuracy: score,
+    ...(withBand ? { technical_accuracy_band: band } : {}),
     quality_explanation: text(1000),
     lines: lineIds,
     correct_concepts: z.array(z.strictObject({ concept: text(200), explanation: text(800), lines: cited })).max(12),
     incorrect_concepts: z.array(z.strictObject({ concept: text(200), explanation: text(800), correction: text(800), lines: cited })).max(12),
     missing_concepts: z.array(z.strictObject({ concept: text(200), explanation: text(800) })).max(12),
   })),
-  scores: z.strictObject(Object.fromEntries(DIMENSIONS.map((d) => [d, z.strictObject({ score, explanation: text(1200), lines: lineIds })])) as
-    Record<Dimension, z.ZodObject<{ score: z.ZodNullable<z.ZodInt>; explanation: z.ZodString; lines: typeof lineIds }, z.core.$strict>>),
+  scores: z.strictObject(Object.fromEntries(DIMENSIONS.map((d) => [d, withBand ? z.strictObject({ score, band, explanation: text(1200), lines: lineIds }) : z.strictObject({ score, explanation: text(1200), lines: lineIds })])) as
+    Record<Dimension, z.ZodObject<{ score: z.ZodNullable<z.ZodInt>; band?: typeof band; explanation: z.ZodString; lines: typeof lineIds }, z.core.$strict>>),
   strengths: z.array(z.strictObject({ point: text(600), lines: cited })).max(8),
   knowledge_gaps: z.array(z.strictObject({ point: text(600), lines: lineIds })).max(8),
   improvement_areas: z.array(z.strictObject({ point: text(600), lines: lineIds })).max(8),
@@ -48,16 +51,30 @@ const answerSchema = z.strictObject({
   evidence_quality: z.strictObject({ level: z.enum(['strong', 'moderate', 'weak', 'insufficient']), explanation: text(800) }),
   assessment_confidence: z.strictObject({ level: z.enum(['high', 'medium', 'low']), explanation: text(800) }),
 });
-type Answer = z.infer<typeof answerSchema>;
+const SCHEMAS = { v2: makeSchema(false), v3: makeSchema(true) };
+type Answer = z.infer<typeof SCHEMAS.v3>;
+export type PromptStyle = keyof typeof SCHEMAS;
 
-const SYSTEM = `You help a recruitment team review a recorded interview. You receive the job details, a rubric, the concepts expected for the role, the questions and an automatic transcript. You analyse what was said. People make every decision.
+const V2_SCORING = `Scoring: give each of the five dimensions a whole number from 0 to 10, using the rubric's guidance for that dimension.
+0-2 wrong or no relevant content; 3-4 weak; 5-6 adequate with clear gaps; 7-8 good; 9-10 excellent and complete.`;
+// v3: the manual's level descriptions, per dimension, and how to use them
+const V3_SCORING = `Scoring: give each of the five dimensions a whole number from 0 to 10 and its band, in two steps:
+1. Pick the level below that best matches what the answers actually show for that dimension. Use only that dimension's levels. The rubric's guidance says what to look at; the levels say how much of it earns which band.
+2. Pick the number inside the band: the higher one only when the answers fully meet the level, otherwise the lower one.
+Bands: 9-10 Excellent, 7-8 Good, 5-6 Adequate, 3-4 Weak, 0-2 Poor. "band" must be the band of the score, and null when the score is null.
+Levels per dimension:
+${DIMENSIONS.map((d) => `${d}:\n${BANDS.map((b, i) => `- ${b.min}-${b.max} ${b.name}: ${LEVELS[d][i]}`).join('\n')}`).join('\n')}
+Each dimension's explanation says: which level the answers match and why, pointing to what was said; and what was missing or wrong that kept it from the band above (nothing, at 9-10).
+Count only what the answers demonstrate. Never credit knowledge the candidate did not show, even when it seems likely. A long, confident-sounding or sophisticated answer with little correct content stays in a low band; a short, correct, complete answer can reach a high one.
+The same levels apply to every question and every candidate for this role.`;
 
-Scoring: give each of the five dimensions a whole number from 0 to 10, using the rubric's guidance for that dimension.
-0-2 wrong or no relevant content; 3-4 weak; 5-6 adequate with clear gaps; 7-8 good; 9-10 excellent and complete.
+const SYSTEM_BASE = `You help a recruitment team review a recorded interview. You receive the job details, a rubric, the concepts expected for the role, the questions and an automatic transcript. You analyse what was said. People make every decision.
+
+@@SCORING@@
 
 For each question:
 - summary: what the answer said. quality_explanation: why the answer is good or weak. lines: the lines that support your view.
-- technical_accuracy: 0 to 10 for the correctness and depth of this answer alone. Null when the question asks for no technical knowledge, or the evidence is insufficient.
+- technical_accuracy: 0 to 10 for the correctness and depth of this answer alone. Null when the question asks for no technical knowledge, or the evidence is insufficient.@@QBAND@@
 - follow_up_questions: for each question where it helps, one or two questions a person could ask next, with that question's position.
 
 Overall:
@@ -81,10 +98,16 @@ Rules:
 - Write short, plain English.
 
 Reply with one JSON object only, matching this JSON Schema exactly, with every listed question once:
-${JSON.stringify(z.toJSONSchema(answerSchema))}`;
-
+@@SCHEMA@@`;
+const SYSTEMS: Record<PromptStyle, string> = {
+  v2: SYSTEM_BASE.replace('@@QBAND@@', '').replace('@@SCORING@@', V2_SCORING).replace('@@SCHEMA@@', JSON.stringify(z.toJSONSchema(SCHEMAS.v2))),
+  v3: SYSTEM_BASE.replace('@@QBAND@@', ' Use the technical_accuracy levels. technical_accuracy_band is the band of that score, and null when it is null.').replace('@@SCORING@@', V3_SCORING).replace('@@SCHEMA@@', JSON.stringify(z.toJSONSchema(SCHEMAS.v3))),
+};
+/** The instructions in use for real evaluations. v2 stays only so the benchmark can compare old and new. */
+export const PROMPT_STYLE: PromptStyle = 'v3';
 // Changes by itself whenever the instructions or the answer format change
-export const PROMPT_VERSION = `v2-${crypto.createHash('sha256').update(SYSTEM).digest('hex').slice(0, 8)}`;
+export const promptVersion = (style: PromptStyle) => `${style}-${crypto.createHash('sha256').update(SYSTEMS[style]).digest('hex').slice(0, 8)}`;
+export const PROMPT_VERSION = promptVersion(PROMPT_STYLE);
 
 // A second guard behind the prompt. Aimed at statements about the person, so ordinary terms ("confidence interval", "accent colour") pass.
 const PERSON = String.raw`\b(?:candidate|applicant|interviewee|speaker|they|he|she|their|his|her)\b[^.!?]{0,60}`;
@@ -108,7 +131,7 @@ export function redact(s: string, names = '') {
 }
 
 /** Every reason the answer can't be used; empty when it is good. */
-function problems(a: Answer, answered: number[], byId: Map<string, Line>): string[] {
+function problems(a: Answer, answered: number[], byId: Map<string, Line>, style: PromptStyle): string[] {
   const out: string[] = [];
   const got = a.questions.map((q) => q.position);
   if (got.length !== answered.length || new Set(got).size !== got.length || !answered.every((p) => got.includes(p))) out.push(`questions must contain exactly these positions once: ${answered.join(', ')}`);
@@ -117,6 +140,8 @@ function problems(a: Answer, answered: number[], byId: Map<string, Line>): strin
     if (q.evidence === 'insufficient' && claims.length) out.push(`question ${q.position}: "insufficient" evidence cannot have correct or incorrect concepts`);
     if (q.technical_accuracy !== null && (q.evidence === 'insufficient' || !q.lines.length)) out.push(`question ${q.position}: technical_accuracy must be null when evidence is insufficient or no line supports it`);
     if (q.evidence !== 'insufficient' && !q.lines.length) out.push(`question ${q.position}: lines must show what the view is based on`);
+    const qb = (q as any).technical_accuracy_band;
+    if (style === 'v3' && (q.technical_accuracy === null ? qb != null : qb !== bandOf(q.technical_accuracy))) out.push(`question ${q.position}: technical_accuracy_band must be ${q.technical_accuracy === null ? 'null' : `"${bandOf(q.technical_accuracy)}"`} for technical_accuracy ${q.technical_accuracy}`);
     for (const id of [...q.lines, ...claims.flatMap((c) => c.lines)]) if (byId.get(id)?.question !== q.position) out.push(`question ${q.position}: ${id} is not a line of this question`);
   }
   const wide = [...Object.values(a.scores), ...a.strengths, ...a.knowledge_gaps, ...a.improvement_areas].flatMap((x) => x.lines);
@@ -128,6 +153,7 @@ function problems(a: Answer, answered: number[], byId: Map<string, Line>): strin
     const s = a.scores[d];
     if (s.score !== null && !s.lines.length) out.push(`scores.${d}: a score needs at least one line, otherwise use null`);
     if (s.score !== null && nothing) out.push(`scores.${d}: must be null when every answer is insufficient`);
+    if (style === 'v3' && (s.score === null ? s.band != null : s.band !== bandOf(s.score))) out.push(`scores.${d}: band must be ${s.score === null ? 'null' : `"${bandOf(s.score)}"`} for score ${s.score}`);
   }
   for (const f of a.follow_up_questions) if (f.position !== null && !answered.includes(f.position)) out.push(`follow_up_questions: position ${f.position} is not listed`);
   if (strings(a).some((s) => BANNED.some((b) => b.test(s)))) out.push('do not mention confidence, honesty, personality or accent, and do not recommend a hiring decision');
@@ -135,7 +161,7 @@ function problems(a: Answer, answered: number[], byId: Map<string, Line>): strin
 }
 
 /** Evaluates one interview. Throws AIError; only a complete, checked result is ever returned. */
-export async function evaluateTranscript(ai: AIProvider, input: EvaluationInput) {
+export async function evaluateTranscript(ai: AIProvider, input: EvaluationInput, style: PromptStyle = PROMPT_STYLE) {
   const usage = { inputTokens: 0, outputTokens: 0 };
   const known = new Set(input.questions.map((q) => q.position));
   const lines = input.lines.filter((l) => l.question !== null && known.has(l.question));
@@ -162,13 +188,13 @@ export async function evaluateTranscript(ai: AIProvider, input: EvaluationInput)
 
   let fix = '';
   for (let round = 0; ; round++) {
-    const reply = await ai.complete({ system: SYSTEM, user: user + fix, jsonOnly: true, maxOutputTokens: MAX_OUTPUT_TOKENS, feature: 'interview_evaluation' });
+    const reply = await ai.complete({ system: SYSTEMS[style], user: user + fix, jsonOnly: true, maxOutputTokens: MAX_OUTPUT_TOKENS, feature: 'interview_evaluation' });
     usage.inputTokens += reply.usage.inputTokens; usage.outputTokens += reply.usage.outputTokens;
     let wrong: string[];
     try {
-      const parsed = answerSchema.safeParse(extractJson(reply.text));
-      wrong = parsed.success ? problems(parsed.data, answered.map((q) => q.position), byId) : parsed.error.issues.map((i) => `${i.path.join('.') || 'reply'}: ${i.message}`);
-      if (parsed.success && !wrong.length) return { model: reply.model, usage, result: resolve(parsed.data) };
+      const parsed = SCHEMAS[style].safeParse(extractJson(reply.text));
+      wrong = parsed.success ? problems(parsed.data as Answer, answered.map((q) => q.position), byId, style) : parsed.error.issues.map((i) => `${i.path.join('.') || 'reply'}: ${i.message}`);
+      if (parsed.success && !wrong.length) return { model: reply.model, usage, result: resolve(parsed.data as Answer) };
     } catch (e) { if (!(e instanceof AIError)) throw e; wrong = ['the reply was not valid JSON']; }
     // One chance to correct itself; after that the job's own retry starts from scratch
     if (round) throw new AIError('invalid_response', `AI answer failed validation: ${wrong.slice(0, 5).join('; ')}`.slice(0, 900), true);

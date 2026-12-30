@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import type { AICompletionRequest, AIProvider } from '../assistant/ai';
 import { DIMENSIONS, Dimension, rubricSchema } from './interviewRubrics';
-import { evaluateTranscript, PROMPT_VERSION } from './interviewEvaluator';
+import { evaluateTranscript, PROMPT_VERSION, PromptStyle, promptVersion } from './interviewEvaluator';
 
 // US dollars per million tokens, standard tier, from OpenAI's model pages on 24-12-2026
 export const PRICES: Record<string, { input: number; output: number }> = { 'gpt-5.4-nano': { input: 0.2, output: 1.25 }, 'gpt-5.4-mini': { input: 0.75, output: 4.5 } };
@@ -40,15 +40,17 @@ export function readCases(raw: unknown): Case[] {
 export type Run = { model: string; model_used: string | null; case: string; run: number; at: string; seconds: number; calls: number; input_tokens: number; output_tokens: number; error: string | null; scores: Record<Dimension, number | null> | null; result: unknown };
 
 /** One model at a time, one interview at a time, so times are comparable and rate limits are not hit. */
-export async function runBenchmark(cases: Case[], models: { model: string; ai: AIProvider }[], runs = 2, note: (s: string) => void = () => undefined): Promise<Run[]> {
+export async function runBenchmark(cases: Case[], models: { model: string; ai: AIProvider; style?: PromptStyle }[], runs = 2, note: (s: string) => void = () => undefined): Promise<Run[]> {
   const out: Run[] = [];
-  for (const { model, ai } of models) for (const c of cases) for (let run = 1; run <= runs; run++) {
+  // A style compares instructions: the same model under old (v2) and new (v3) instructions is reported as two columns
+  for (const { model: name, ai, style } of models) for (const c of cases) for (let run = 1; run <= runs; run++) {
     const used = { calls: 0, input_tokens: 0, output_tokens: 0 };
     const counted: AIProvider = { name: ai.name, complete: async (q: AICompletionRequest) => { used.calls++; const r = await ai.complete(q); used.input_tokens += r.usage.inputTokens; used.output_tokens += r.usage.outputTokens; return r; } };
+    const model = style ? `${name} ${promptVersion(style)}` : name;
     const at = new Date(); const base = { model, case: c.case, run, at: at.toISOString() };
     const seconds = () => (Date.now() - at.getTime()) / 1000;
     try {
-      const r = await evaluateTranscript(counted, c);
+      const r = await evaluateTranscript(counted, c, style);
       out.push({ ...base, model_used: r.model, seconds: seconds(), ...used, error: null, scores: Object.fromEntries(DIMENSIONS.map((d) => [d, (r.result.scores as any)[d].score])) as Run['scores'], result: r.result });
     } catch (e: any) { out.push({ ...base, model_used: null, seconds: seconds(), ...used, error: String(e?.code ?? 'unexpected'), scores: null, result: null }); }
     note(`${model} ${c.case} run ${run}: ${out.at(-1)!.error ?? 'ok'}`);
@@ -66,7 +68,7 @@ export function summarise(cases: Case[], runs: Run[], model: string) {
   const judged = ok.flatMap((r) => DIMENSIONS.map((d) => ({ human: human.get(r.case)![d] === 'insufficient', ai: r.scores![d] === null })));
   // How far apart the same model's own runs are on the same interview
   const spread = cases.flatMap((c) => DIMENSIONS.flatMap((d) => { const v = ok.filter((r) => r.case === c.case).map((r) => r.scores![d]).filter((x): x is number => x !== null); return v.length > 1 ? [Math.max(...v) - Math.min(...v)] : []; }));
-  const price = PRICES[model]; const sum = (k: 'input_tokens' | 'output_tokens') => mine.reduce((n, r) => n + r[k], 0);
+  const price = PRICES[model.split(' ')[0]]; const sum = (k: 'input_tokens' | 'output_tokens') => mine.reduce((n, r) => n + r[k], 0);
   const cost = price ? (sum('input_tokens') * price.input + sum('output_tokens') * price.output) / 1e6 : null;
   return {
     model, runs: mine.length, valid: ok.length, first_try: ok.filter((r) => r.calls <= 1).length, compared: all.length,

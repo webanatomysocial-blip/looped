@@ -347,7 +347,7 @@ export default function TaskViewDrawer({ taskId: openedId, onClose, showApproval
                 </div>
               )}
               {/* Working stage: its assignee finishes it here to send it to the next stage (same rule as the server) */}
-              {user && task.ticket_type_id && task.xlr8_status === 'in_progress' && task.xlr8_assignee_id === user.id && (
+              {user && task.ticket_type_id && task.xlr8_status === 'in_progress' && task.xlr8_assignee_id === user.id && !String(task.halt || '').includes('"requested"') && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', background: 'rgba(31,122,77,0.07)', border: '1px solid rgba(31,122,77,0.35)', borderRadius: 12, padding: '12px 14px' }}>
                   <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>Your stage: finish it to send it on, or send it back if what you received isn't ready</span>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>

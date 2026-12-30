@@ -119,11 +119,11 @@ test('changing and deleting: own pending only; balances rebuilt afterwards', asy
   assert.equal(Number((await db()('hr_leave_balances').where({ user_id: U.emp, year: 2027 }).first()).used_cl), 0);
 });
 
-test('expired pending requests are rejected automatically', async () => {
+test('a pending request whose date has passed stays pending for an admin to decide', async () => {
   const [id] = await db()('hr_leave_requests').insert({ user_id: U.emp2, type: 'sick', start_date: '2026-10-05', end_date: '2026-10-05', days: 1, reason: 'x', created_at: new Date(2026, 9, 1) });
   await call('emp2', 'GET', L + '/requests');
   const r = await db()('hr_leave_requests').where({ id }).first();
-  assert.equal(r.status, 'rejected'); assert.equal(r.status_detail, 'auto_rejected_expired');
+  assert.equal(r.status, 'pending');
 });
 
 test('comp-off: granted by managers for employees, then usable only up to what was granted', async () => {

@@ -62,8 +62,8 @@ function VideoReview({ r, onDone }: { r: any; onDone: () => void }) {
           {media?.final && <label className="rec-muted"><input type="checkbox" checked={pin} onChange={(e) => setPin(e.target.checked)} /> about the moment I'm watching</label>}
           <button className="btn-primary" disabled={busy || !overall || !comments.trim()} onClick={submit}>{busy ? 'Sending…' : 'Send evaluation'}</button>
         </div>
-        {/* After the person's own rating, and only for the roles the server lets read it */}
-        {(role === 'admin' || role === 'manager') && r.interview_id && r.recording_available && r.interview_status === 'submitted' && <AiEvaluation interviewId={r.interview_id} admin={role === 'admin'} transcript={media?.transcript} questions={r.questions} seek={media?.final ? seek : null} />}
+        {/* After the person's own rating; assigned evaluators read it through their own read-only route */}
+        {r.interview_id && r.recording_available && r.interview_status === 'submitted' && <AiEvaluation interviewId={r.interview_id} admin={role === 'admin'} load={role === 'admin' || role === 'manager' ? undefined : () => myInterviewsApi.videoAi(r.application_id)} transcript={media?.transcript} questions={r.questions} seek={media?.final ? seek : null} />}
       </div>}
     </div>
   );

@@ -93,7 +93,7 @@ test('a new reviewer on the review stage the ticket is at gets it straight away'
   assert.equal(Number((await db()('tasks').where({ id: r.id }).first()).xlr8_assignee_id), U.m2);
 });
 
-test('halt request: after 30 working minutes without an answer, or with the pod managers on leave, any manager can decide', async () => {
+test('halt request: with a pod manager to decide (their clock), reminded hourly, after 2 working hours or with the pod managers on leave any manager can decide, or with the pod managers on leave, any manager can decide', async () => {
   const x = await import('./xlr8');
   const d = db();
   U.om = (await d('users').insert({ name: 'om', email: 'om@sb.t', password_hash: 'x', role: 'manager', pod: 'pod2' }))[0];
@@ -110,17 +110,29 @@ test('halt request: after 30 working minutes without an answer, or with the pod 
   const halt = async (id: number) => JSON.parse((await d('tasks').where({ id }).first()).halt ?? 'null');
 
   const id = await ask('Halt no answer');
-  assert.equal(await x.escalateHaltRequests(d, mon10 + 20 * 60_000), 0, 'not yet');
+  const held = await d('tasks').where({ id }).first();
+  const pod1m = (await d('users').where({ role: 'manager', pod: 'pod1' }).pluck('id')).map(Number);
+  assert.ok(pod1m.includes(Number(held.xlr8_assignee_id)), 'the ticket waits with a pod manager');
+  assert.equal(Number(JSON.parse(held.halt).holder.xlr8_assignee_id), U.a);
+  await assert.rejects(markStageDone(d, who('a'), id), /not in progress by you|halt/);
+  const dm = Number(held.xlr8_assignee_id);
+  if (!(await d('assistant_identities').where({ user_id: dm }).first())) await d('assistant_identities').insert({ user_id: dm, channel: 'whatsapp', external_sender_id: '+919391283322', status: 'active', active_sender_key: 'whatsapp:+919391283322', active_user_key: `${dm}:whatsapp`, linked_via: 'admin', verified_at: new Date() });
+  assert.equal(await x.escalateHaltRequests(d, mon10 + 100 * 60_000), 0, 'not yet');
+  assert.ok(await d('whatsapp_outbox').where({ task_id: id }).where('event_key', 'like', 'halt:remind1:%').first(), 'the deciding manager is reminded after an hour');
   await assert.rejects(x.decideHalt(d, m2, id, { approve: true }), /pod/, 'another pod cannot decide before the hand-over');
-  assert.equal(await x.escalateHaltRequests(d, mon10 + 31 * 60_000), 1);
-  assert.equal(await x.escalateHaltRequests(d, mon10 + 60 * 60_000), 0, 'handed over once');
-  assert.match((await halt(id)).escalated_why, /no manager answered within 30 working minutes/);
+  assert.equal(await x.escalateHaltRequests(d, mon10 + 121 * 60_000), 1);
+  assert.equal(await x.escalateHaltRequests(d, mon10 + 180 * 60_000), 0, 'handed over once');
+  assert.match((await halt(id)).escalated_why, /no manager answered within 120 working minutes/);
   assert.ok(await d('notifications').where({ user_id: U.om }).where('message', 'like', '%Halt me%').first() === undefined);
   assert.ok(await d('notifications').where({ user_id: U.om }).where('message', 'like', '%Halt no answer%').first(), 'the other pod manager is told');
   await x.decideHalt(d, m2, id, { approve: true });
   assert.equal(Number((await d('tasks').where({ id }).first()).xlr8_assignee_id), U.om, 'it waits with the manager who took it');
   await x.resumeHalt(d, m2, id, { due_date: '2099-01-10' });
   assert.equal(await halt(id), null, 'and that manager can resume it');
+
+  const id3 = await ask('Halt turned down');
+  await x.decideHalt(d, who('m'), id3, { approve: false });
+  assert.equal(Number((await d('tasks').where({ id: id3 }).first()).xlr8_assignee_id), U.a, 'turned down: back with the person on the stage');
 
   const id2 = await ask('Halt on leave');
   const pod1 = await d('users').where({ role: 'manager', pod: 'pod1' }).pluck('id');
@@ -129,7 +141,7 @@ test('halt request: after 30 working minutes without an answer, or with the pod 
   for (const m of pod1.slice(1)) await d('hr_leave_requests').insert({ user_id: m, type: 'sick', start_date: '2030-11-25', end_date: '2030-11-25', days: 1, reason: 'x', status: 'approved' });
   assert.equal(await x.escalateHaltRequests(d, mon10 + 60_000), 1, 'at once when every pod manager is on leave');
   assert.match((await halt(id2)).escalated_why, /on leave/);
-  assert.ok(!(await d('notifications').where({ user_id: U.m }).where('message', 'like', '%needs a decision%').first()), 'not to the manager on leave');
+  assert.ok(!(await d('notifications').where({ user_id: U.m }).where('message', 'like', '%Halt on leave%needs a decision%').first()), 'not to the manager on leave');
 });
 
 test('pod managers on leave today: another pod manager may decide, or pass it to the admins', async () => {
@@ -146,4 +158,29 @@ test('pod managers on leave today: another pod manager may decide, or pass it to
   await x.passToAdmins(d, om, id, { note: 'please decide' });
   const admin = await d('users').where({ role: 'admin' }).first('id');
   assert.ok(await d('notifications').where({ user_id: admin.id }).where('message', 'like', '%passed the decision on "Cover me"%').first());
+});
+
+test('edit & create: the employee who asked is credited as creator and never has to accept their own stage', async () => {
+  const d = db();
+  const [req] = await d('tasks').insert({ title: 'Asked for', project_id: U.P, created_by: U.a, status: 'pending_approval', crosspod_pods: '["pod1"]', ticket_type_id: U.T, xlr8_status: 'pending_approval' });
+  const r: any = await createTicket(d, { id: U.m, role: 'manager', name: 'm' } as any, { title: 'Asked for', project_id: U.P, ticket_type_id: U.T, replaces_id: req,
+    stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }, { stage_idx: 1, user_ids: [U.b], est_hours: 1 }] });
+  const id = Number(r.id ?? r.task?.id ?? r);
+  assert.equal(Number((await d('tasks').where({ id }).first()).created_by), U.a, 'credited to the requester');
+  assert.equal((await d('task_assignees').where({ task_id: id, user_id: U.a }).first()).acceptance_status, 'accepted');
+  assert.equal((await d('task_assignees').where({ task_id: id, user_id: U.b }).first()).acceptance_status, 'pending', 'others still accept');
+});
+
+test('halts: listed for admins and the ticket managers, and each decider gets a WhatsApp message', async () => {
+  const d = db(); const x = await import('./xlr8');
+  const admin = await d('users').where({ role: 'admin' }).first('id');
+  await d('assistant_identities').insert({ user_id: admin.id, channel: 'whatsapp', external_sender_id: '+919391283311', status: 'active', active_sender_key: 'whatsapp:+919391283311', active_user_key: `${admin.id}:whatsapp`, linked_via: 'admin', verified_at: new Date() });
+  const r: any = await createTicket(d, { id: U.m, role: 'manager', name: 'm' } as any, { title: 'Halt list', project_id: U.P, ticket_type_id: U.T, stage_assignments: [{ stage_idx: 0, user_ids: [U.a], est_hours: 1 }] });
+  const id = Number(r.id ?? r.task?.id ?? r);
+  await x.requestHalt(d, { id: U.a, role: 'employee', name: 'a' } as any, id, { reason: 'waiting_on_client' });
+  const msg = await d('whatsapp_outbox').where({ kind: 'halt', task_id: id }).first();
+  assert.ok(msg && /Halt requested/.test(JSON.parse(msg.payload).text), 'the admin is messaged');
+  assert.ok((await x.listHalts(d, { id: admin.id, role: 'admin' } as any)).some((t) => t.id === id));
+  assert.ok((await x.listHalts(d, { id: U.m, role: 'manager' } as any)).some((t) => t.id === id), "the ticket's manager");
+  await assert.rejects(x.listHalts(d, { id: U.a, role: 'employee' } as any));
 });

@@ -67,3 +67,25 @@ test('loading, load error, waiting, failed, not evaluated and unavailable', () =
   assert.match(show(at('not_started')), /not been evaluated yet.*Evaluate with AI/); assert.match(show(at('not_started', { transcript_status: 'processing' })), /transcript is not ready/);
   const off = show(at('not_started', { enabled: false, disabled_reason: 'Switched off here' })); assert.match(off, /unavailable.*Switched off here/); assert.doesNotMatch(off, /<button/);
 });
+test('legacy v2 evaluation (no bands, no levels) shows every saved part, as the API returns it', () => {
+  const fx = JSON.parse(fs.readFileSync(path.join(here, '../../../../backend/src/services/fixtures/legacy-v2-evaluation.json'), 'utf8'));
+  const data = { enabled: true, status: 'completed', transcript_status: 'completed', disabled_reason: null, history: [],
+    evaluation: { id: 1, ...fx.row, transcript_changed: false, completed_at: '2026-11-02T09:30:00Z', guide: { dimensions: fx.rubric.dimensions, expected_concepts: fx.rubric.expected_concepts, levels: null }, result: fx.result } };
+  const html = show({ data, transcript: { status: 'completed', segments: [] }, questions: [] });
+  for (const t of ['Completed', 'v2-2b895ca8', 'built-in:v2', 'gpt-4.1-mini-2025-04-14', 'Average of 4 of 5 metrics', 'Medium confidence',
+    'One correct method, but Quality Score is described wrongly.', 'Too little said about tools to judge this.',
+    'Describes two years of campaign work.', 'Accuracy 2/10', 'Negative keywords', 'It reflects ad relevance, expected click rate and landing page.', 'Landing page experience', 'How would you raise a low Quality Score?',
+    'Gives a measured result.', 'What makes up Quality Score.', 'Learn what makes up Quality Score.', 'Evidence quality: Moderate', 'How scoring works', fx.rubric.dimensions.problem_solving, 'Expected for this role'])
+    assert.ok(html.includes(t), t);
+  assert.match(html, /5.8<small>\/10<\/small>.*Adequate/s, 'average of 4, 6, 7, 6');
+  assert.doesNotMatch(html, /undefined|NaN|\[object Object\]/);
+  assert.equal(JSON.stringify(data.evaluation.result), JSON.stringify(fx.result), 'rendering does not change the data');
+});
+test('a waiting or failed re-run still shows the last completed evaluation under it', () => {
+  const last = done().evaluation;
+  for (const status of ['failed', 'pending']) {
+    const html = show({ data: { enabled: true, status, transcript_status: 'completed', history: [], evaluation: { status, error: 'x', attempts: 0 }, last_completed: last } });
+    assert.match(html, status === 'failed' ? /could not be completed/ : /being evaluated/); assert.match(html, /last completed evaluation/); assert.ok(html.includes('why technical_accuracy'), status);
+  }
+  assert.doesNotMatch(show({ data: done() }), /last completed evaluation/);
+});
