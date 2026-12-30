@@ -1,7 +1,7 @@
 // Team Capacity analytics: the key numbers for a period, written insights, charts, leaderboards (overall and by
 // category) and everyone side by side. All figures come from /capacity/performance (one row per person); pod and
 // person filters only pick which rows are summed here.
-import { useEffect, useMemo, useState, ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, ReactNode } from 'react';
 import { CheckCircle2, Inbox, Timer, Hourglass, RotateCcw, AlertTriangle, LogIn, LogOut, CalendarCheck, Trophy, Lightbulb } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { capacityApi } from '../../services/api';
@@ -109,7 +109,10 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
   const [box, setBox] = useState<string | null>(() => new URLSearchParams(window.location.search).get('box') || 'Tickets closed');
   const navigate = useNavigate();
   // A bar opens that person with the matching box, so the list behind the number is shown
-  const openBox = (id: number, b: string) => { setBox(b); setWho(id); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  // Opened from a link or a bar: go straight to the list behind the number, not the top of the page
+  const [jump, setJump] = useState(() => !!new URLSearchParams(window.location.search).get('box'));
+  const detailRef = useRef<HTMLDivElement>(null);
+  const openBox = (id: number, b: string) => { setBox(b); setWho(id); setJump(true); };
 
   useEffect(() => {
     setData(null); setError('');
@@ -137,6 +140,7 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
     return b.labels.map((l) => ({ label: b.nice(l), ...m.get(l)! }));
   }, [focus, b]);
 
+  useEffect(() => { if (!jump || !detailRef.current) return; const el = detailRef.current; setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150); setJump(false); });
   if (error) return <p className="hrc-empty" style={{ color: 'var(--red)' }}>{error}</p>;
   if (!data) return <p className="hrc-empty">Loading the numbers…</p>;
   const single = who !== 'all' ? rows.find((r) => r.id === who) : null;
@@ -185,7 +189,7 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
       {single && detail && <p className="page-subtitle" style={{ margin: '-4px 0 10px' }}>Click a box to see what is behind the number.</p>}
       {kpis}
       {single && detail && box && (
-        <div className="card hrc-panel ta-detail">
+        <div ref={detailRef} className="card hrc-panel ta-detail" style={{ scrollMarginTop: 16 }}>
           <div className="ta-detail__head"><h4>{box} · {single.name}</h4><button type="button" className="ta-detail__x" aria-label="Close" onClick={() => setBox(null)}>×</button></div>
           {detail(box)}
         </div>
@@ -198,10 +202,13 @@ export default function TeamAnalytics({ from, to, pod, person, onPerson, detail 
       </div>
 
       {who === 'all' && <div className="hrc-grid">
-        <Ranked title="Overdue tickets" list={rank(rows, (d) => d.overdue)} color="var(--red)" format={num} empty="Nothing overdue" pick={(id) => navigate(`/tasks?employee=${id}&status=overdue`)} />
+        <Ranked title="Overdue tickets" list={rank(rows, (d) => d.overdue)} color="var(--red)" format={num} empty="Nothing overdue" pick={(id) => { const r = rows.find((x) => x.id === id); navigate(`/tasks?employee=all&ids=${(r?.raw.keys?.overdue ?? []).join(',')}&label=${encodeURIComponent(`${r?.name}: overdue stages`)}`); }} />
         <Ranked title="Reworks (sent back)" list={rank(rows, (d) => d.reworks)} color="var(--red)" format={num} empty="No reworks" pick={(id) => openBox(id, 'Reworks')} />
         <Ranked title="Escalations" list={rank(rows, (d) => d.escalations)} color="var(--red)" format={num} empty="No escalations" pick={(id) => openBox(id, 'Escalations')} />
         <Ranked title="Absent days" list={rank(rows, (d) => d.absent)} color="var(--orange)" format={(n) => `${n} day${n === 1 ? '' : 's'}`} empty="No absences" pick={(id) => openBox(id, 'Attendance')} />
+        <Ranked title="Late logins" list={rank(rows, (d) => d.late)} color="var(--orange)" format={(n) => `${n} late day${n === 1 ? '' : 's'}`} empty="Nobody logged in late" pick={(id) => openBox(id, 'Avg login')} />
+        {/* Average in-time after 9:00, latest first; the bar is how far past 9:00 */}
+        <Ranked title="Average in-time (latest first)" list={rank(rows, (d) => (d.login == null ? 0 : Math.max(0, d.login - 540)))} color="var(--orange)" format={(n) => `in at ${clock(n + 540)}`} empty="Everyone is in by 9:00 on average" pick={(id) => openBox(id, 'Avg login')} />
         <Ranked title="Low time tracked" list={rank(rows, (d) => (d.tracked == null || d.tracked >= 0.6 ? 0 : 1 - d.tracked))} color="var(--orange)" format={(n) => `${pct(1 - n)} tracked`} empty="Everyone tracks most of their office time" pick={(id) => openBox(id, 'Hours worked')} />
         <Ranked title="Most tickets closed" list={rank(rows, (d) => d.closed)} color="var(--green)" format={num} empty="No tickets closed yet" pick={(id) => openBox(id, 'Tickets closed')} />
         <Ranked title="Most extra time over estimate" list={rank(rows, (d) => d.extra)} color="var(--ink)" format={hrs} empty="No time over estimate" pick={(id) => openBox(id, 'Extra time')} />

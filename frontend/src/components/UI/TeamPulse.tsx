@@ -41,12 +41,13 @@ export default function TeamPulse() {
     capacityApi.performance(f, t).then((r) => setData(r.data)).catch((e) => setErr(e?.response?.data?.error || 'Could not load the team numbers'));
   }, [per]);
 
-  const rows = useMemo(() => (data?.people ?? []).map((p: any) => ({ id: p.id as number, name: p.name as string, d: derive(p) })), [data]);
+  const rows = useMemo(() => (data?.people ?? []).map((p: any) => ({ id: p.id as number, name: p.name as string, d: derive(p), overdueIds: (p.keys?.overdue ?? []) as number[] })), [data]);
+  const allOverdue = [...new Set(rows.flatMap((r: any) => r.overdueIds))].join(',');
   const t: any = useMemo(() => derive(sum(data?.people ?? [])), [data]);   // shared tickets count once for the team
 
   const tiles = [
     { label: 'Tickets opened', value: t.opened, hint: `${t.closed} closed · ${t.opened - t.closed > 0 ? '+' : ''}${t.opened - t.closed} backlog`, to: '/team-capacity' },
-    { label: 'Overdue now', value: t.overdue, hint: `${t.open} open now`, to: '/tasks?employee=all&status=overdue', bad: t.overdue > 0 },
+    { label: 'Overdue now', value: t.overdue, hint: `${t.open} open now`, to: `/tasks?employee=all&ids=${allOverdue}&label=${encodeURIComponent('overdue now (team)')}`, bad: t.overdue > 0 },
     { label: 'Reworks', value: t.reworks, hint: 'stages sent back', to: `/team-capacity?period=${per}`, bad: t.reworks > 0 },
     { label: 'Escalations', value: t.escalations, hint: 'raised in period', to: '/escalations', bad: t.escalations > 0 },
     { label: 'Late logins', value: t.late, hint: `${t.absent} absent day${t.absent === 1 ? '' : 's'}`, to: '/attendance', bad: t.late > 0 },
@@ -73,7 +74,7 @@ export default function TeamPulse() {
             {!flags.length ? <p className="tp-ok">Nothing to flag.</p> : flags.map(({ f, list }) => (
               <div key={f.label} className="tp-cat">
                 <span className="tp-cat__name">{f.label}</span>
-                {list.map((r: any) => <Link key={r.id} to={f.label === 'Overdue tickets' ? `/tasks?employee=${r.id}&status=overdue` : PERSON(r.id, per, f.box)} className="tp-chip" title={f.show(r.d)}>{r.name}<i>{f.show(r.d).split(' ')[0]}</i></Link>)}
+                {list.map((r: any) => <Link key={r.id} to={f.label === 'Overdue tickets' ? `/tasks?employee=all&ids=${r.overdueIds.join(',')}&label=${encodeURIComponent(`${r.name}: overdue stages`)}` : PERSON(r.id, per, f.box)} className="tp-chip" title={f.show(r.d)}>{r.name}<i>{f.show(r.d).split(' ')[0]}</i></Link>)}
               </div>
             ))}
           </div>

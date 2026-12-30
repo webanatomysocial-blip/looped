@@ -114,6 +114,8 @@ export default function Tasks() {
   const [approvalTitle, setApprovalTitle]       = useState('');
   // ?status=overdue&employee=12 (e.g. from Needs attention on the dashboard) opens that person's list on that tab
   const linkQ = new URLSearchParams(window.location.search);
+  // From the dashboard: exactly the tickets behind a number (its overdue count is per stage, so a status tab would not match)
+  const [linkIds, setLinkIds] = useState<Set<number> | null>(() => { const v = linkQ.get('ids'); return v != null ? new Set(v.split(',').map(Number).filter(Boolean)) : null; });
   const [filterStatus, setFilterStatus]         = useState(linkQ.get('status') || 'all');
   const [clientFilter, setClientFilter]         = useState<number | 'all'>('all');
   // Admins/managers open on their own tickets; they can switch to everyone or one employee (view only)
@@ -844,6 +846,7 @@ export default function Tasks() {
   useEffect(() => { if (tasks.length && typeof employeeFilter === 'number' && !ticketEmployees.some(([id]) => id === employeeFilter)) setEmployeeFilter('mine'); }, [employeeKey]);
   // Every filter but the status tab: the tabs count from this, so each tab shows what clicking it would list
   const otherFilters = (t: any) => {
+    if (linkIds && !linkIds.has(Number(t.id))) return false;
     // Mine: on the ticket in any role (assignee, reviewer, manager) or created it
     if (employeeFilter === 'mine' && user?.role !== 'employee' && !(t as any).awaiting_my_review && !([t.created_by, t.xlr8_assignee_id, (t as any).task_manager_id, (t as any).working_person_id].some((id) => Number(id) === user?.id) || (t.assignees ?? []).some((a: any) => Number(a.user_id) === user?.id))) return false;
     if (typeof employeeFilter === 'number' && !(t.assignees ?? []).some((a: any) => Number(a.user_id) === employeeFilter && a.assignee_role === 'employee')) return false;
@@ -1198,6 +1201,7 @@ export default function Tasks() {
             <h2 className="page-title">{user?.role === 'employee' ? 'My Tickets' : 'All Tickets'}</h2>
             <p className="page-subtitle">
               {filtered.length} ticket{filtered.length !== 1 ? 's' : ''}
+              {linkIds && <> · {linkQ.get('label') || 'from the dashboard'} <button type="button" className="btn-secondary btn-sm" style={{ marginLeft: 8 }} onClick={() => setLinkIds(null)}>Show all tickets</button></>}
               {filtered.filter((t) => t.status === 'overdue').length > 0 &&
                 ` · ${filtered.filter((t) => t.status === 'overdue').length} overdue`}
             </p>
